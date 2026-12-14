@@ -19,7 +19,7 @@ a:hover,button:hover,summary:hover{color:var(--orange)}
 .skip:focus{top:1rem}
 .wrap{width:min(1192px,90%);margin-inline:auto}
 header,.strip{border-bottom:1px solid var(--line)}
-nav,.links,.brand,.repo,.actions,.stats,.bar,.filters,.pager,footer,.support,.legend{display:flex;align-items:center}
+nav,.links,.brand,.repo,.actions,.stats,.bar,.filters,.pager,footer,.legend{display:flex;align-items:center}
 nav{min-height:82px;justify-content:space-between;gap:24px;font-size:15px;font-weight:500}
 .brand{gap:12px;font-size:19px;letter-spacing:-.65px;font-weight:700}
 .links{gap:clamp(20px,3vw,46px);color:#c7d0d3}
@@ -136,8 +136,6 @@ td:last-child{color:var(--mint)}
   .speed .reveal i:before{animation:measure .75s ease-out both}
   @keyframes measure{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 }
-.support{justify-content:space-between;background:linear-gradient(115deg,#262325,#201d1c);border:1px solid #49362e;padding:clamp(28px,5vw,62px);border-radius:12px;gap:22px;flex-wrap:wrap}
-.support p{margin:10px 0 0}
 footer{padding:50px 0;gap:24px;font-size:14px;flex-wrap:wrap}
 footer p{margin:0 auto 0 0}
 footer p a{color:var(--text)}

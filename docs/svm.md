@@ -71,8 +71,9 @@ The [sigmoid solver](../src/svm/smo/sigmoid.rs) ranks candidates by predicted
 decrease. Training rows use `f32` values, while the diagonal for choosing a
 step, the running gradient and predictions use `f64`. Near a joint bound,
 even a rounding residue can turn a zero coefficient into a free one and
-change the offset. The solver snaps both ends when a clipped step would
-miss the other bound by at most `f64::EPSILON` times the receiving cap.
+change the offset. The solver adds the old coefficients **before**
+clipping. If that rounded sum exceeds the receiving cap, the other
+coefficient keeps the difference, even when it is just one rounding unit.
 
 For this potentially nonconvex kernel, `status.converged` means the largest
 first-order violation is below tolerance. An iteration budget of zero

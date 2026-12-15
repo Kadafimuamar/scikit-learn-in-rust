@@ -219,12 +219,18 @@ def test_svm_unbounded_hang_guards():
 
 @pytest.mark.skipif(not _HAS_FULL, reason="requires 'full' feature")
 @pytest.mark.parametrize("limit", [-1, 0, 1, 23, 60, 1000])
-def test_one_class_sigmoid_iteration_budget(limit):
+@pytest.mark.parametrize("ulps", [None, -1, 2])
+def test_one_class_sigmoid_iteration_budget(limit, ulps):
     # On this nonconvex problem the first fractional step is at update
     # 23, and rounding the diagonal to float32 changes the path by 60.
     x, _ = datasets.make_circles(100, noise=.1, factor=.5, random_state=0)
     q, _ = datasets.make_circles(51, noise=.1, factor=.5, random_state=17)
     options = dict(kernel="sigmoid", max_iter=limit)
+    if ulps is not None:
+        # A tiny change to the diagonal can move a coefficient just
+        # inside the box. Compare the path on either side of that event.
+        scale = 1. / (x.shape[1] * x.var())
+        options["gamma"] = scale + ulps * np.spacing(scale)
     ref = sk_svm.OneClassSVM(**options)
     fit = sr.OneClassSVM(**options)
     if 0 <= limit < 62:

@@ -5,7 +5,7 @@ use ferrolearn_linear::{
     FittedSVR, LinearKernel, LinearSVC, LinearSVCLoss, LinearSVR, LinearSVRLoss, NuSVC, NuSVR,
     OneClassSVM, PolynomialKernel, RbfKernel, SVC, SVR, SigmoidKernel,
     linear_svc::{DecisionScores, LinearSVCPenalty},
-    svm::{Gamma, Kernel as _, SvmDecisionShape, SvmScores},
+    svm::{Gamma, SvmDecisionShape, SvmScores},
 };
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::{exceptions::PyValueError, prelude::*};
@@ -761,9 +761,10 @@ impl FerroOneClassSvm {
             // FerroLearn skips nonpositive curvature without changing the
             // working set. Use the bounded native pair solver instead.
             return py.detach(|| {
-                let resolved = SigmoidKernel { gamma: g, coef0 }.resolved_for_fit(&x);
-                let Gamma::Value(gamma) = resolved.gamma else {
-                    return Err(invalid("unresolved sigmoid gamma"));
+                let gamma = match g {
+                    Gamma::Scale => native::KernelOptions::scaled_gamma(&x).map_err(invalid)?,
+                    Gamma::Auto => 1. / x.ncols() as f64,
+                    Gamma::Value(value) => value,
                 };
                 let mut solver = native::OneClassSVM::new(nu)
                     .with_kernel(native::Kernel::Sigmoid { gamma, coef0 });

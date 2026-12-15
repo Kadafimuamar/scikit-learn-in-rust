@@ -22,6 +22,8 @@ pub use ferrolearn_model_sel::{FeatureUnion as BackendFeatureUnion, make_pipelin
 
 mod union;
 pub use union::{DenseBlock, FittedFeatureUnion, RowCount};
+mod classification;
+pub use classification::{ClassifierStep, FittedClassifierStep};
 
 /// Two typed transformer branches concatenated in left-to-right order.
 ///
@@ -69,6 +71,12 @@ pub trait Predict<X> {
 }
 
 /// Configuration for a transformer followed by an estimator.
+///
+/// Dense-input pipelines whose final step predicts labels also implement
+/// [`crate::multiclass::Classifier`], allowing independent fitting inside
+/// [`crate::multioutput::MultiOutputClassifier`]. This bridge exposes labels
+/// only: it does not forward decision scores or probabilities. Use
+/// [`ClassifierStep`] to adapt existing classifier fit closures.
 pub struct Pipeline<T, E> {
     pub transformer: T,
     pub estimator: E,

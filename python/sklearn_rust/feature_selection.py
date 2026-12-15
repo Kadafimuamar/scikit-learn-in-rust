@@ -284,7 +284,7 @@ class RFECV(RFE):
     """Score one elimination path per fold and refit at the best width."""
     _params = ("estimator", "step", "min_features_to_select", "cv")
 
-    def __init__(self, estimator, *, step=1, min_features_to_select=1, cv=5):
+    def __init__(self, estimator, *, step=1, min_features_to_select=1, cv=None):
         self.estimator = estimator
         self.step = step
         self.min_features_to_select = min_features_to_select

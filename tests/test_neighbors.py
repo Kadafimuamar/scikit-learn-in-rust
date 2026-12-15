@@ -138,6 +138,21 @@ def test_nca_automatic_starting_metric(rank):
     assert_allclose(a.T @ a, b.T @ b, atol=1e-10)
 
 
+def test_nca_seeded_start_and_warm_start_stream_consumption():
+    x = np.random.default_rng(174).normal(size=(56, 4))
+    y = np.arange(len(x)) % 3
+    state = np.random.RandomState(42)
+    reference_state = np.random.RandomState(42)
+    opts = dict(n_components=2, tol=1e9, init="random", warm_start=True)
+    model = rust.NeighborhoodComponentsAnalysis(**opts, random_state=state)
+    ref = neighbors.NeighborhoodComponentsAnalysis(**opts, random_state=reference_state)
+    for _ in range(2):
+        assert_allclose(model.fit(x, y).components_, ref.fit(x, y).components_)
+        assert state.randint(2**32) == reference_state.randint(2**32)
+    with pytest.raises(ValueError, match="seed"):
+        model.set_params(random_state=2**32).fit(x, y)
+
+
 def test_nca_first_step_and_leave_one_out_objective():
     rng = np.random.default_rng(908)
     x = rng.normal(size=(125, 4))

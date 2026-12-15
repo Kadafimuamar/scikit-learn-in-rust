@@ -46,7 +46,7 @@ class _TreeSettings(_Estimator):
     _features = None
 
     def __init__(self, *, criterion=None, splitter=None, max_depth=None, min_samples_split=2,
-                 min_samples_leaf=1, max_features=..., random_state=0, min_impurity_decrease=0.0):
+                 min_samples_leaf=1, max_features=..., random_state=None, min_impurity_decrease=0.0):
         self.criterion = self._criterion if criterion is None else criterion
         self.splitter = self._splitter if splitter is None else splitter
         self.max_depth = max_depth
@@ -145,3 +145,4 @@ class ExtraTreeClassifier(DecisionTreeClassifier):
 class ExtraTreeRegressor(DecisionTreeRegressor):
     """Draw one threshold per candidate feature using a seeded Rust RNG."""
     _splitter = "random"
+    _features = 1.0

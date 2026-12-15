@@ -12,6 +12,43 @@ import sklearn_rust as rust
 from sklearn_rust.model_selection import _kfold_splits
 
 
+@pytest.mark.parametrize("positive", [None, "left"])
+@pytest.mark.parametrize("method", ["auto", "predict_proba", "decision_function"])
+def test_fixed_threshold_uses_the_selected_response_and_positive_label(positive, method):
+    x = np.array([[-2.], [-1.], [1.], [2.]])
+    y = np.array(["left", "left", "right", "right"])
+    q = np.linspace(-1., 1., 257)[:, None]
+    base = rust.LogisticRegression(fit_intercept=False).fit(x, y)
+    opts = dict(pos_label=positive, response_method=method)
+    for classifier in (rust.FixedThresholdClassifier, ref.FixedThresholdClassifier):
+        wrapped = classifier(base, **opts)
+        # The middle score is exactly on both automatic cutoffs.
+        assert wrapped.predict(q)[128] == (positive or "right")
+    model = rust.FixedThresholdClassifier(base, **opts).fit(x, y)
+    expected = ref.FixedThresholdClassifier(base, **opts).fit(x, y)
+    assert model.estimator_ is not base
+    assert_array_equal(model.predict(q), expected.predict(q))
+    model.set_params(threshold=0.2)
+    expected.set_params(threshold=0.2)
+    assert_array_equal(model.predict(q), expected.predict(q))
+    assert_array_equal(model.predict_proba(q), base.predict_proba(q))
+
+
+@pytest.mark.parametrize("base", [
+    rust.RidgeClassifier(), rust.SGDClassifier(random_state=7), rust.Perceptron(),
+])
+def test_fixed_threshold_auto_falls_back_to_a_pipeline_margin(base):
+    x = np.array([[-2.], [-1.], [1.], [2.]])
+    y = [4, 4, 9, 9]
+    pipeline = rust.Pipeline([("scale", rust.StandardScaler()), ("model", base)])
+    model = rust.FixedThresholdClassifier(pipeline, pos_label=4).fit(x, y)
+    assert not hasattr(model, "predict_proba")
+    assert not hasattr(model, "predict_log_proba")
+    assert model.best_threshold_ == 0.
+    assert_array_equal(model.predict(x), np.where(model.decision_function(x) <= 0., 4, 9))
+    assert not hasattr(base, "classes_")
+
+
 def _assert_same_splits(actual, expected):
     assert len(actual) == len(expected)
     for (train, test), (ref_train, ref_test) in zip(actual, expected):

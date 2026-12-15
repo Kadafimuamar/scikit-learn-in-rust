@@ -76,8 +76,10 @@ def _integer(value: Any, name: str, minimum: int) -> int:
 
 
 def _seed(value: Any) -> int:
-    if value is None:
-        return int(np.random.randint(2**32, dtype=np.int64))
+    """Draw one seed for native solvers from the caller's stream or NumPy's global stream."""
+    if value is None or isinstance(value, np.random.RandomState):
+        rng = np.random if value is None else value
+        return int(rng.randint(2**32, dtype=np.int64))
     seed = _integer(value, "random_state", 0)
     if seed >= 2**32:
         raise ValueError("Expected a 32-bit seed")

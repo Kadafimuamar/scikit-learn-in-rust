@@ -44,7 +44,7 @@ class MDS(ClassicalMDS):
                                       "random_state", "normalized_stress")
 
     def __init__(self, n_components=2, *, metric_mds=True, n_init=1, init="classical_mds",
-                 max_iter=300, eps=1e-6, random_state=0, metric="euclidean", metric_params=None,
+                 max_iter=300, eps=1e-6, random_state=None, metric="euclidean", metric_params=None,
                  normalized_stress="auto"):
         super().__init__(n_components, metric=metric, metric_params=metric_params)
         self.metric_mds, self.n_init, self.init = metric_mds, n_init, init
@@ -65,7 +65,7 @@ class MDS(ClassicalMDS):
 
 
 def smacof(dissimilarities, *, metric=True, n_components=2, init=None, n_init=1,
-           max_iter=300, eps=1e-6, random_state=0, return_n_iter=False, normalized_stress="auto"):
+           max_iter=300, eps=1e-6, random_state=None, return_n_iter=False, normalized_stress="auto"):
     """Optimize a supplied dissimilarity matrix, optionally starting at given coordinates."""
     if init is not None:
         init = _array(init)
@@ -143,7 +143,7 @@ class TSNE(_Estimator):
     def __init__(self, n_components=2, *, perplexity=30., early_exaggeration=12.,
                  learning_rate="auto", max_iter=1000, n_iter_without_progress=300,
                  min_grad_norm=1e-7, metric="euclidean", metric_params=None,
-                 init="pca", random_state=0, method="barnes_hut", angle=.5):
+                 init="pca", random_state=None, method="barnes_hut", angle=.5):
         self.n_components, self.perplexity = n_components, perplexity
         self.early_exaggeration, self.learning_rate = early_exaggeration, learning_rate
         self.max_iter, self.n_iter_without_progress = max_iter, n_iter_without_progress
@@ -197,7 +197,7 @@ class SpectralEmbedding(_Estimator):
     _params = ("n_components", "affinity", "gamma", "random_state", "n_neighbors")
 
     def __init__(self, n_components=2, *, affinity="nearest_neighbors", gamma=None,
-                 random_state=0, n_neighbors=None):
+                 random_state=None, n_neighbors=None):
         self.n_components, self.affinity, self.gamma = n_components, affinity, gamma
         self.random_state, self.n_neighbors = random_state, n_neighbors
 

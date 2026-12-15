@@ -74,7 +74,7 @@ class IterativeImputer(_Transformer):
 
     def __init__(self, *, max_iter=10, tol=1e-3, n_nearest_features=None, initial_strategy="mean",
                  imputation_order="ascending", skip_complete=False, min_value=-np.inf,
-                 max_value=np.inf, random_state=0, add_indicator=False, keep_empty_features=False):
+                 max_value=np.inf, random_state=None, add_indicator=False, keep_empty_features=False):
         self.max_iter, self.tol = max_iter, tol
         self.n_nearest_features, self.initial_strategy = n_nearest_features, initial_strategy
         self.imputation_order, self.skip_complete = imputation_order, skip_complete

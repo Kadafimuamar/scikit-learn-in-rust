@@ -89,11 +89,22 @@ class Pipeline(_Estimator):
     def predict(self, X):
         return self.steps[-1][1].predict(self._transform_prefix(X))
 
-    def predict_proba(self, X):
-        return self.steps[-1][1].predict_proba(self._transform_prefix(X))
+    def _response(self, name):
+        if not self.steps or not hasattr(self.steps[-1][1], name):
+            raise AttributeError(f"The final estimator has no {name}")
+        return lambda X: getattr(self.steps[-1][1], name)(self._transform_prefix(X))
 
-    def decision_function(self, X):
-        return self.steps[-1][1].decision_function(self._transform_prefix(X))
+    @property
+    def predict_proba(self):
+        return self._response("predict_proba")
+
+    @property
+    def predict_log_proba(self):
+        return self._response("predict_log_proba")
+
+    @property
+    def decision_function(self):
+        return self._response("decision_function")
 
     def transform(self, X):
         Xt = self._transform_prefix(X)

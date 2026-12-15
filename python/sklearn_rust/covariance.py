@@ -3,7 +3,7 @@ import warnings
 import numpy as np
 
 from . import _native
-from ._base import _Estimator, _array, _integer
+from ._base import _Estimator, _array, _integer, _seed
 
 
 class _Covariance(_Estimator):
@@ -100,11 +100,7 @@ class MinCovDet(_Covariance):
 
     def fit(self, X, y=None):
         x = _array(X)
-        seed = (np.random.randint(2**32) if self.random_state is None
-                else _integer(self.random_state, "random_state", 0))
-        if seed >= 2**32:
-            raise ValueError("Expected a 32-bit random seed")
-        settings = (self.assume_centered, self.store_precision, seed)
+        settings = (self.assume_centered, self.store_precision, _seed(self.random_state))
         (model, self.raw_location_, self.raw_covariance_, self.raw_support_,
          self.support_, self.dist_, offset) = _native.Covariance.robust(
             x, settings, self.support_fraction, self.contamination)

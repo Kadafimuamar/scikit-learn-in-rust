@@ -12,7 +12,7 @@ class CalibratedClassifierCV(_Classifier, _Estimator):
     """Probability calibration with isotonic regression or logistic regression."""
     _params = ("estimator", "method", "cv")
 
-    def __init__(self, estimator=None, *, method="sigmoid", cv=5):
+    def __init__(self, estimator=None, *, method="sigmoid", cv=None):
         self.estimator = estimator
         self.method = method
         self.cv = cv

@@ -219,7 +219,7 @@ class MiniBatchDictionaryLearning(_Transformer):
     """Mini-batch dictionary learning."""
     _params = ("n_components", "alpha", "batch_size", "max_iter", "random_state")
 
-    def __init__(self, n_components=None, *, alpha=1.0, batch_size=256, max_iter=100, random_state=None):
+    def __init__(self, n_components=None, *, alpha=1.0, batch_size=256, max_iter=1000, random_state=None):
         self.n_components = n_components
         self.alpha = alpha
         self.batch_size = batch_size
@@ -245,7 +245,7 @@ class MiniBatchSparsePCA(_Transformer):
     """Mini-batch sparse principal components analysis."""
     _params = ("n_components", "alpha", "batch_size", "max_iter", "random_state")
 
-    def __init__(self, n_components=None, *, alpha=1.0, batch_size=256, max_iter=100, random_state=None):
+    def __init__(self, n_components=None, *, alpha=1.0, batch_size=3, max_iter=1000, random_state=None):
         self.n_components = n_components
         self.alpha = alpha
         self.batch_size = batch_size
@@ -607,7 +607,7 @@ class TruncatedSVD(_Projection):
     _sparse_input = True
     _params = ("n_components", "n_iter", "random_state")
 
-    def __init__(self, n_components=2, *, n_iter=5, random_state=0):
+    def __init__(self, n_components=2, *, n_iter=5, random_state=None):
         self.n_components = n_components
         self.n_iter = n_iter
         self.random_state = random_state

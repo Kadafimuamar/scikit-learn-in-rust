@@ -172,7 +172,7 @@ class GradientBoostingClassifier(_Classifier, _Boosting):
 class _Stacking(_Transformer):
     _params = ("estimators", "final_estimator", "cv")
 
-    def __init__(self, estimators, final_estimator=None, *, cv=5):
+    def __init__(self, estimators, final_estimator=None, *, cv=None):
         self.estimators = estimators
         self.final_estimator = final_estimator
         self.cv = cv
@@ -343,7 +343,7 @@ class BaggingClassifier(_Classifier, _Estimator):
     """A Bagging classifier."""
     _params = ("n_estimators", "max_samples", "max_features", "bootstrap", "bootstrap_features", "random_state")
 
-    def __init__(self, *, n_estimators=10, max_samples=1.0, max_features=1.0,
+    def __init__(self, *, n_estimators=10, max_samples=None, max_features=1.0,
                  bootstrap=True, bootstrap_features=False, random_state=None):
         self.n_estimators, self.max_samples, self.max_features = n_estimators, max_samples, max_features
         self.bootstrap, self.bootstrap_features, self.random_state = bootstrap, bootstrap_features, random_state
@@ -354,7 +354,7 @@ class BaggingClassifier(_Classifier, _Estimator):
         classes, codes = self._labels(y)
         model = _native.FerroBaggingClassifier(
             x, codes, _integer(self.n_estimators, "n_estimators", 1),
-            float(self.max_samples), float(self.max_features),
+            1.0 if self.max_samples is None else float(self.max_samples), float(self.max_features),
             bool(self.bootstrap), bool(self.bootstrap_features), _seed(self.random_state),
         )
         self.classes_ = classes
@@ -365,7 +365,7 @@ class BaggingRegressor(_Regressor, _Estimator):
     """A Bagging regressor."""
     _params = ("n_estimators", "max_samples", "max_features", "bootstrap", "bootstrap_features", "random_state")
 
-    def __init__(self, *, n_estimators=10, max_samples=1.0, max_features=1.0,
+    def __init__(self, *, n_estimators=10, max_samples=None, max_features=1.0,
                  bootstrap=True, bootstrap_features=False, random_state=None):
         self.n_estimators, self.max_samples, self.max_features = n_estimators, max_samples, max_features
         self.bootstrap, self.bootstrap_features, self.random_state = bootstrap, bootstrap_features, random_state
@@ -375,7 +375,7 @@ class BaggingRegressor(_Regressor, _Estimator):
         x = _array(X)
         model = _native.FerroBaggingRegressor(
             x, _array(y), _integer(self.n_estimators, "n_estimators", 1),
-            float(self.max_samples), float(self.max_features),
+            1.0 if self.max_samples is None else float(self.max_samples), float(self.max_features),
             bool(self.bootstrap), bool(self.bootstrap_features), _seed(self.random_state),
         )
         return self._store(model, x)

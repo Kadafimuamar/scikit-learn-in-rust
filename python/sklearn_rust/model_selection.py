@@ -7,7 +7,8 @@ from collections.abc import Iterable
 import numpy as np
 
 from . import metrics
-from ._base import _array, _Classifier, _Estimator, _estimator_type_of, _integer, _seed, _tags_of
+from ._base import (_array, _Classifier, _Estimator, _estimator_type_of, _fresh_estimator,
+                    _integer, _not_fitted, _seed, _tags_of)
 
 
 def _class_target(y):
@@ -123,7 +124,7 @@ class GridSearchCV(_BaseSearchCV):
     """Exhaustive search over specified parameter values for an estimator."""
     _params = ("estimator", "param_grid", "cv", "refit")
 
-    def __init__(self, estimator, param_grid, *, cv=5, refit=True):
+    def __init__(self, estimator, param_grid, *, cv=None, refit=True):
         self.estimator = estimator
         self.param_grid = param_grid
         self.cv = cv
@@ -143,7 +144,7 @@ class RandomizedSearchCV(_BaseSearchCV):
     """Randomized search on hyper parameters."""
     _params = ("estimator", "param_distributions", "n_iter", "cv", "refit", "random_state")
 
-    def __init__(self, estimator, param_distributions, *, n_iter=10, cv=5, refit=True, random_state=None):
+    def __init__(self, estimator, param_distributions, *, n_iter=10, cv=None, refit=True, random_state=None):
         self.estimator = estimator
         self.param_distributions = param_distributions
         self.n_iter = n_iter
@@ -168,46 +169,95 @@ class RandomizedSearchCV(_BaseSearchCV):
 
 
 class FixedThresholdClassifier(_Classifier, _Estimator):
-    """Binary classifier that applies a fixed decision threshold."""
+    """Threshold a binary probability (default 0.5) or signed margin (default 0)."""
     _sparse_input = property(lambda self: _tags_of(self.estimator).input_tags.sparse)
-    _params = ("estimator", "threshold", "pos_label")
+    _params = ("estimator", "threshold", "pos_label", "response_method")
 
-    def __init__(self, estimator, *, threshold=0.5, pos_label=None):
+    def __init__(self, estimator, *, threshold="auto", pos_label=None, response_method="auto"):
         self.estimator = estimator
         self.threshold = threshold
         self.pos_label = pos_label
+        self.response_method = response_method
 
-    def fit(self, X, y):
-        y_arr = np.asarray(y)
-        self.classes_, _ = self._labels(y_arr)
-        if len(self.classes_) != 2:
+    @property
+    def _delegate(self):
+        # A fitted classifier may also be wrapped directly, without refitting.
+        return getattr(self, "estimator_", self.estimator)
+
+    @property
+    def classes_(self):
+        return self._delegate.classes_
+
+    @property
+    def n_features_in_(self):
+        return self._delegate.n_features_in_
+
+    @property
+    def predict_proba(self):
+        return self._delegate.predict_proba
+
+    @property
+    def predict_log_proba(self):
+        return self._delegate.predict_log_proba
+
+    @property
+    def decision_function(self):
+        return self._delegate.decision_function
+
+    def _positive(self, classes):
+        if len(classes) != 2:
             raise ValueError("FixedThresholdClassifier supports binary classification only")
         if self.pos_label is None:
-            self._pos_idx = 1
-        else:
-            matches = np.flatnonzero(self.classes_ == self.pos_label)
-            if len(matches) == 0:
-                raise ValueError(f"pos_label={self.pos_label!r} is not a valid label: {self.classes_.tolist()!r}")
-            self._pos_idx = int(matches[0])
-        self._neg_idx = 1 - self._pos_idx
-        self.pos_label_ = self.classes_[self._pos_idx]
-        self.estimator_ = copy.deepcopy(self.estimator).fit(X, y_arr)
-        self.best_threshold_ = float(self.threshold)
+            return 1
+        matches = np.flatnonzero(classes == self.pos_label)
+        if not len(matches):
+            raise ValueError(f"pos_label={self.pos_label!r} is not a valid label: {classes.tolist()!r}")
+        return int(matches[0])
+
+    def _rule(self, model):
+        method = self.response_method
+        if method == "auto":
+            method = "predict_proba" if hasattr(model, "predict_proba") else "decision_function"
+        if method not in ("predict_proba", "decision_function"):
+            raise ValueError("Expected response_method='auto', 'predict_proba' or 'decision_function'")
+        if not hasattr(model, method):
+            raise AttributeError(f"{type(model).__name__} has no {method}")
+        if self.threshold == "auto":
+            return method, 0.5 if method == "predict_proba" else 0.
+        if not isinstance(self.threshold, numbers.Real):
+            raise ValueError("Expected a real threshold or 'auto'")
+        return method, self.threshold
+
+    def fit(self, X, y, **fit_params):
+        classes, _ = self._labels(y)
+        self._positive(classes)
+        model = _fresh_estimator(self.estimator).fit(X, y, **fit_params)
+        _, threshold = self._rule(model)
+        positive = self._positive(model.classes_)
+        self.estimator_ = model
+        self.pos_label_ = model.classes_[positive]
+        self.best_threshold_ = threshold
         return self
 
-    def predict_proba(self, X):
-        return self.estimator_.predict_proba(X)
-
     def predict(self, X):
-        pos_score = self.predict_proba(X)[:, self._pos_idx]
-        return np.where(pos_score >= self.best_threshold_, self.classes_[self._pos_idx], self.classes_[self._neg_idx])
+        if not hasattr(self, "classes_"):
+            raise _not_fitted()
+        pos = self._positive(self.classes_)
+        method, threshold = self._rule(self._delegate)
+        if method == "predict_proba":
+            scores = self.predict_proba(X)[:, pos]
+        else:
+            scores = self.decision_function(X)
+            if pos == 0:
+                scores = -scores
+        return np.where(scores >= threshold, self.classes_[pos], self.classes_[1 - pos])
 
 
 class TunedThresholdClassifierCV(_Classifier, _Estimator):
     """Classifier that tunes the probability threshold using cross-validation."""
     _params = ("estimator", "scoring", "cv", "thresholds", "refit")
 
-    def __init__(self, estimator, *, scoring="balanced_accuracy", cv=5, thresholds=100, refit=True):
+    def __init__(self, estimator, *, scoring="balanced_accuracy", cv=None, thresholds=100, refit=True):
         self.estimator = estimator
         self.scoring = scoring
         self.cv = cv

@@ -76,7 +76,7 @@ def test_logistic_weighted_binary(balanced, intercept):
     ref = linear_model.LogisticRegression(**params, solver="lbfgs").fit(x, y, sample_weight=w)
     query = rng.normal(size=(40, 8))
     assert model.converged_ and model.gradient_norm_ <= params["tol"]
-    assert clone(model).get_params() == params | {"C": None}
+    assert clone(model).get_params() == params | {"C": ref.get_params()["C"]}
     assert_allclose(model.coef_, ref.coef_, atol=2e-6)
     assert_allclose(model.intercept_, ref.intercept_, atol=2e-6)
     assert_allclose(model.decision_function(query), ref.decision_function(query), atol=1e-5)

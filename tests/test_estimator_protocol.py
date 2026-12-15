@@ -79,6 +79,50 @@ def _build(cls, inner, scaler):
     return cls(**args)
 
 
+def test_shared_scalar_defaults_match_reference():
+    """Check public defaults, including sentinels resolved only during fit."""
+    scalar = (type(None), str, int, float)
+    differences = []
+    for name in sorted(set(rust.__all__) & REFERENCE.keys()):
+        ours = _build(getattr(rust, name), rust.Ridge, rust.StandardScaler).get_params(deep=False)
+        ref = _build(REFERENCE[name], linear_model.Ridge, preprocessing.StandardScaler).get_params(deep=False)
+        for key in sorted(ours.keys() & ref.keys()):
+            a, b = ours[key], ref[key]
+            if isinstance(a, scalar) and isinstance(b, scalar) and not np.array_equal(a, b):
+                if isinstance(a, float) and isinstance(b, float) and np.isnan(a) and np.isnan(b):
+                    continue
+                differences.append(f"{name}.{key}: {a!r} vs {b!r}")
+    assert not differences, "\n".join(differences)
+
+
+@pytest.mark.parametrize("name", ["MinCovDet", "EllipticEnvelope", "NeighborhoodComponentsAnalysis"])
+def test_seed_checked_before_initialization(name):
+    x = np.random.default_rng(174).normal(size=(64, 3))
+    y = np.arange(len(x)) % 2
+    model = getattr(rust, name)()
+    for seed in (-1, 2**32, 5.5):
+        with pytest.raises(ValueError):
+            REFERENCE[name](random_state=seed).fit(x, y)
+        with pytest.raises(ValueError, match="random_state|32-bit seed"):
+            model.set_params(random_state=seed).fit(x, y)
+
+
+def test_native_random_state_advances_on_fit_and_is_cloned_independently():
+    from sklearn.base import clone
+    x = np.random.default_rng(174).normal(size=(512, 8))
+    y = x[:, 0] - x[:, 3]
+    stream = np.random.RandomState(20)
+    control = np.random.RandomState(20)
+    tree = rust.ExtraTreeRegressor(max_depth=3, random_state=stream)
+    independent = clone(tree)
+    first = tree.fit(x, y).apply(x)
+    second = tree.fit(x, y).apply(x)
+    assert not np.array_equal(first, second)
+    assert_array_equal(independent.fit(x, y).apply(x), first)
+    control.randint(2**32, size=2, dtype=np.int64)
+    assert stream.randint(2**32) == control.randint(2**32)
+
+
 def test_import_does_not_load_sklearn():
     code = "import sys, sklearn_rust; print('sklearn' in sys.modules)"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)

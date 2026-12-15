@@ -129,12 +129,24 @@ class SGDClassifier(_Online, _Classifier):
         scores = self._fitted().scores(_features(X), False)
         return scores[:, 0] if scores.shape[1] == 1 else scores
 
-    def predict_proba(self, X):
+    def _predict_proba(self, X):
         return self._fitted().scores(_features(X), True)
 
-    def predict_log_proba(self, X):
+    @property
+    def predict_proba(self):
+        if self.loss not in ("log_loss", "modified_huber"):
+            raise AttributeError(f"Probability estimates are not available for loss={self.loss!r}")
+        return self._predict_proba
+
+    def _predict_log_proba(self, X):
         with np.errstate(divide="ignore"):
             return np.log(self.predict_proba(X))
+
+    @property
+    def predict_log_proba(self):
+        if not hasattr(self, "predict_proba"):
+            raise AttributeError(f"Log probabilities are not available for loss={self.loss!r}")
+        return self._predict_log_proba
 
 
 class Perceptron(SGDClassifier):

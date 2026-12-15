@@ -42,6 +42,9 @@ impl DBSCAN {
         if x.nrows() != weights.len() || weights.iter().any(|v| !v.is_finite()) {
             return Err("expected one finite sample weight per row");
         }
+        if weights.iter().all(|v| *v == 0.) {
+            return Err("sample weights must not all be zero");
+        }
         self.cluster(x, Some(weights))
     }
 

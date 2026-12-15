@@ -383,4 +383,29 @@ theorem stratified_quota (n m k f : Nat) (hf : f < k) :
       wrap (n % k + m % k) (by omega), wrap (f + k - n % k) (by omega)]
   grind
 
+-- On the eight sign triples, opposite corners have the same squared
+-- residual. Four representatives therefore suffice to compare models.
+def cornerErrors (a b c : Int) :=
+  (a+b+c)^2 + (a+b-c)^2 + (a-b+c)^2 + (a-b-c)^2
+
+-- RFECV notebook, alpha = 1. Express the slopes in integer units and
+-- multiply residuals by 25. Ridge shrinks A and B by 24/25; C's slope
+-- on the training days has the opposite sign and a third of the size.
+-- Relative to keeping A and B, skipping that width costs the smaller
+-- of two penalties: dropping B or keeping the reversed C.
+theorem rfecv_skipped_width (a b d : Int) :
+    let one := cornerErrors a (25*b) (25*d)
+    let two := cornerErrors a b (25*d)
+    let three := cornerErrors a b (33*d)
+    min one three - two = 4 * min (624 * b^2) (464 * d^2) := by
+  dsimp [cornerErrors]
+  have hb : cornerErrors a (25*b) (25*d) - cornerErrors a b (25*d) = 4 * (624 * b^2) := by
+    unfold cornerErrors
+    grind
+  have hd : cornerErrors a b (33*d) - cornerErrors a b (25*d) = 4 * (464 * d^2) := by
+    unfold cornerErrors
+    grind
+  unfold cornerErrors at hb hd
+  omega
+
 end Baselines

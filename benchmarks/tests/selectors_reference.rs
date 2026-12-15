@@ -6,8 +6,8 @@ use pyo3::{prelude::*, types::PyDict};
 use sklearn_rust::{
     Labels, Matrix, Vector,
     feature_selection::{RFE, RFECV, SelectFromModel, SequentialFeatureSelector},
-    linear_model::{LinearModel, LinearRegression, LogisticModel, LogisticRegression},
-    metrics::native::accuracy_score,
+    linear_model::{LinearModel, LinearRegression, LogisticModel, LogisticRegression, Ridge},
+    metrics::native::{accuracy_score, r2_score},
 };
 
 fn compare(kind: &str) -> Result<()> {
@@ -214,6 +214,60 @@ fn sequential_ordered_classes() -> Result<()> {
                 )
                 .map_err(anyhow::Error::msg)?;
                 assert_eq!(native.indices, expected, "{direction}, {n} features");
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn environment"]
+fn rfecv_step_paths() -> Result<()> {
+    // Each eight-row block contains all sign triples. Sensor C changes
+    // polarity between blocks. At step two the winner switches near 2.32.
+    let x = Matrix::from_shape_fn((32, 3), |(i, j)| if i & (4 >> j) == 0 { -1. } else { 1. });
+    Python::initialize();
+    Python::attach(|py| -> Result<()> {
+        let class = py.import("sklearn.feature_selection")?.getattr("RFECV")?;
+        let ridge = py.import("sklearn.linear_model")?.getattr("Ridge")?;
+        for d in [1., 2.31, 2.32, 3.] {
+            let y = Vector::from_shape_fn(32, |i| {
+                let sign = if i / 8 % 2 == 0 { -1. } else { 1. };
+                3. * x[[i, 0]] + 2. * x[[i, 1]] + sign * d * x[[i, 2]]
+            });
+            for step in [1, 2] {
+                let options = PyDict::new(py);
+                options.set_item("cv", 4)?;
+                options.set_item("step", step)?;
+                let expected = class
+                    .call((ridge.call0()?,), Some(&options))?
+                    .call_method1("fit", (x.to_pyarray(py), y.to_pyarray(py)))?;
+                let scores: Vec<f64> = expected
+                    .getattr("cv_results_")?
+                    .get_item("mean_test_score")?
+                    .extract()?;
+                let ranking: Vec<usize> = expected.getattr("ranking_")?.extract()?;
+                let fit = RFECV {
+                    folds: 4,
+                    step,
+                    min_features: 1,
+                }
+                .fit(
+                    &x,
+                    &y,
+                    |x, y| Ridge::new(1.).fit(x, y),
+                    |m| Ok(m.coef.clone()),
+                    |m, x, y| r2_score(y, &m.predict(x)?),
+                )
+                .map_err(anyhow::Error::msg)?;
+                assert_eq!(fit.ranking, ranking, "step {step}, d={d}");
+                assert_eq!(fit.cv_scores.len(), scores.len());
+                for (&actual, target) in fit.cv_scores.iter().zip(scores) {
+                    assert!(
+                        (actual - target).abs() < 1e-12,
+                        "step {step}, d={d}: {actual} vs {target}"
+                    );
+                }
             }
         }
         Ok(())

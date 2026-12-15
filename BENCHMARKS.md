@@ -132,6 +132,39 @@ upstream scikit-learn directly. The [native worker](benchmarks/src/native.rs)
 calls this crate with its default features. Both executables are built in
 release mode. No Python setup is needed for `cargo xtask benchmark` alone.
 
+### Selection inside each fold
+
+[Read the exercises and results](docs/selection.md#which-rows-should-a-selector-hold-out).
+For the native comparison, save the worker at `3e432ec` and run the
+comparison at `618d023`. Both use stratified labels. Forward and backward
+selection take two steps; RFECV visits every width. A worker checks
+selection scores, rankings, indices and a digest of all 50,000 test calls.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example selector_folds -- --save-worker target/folds-before
+cargo run --release --locked -p sklearn-bench --example selector_folds -- --rows 100000 --threads 1 --repeats 3 --rounds 4 --baseline target/folds-before --output target/folds.json
+cargo xtask reference selectors_reference
+```
+
+For the [binding comparison](benchmarks/examples/rfecv_binding.rs),
+provision the pinned environment with the reference command above. Each
+executable embeds its revision's `feature_selection.py`. Save the first
+at `748464b` and compare at `2e8357f`, sharing one compiled Rust extension.
+Use separate Cargo target directories for separate checkouts, passing
+absolute paths to the frozen worker and extension if needed. On Linux
+replace `.dylib` with `.so`. Match the Python runtime and cap BLAS threads.
+
+```sh
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo build --release --locked -p sklearn-rust-python
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example rfecv_binding -- --extension target/release/lib_native.dylib --save-worker target/rfecv-before
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONNOUSERSITE=1 PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example rfecv_binding -- --extension target/release/lib_native.dylib --rows 32768 --threads 1 --repeats 3 --rounds 4 --baseline target/rfecv-before --output target/rfecv.json
+```
+
+Check for **different** executable and selector hashes and an identical
+shared-package hash. Step one and minimum width two keep the same 15
+candidates on both sides. Support, ranks and the prediction digest must
+agree. Steps that skip widths have a separate pinned correctness check.
+
 ### Continuous learning
 
 For a short edit–measure cycle, save a baseline, change the implementation,

@@ -580,12 +580,46 @@
           "status": "passed",
           "test": "rfecv_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-16",
+          "options": "Five stratified folds on two ordered classes. Check all logistic regression accuracies and the final ranking.",
+          "report": "docs/reliability/runs/selector-folds-2026-12-16.txt",
+          "samples": 20,
+          "status": "passed",
+          "test": "rfecv_ordered_classes",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-16",
+          "options": "Four day blocks, Ridge alpha 1. Check all scores and ranks at steps 1 and 2 for four sensor reversals including 2.31 and 2.32.",
+          "report": "docs/reliability/runs/selector-folds-2026-12-16.txt",
+          "samples": 32,
+          "status": "passed",
+          "test": "rfecv_step_paths",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
       "name": "RFECV",
       "tests": [
+        "tests/selectors.rs",
+        "tests/test_feature_selection.py",
         "benchmarks/tests/selectors_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "stratified_quota",
+          "path": "proofs/Baselines.lean",
+          "scope": "Adding a class at the previous round-robin offset gives each fold exactly its ordinary KFold capacity."
+        },
+        {
+          "name": "rfecv_skipped_width",
+          "path": "proofs/Baselines.lean",
+          "scope": "For the notebook's three specified residuals at alpha 1, the extra squared error from skipping width two is the smaller of the two omission penalties."
+        }
       ]
     },
     {
@@ -797,12 +831,30 @@
           "status": "passed",
           "test": "sequential_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-16",
+          "options": "Five stratified folds on two ordered classes. Compare forward and backward logistic regression selection of one and two features.",
+          "report": "docs/reliability/runs/selector-folds-2026-12-16.txt",
+          "samples": 20,
+          "status": "passed",
+          "test": "sequential_ordered_classes",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
       "name": "SequentialFeatureSelector",
       "tests": [
+        "tests/selectors.rs",
         "benchmarks/tests/selectors_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "stratified_quota",
+          "path": "proofs/Baselines.lean",
+          "scope": "Adding a class at the previous round-robin offset gives each fold exactly its ordinary KFold capacity."
+        }
       ]
     },
     {

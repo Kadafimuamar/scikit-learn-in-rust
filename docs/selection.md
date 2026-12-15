@@ -147,3 +147,115 @@ slower. The final version validates p-values together and compares 32
 scores at a time. Two bit masks record scores above and equal to the
 boundary, so the same loop can visit ties from either end. Noncontiguous
 score vectors may need an extra packed copy. [Run the comparison](../BENCHMARKS.md).
+
+## Which rows should a selector hold out?
+
+Imagine ten dry readings followed by ten wet ones. With five contiguous
+folds, four of the five test sets contain only one class. Stratification
+takes **two dry and two wet** readings per fold, preserving input order
+within each split. Try **Balance the folds** in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+
+Both `RFECV` and `SequentialFeatureSelector` in Rust accept two kinds of
+callbacks. Use `fit` with a real-valued `Vector` for regression, or
+`fit_classification` with integer `Labels` to stratify. Even labels too
+large to represent exactly as `f64` reach the callback unchanged. At least
+one class needs as many examples as there are folds. A rare class may
+be absent from a split, so choose a classifier and score that can handle
+the resulting labels. Neither method shuffles or protects time order.
+
+In the [ordered-label example](../benchmarks/tests/selectors_reference.rs),
+the same logistic classifier gives these mean validation accuracies:
+
+| Five folds | One feature | Two features | Three features |
+|---|---:|---:|---:|
+| Contiguous blocks | 0.20 | 0.15 | 0.10 |
+| Stratified, Rust and scikit-learn 1.10.0 | 0.70 | 0.55 | 0.45 |
+
+The split changed the question. These scores choose a width; use a
+separate test set to judge a model trained with the selected features.
+Elimination starts over inside each training fold. The winning width
+is then used to select columns on all training rows. Equal totals favor
+the smaller set. Even averaging can break a tie: move the 0.5 in
+`[0.5, 0.25, 0.25, 0.25, 0.25]` to the end. Both sums are exactly 1.5,
+but dividing each contribution by five first can change the last bit.
+
+### What does a fold cost?
+
+The [Rust split builder](../src/folds/rows.rs) copies each row directly
+to one of two buffers, keeping only validation indices and training
+targets. It previously allocated one array view per row and a second
+list of indices. Class allocation resumes where the last class stopped.
+[Lean](../proofs/Baselines.lean) checks that adding another class leaves
+each fold with exactly the capacity predicted by ordinary KFold, even
+when the extra rows wrap back around to fold zero.
+
+The [native experiment](../benchmarks/examples/selector_folds.rs) fits
+nearest-centroid classifiers on **100,000 ordered rows**, eight features,
+five stratified folds. Three features carry signal. Both builds returned
+identical scores, ranks, indices and predictions on 50,000 independent
+rows. Recursive selection kept exactly the three signal features.
+
+| Selector | Kept | Fit ms | Extra fit RSS MiB | Test accuracy |
+|---|---:|---:|---:|---:|
+| RFECV | 3 | 88.98 → 81.09 | 31.34 → 28.36 | 0.78628 |
+| Forward, two additions | 2 | 240.16 → 131.82 | 20.41 → 12.27 | 0.77312 |
+| Backward, two removals | 6 | 283.59 → 208.48 | 27.78 → 18.57 | 0.78634 |
+
+[All 12 pairs](profiles/selector-folds.json) ran faster with lower
+sampled peaks. This compares the first stratified implementation
+(`3e432ec`) with the direct copy (`618d023`). The earlier contiguous
+classifier results would be an invalid speed baseline.
+
+## Can a shortcut skip the best sensors?
+
+Open the [animated notebook](../notebooks/rfecv-step.ipynb) or
+[move the decision boundary in 3D](https://dmoliveira.github.io/scikit-learn-in-rust/#models/rfecv-step).
+Each of four days contains all eight ±1 settings of A, B and C. The
+target is `3A + 2B ± dC`, with C reversing sign every day. Hold out one
+day. On the remaining three, C's average effect is one third as large
+and points in the wrong direction.
+
+With ridge penalty 1, the 24 training rows shrink each fitted slope by
+the same factor, `24/25`. At `d = 1` the scores in increasing width are:
+
+| Sensors | Mean validation R² | Step 1 | Step 2 |
+|---|---:|---|---|
+| A | 0.642 | Tested | Tested |
+| A and B | 0.927 | **Winner** | Skipped |
+| A, B and C | 0.874 | Tested | **Winner** |
+
+Compared with A and B, dropping B increases mean squared error by
+`(1 − 1/25²) × 2²`. Keeping C increases it by `((1 + 8/25)² − 1) × d²`.
+The shortcut pays the smaller penalty. They cross near **d = 2.32**.
+Divide that penalty by the target variance `13 + d²` to recover the
+lost R². [Lean](../proofs/Baselines.lean) checks the squared-error
+identity on the sign combinations with integer-scaled residuals.
+[Reference fits](reliability/runs/selector-folds-2026-12-16.txt) check
+both step sizes on both sides of the crossing.
+
+### How much work does one path save?
+
+In the Python binding, `cv_results_["n_features"]` gives the widths
+actually tested. `split0_support` and `split0_ranking` show how fold
+zero reached each width. Each fold now fits one model per visited width,
+then the selected path is fitted once on all rows. The returned
+`estimator_` handles `predict` and `score` after column selection.
+
+For [32,768 training rows and 16 features](profiles/rfecv-steps.json),
+step one visits 15 widths down to two. Repeating the path for each width
+took `5 × (1 + … + 15) = 600` validation fits. Reusing the path took
+`5 × 15 = 75`. Both then fitted 13 models on all rows to reach four
+features. Median fit time fell from **815.33 to 110.09 ms**, faster in
+4/4 pairs. Peak RSS fell from 66.05 to 64.64 MiB in 4/4; additional RSS
+fell from 27.18 to 25.84 MiB in 3/4. Both wrappers used the same Rust
+Ridge extension. The support, ranking and all 50,000 held-out predictions
+matched exactly. Step one isolates repeated work from the separate
+correction to reachable widths.
+
+Both [experiments](../BENCHMARKS.md#selection-inside-each-fold) used
+one thread on an Apple M5 Pro, macOS 26.4.1 arm64, Rust 1.100.1 release.
+The binding used CPython 3.12.16 and NumPy 2.3.5. Each row reports the
+median of four fresh-worker medians, alternating build order. Each worker
+sampled RSS in a separate pass and timed three fits. Sampling every
+0.5 ms can miss brief peaks. Test-set scoring was outside the timer.

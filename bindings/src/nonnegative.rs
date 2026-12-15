@@ -104,11 +104,25 @@ impl Nonnegative {
         Ok((Self(model), codes.map(|w| w.into_pyarray(py))))
     }
 
-    fn update(&mut self, py: Python<'_>, x: &Input) -> PyResult<()> {
+    fn update(
+        &mut self,
+        py: Python<'_>,
+        x: &Input,
+        settings: (f64, f64, Option<f64>, f64, usize),
+    ) -> PyResult<()> {
         let Model::Online(fit) = &mut self.0 else {
             return Err(invalid("expected MiniBatchNMF"));
         };
-        py.detach(|| fit.partial_fit(x.view())).map_err(invalid)
+        let mut cfg = fit.config();
+        (
+            cfg.options.tol,
+            cfg.options.alpha_w,
+            cfg.options.alpha_h,
+            cfg.options.l1_ratio,
+            cfg.fresh_restarts_max_iter,
+        ) = settings;
+        py.detach(|| fit.partial_fit_with_config(x.view(), cfg))
+            .map_err(invalid)
     }
 
     fn attributes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {

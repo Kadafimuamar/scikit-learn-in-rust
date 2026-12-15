@@ -219,6 +219,26 @@ def test_incremental_pca_shifted_batches_and_tiny_tail(whiten):
     assert_allclose(model.transform(query), ref.transform(query), atol=1e-9)
 
 
+def test_reconfigure_whitening_changes_readout_not_incremental_basis():
+    x = np.random.default_rng(174).normal(size=(267, 11)) * np.arange(1, 12)
+    model, ref = rust.IncrementalPCA(5), decomposition.IncrementalPCA(5)
+    for est in (ref, model):
+        est.partial_fit(x[:69])
+    for whiten, batch in [(True, x[69:149]), (False, x[149:237])]:
+        for est in (ref, model):
+            est.set_params(whiten=whiten)
+        assert_allclose(model.transform(x[237:]), ref.transform(x[237:]), atol=1e-9)
+        for est in (ref, model):
+            est.partial_fit(batch)
+        assert_allclose(model.components_, ref.components_, atol=1e-9)
+        codes = ref.transform(x[237:])
+        assert_allclose(model.transform(x[237:]), codes, atol=1e-9)
+        assert_allclose(model.inverse_transform(codes), ref.inverse_transform(codes), atol=1e-9)
+    with pytest.raises(ValueError):
+        model.set_params(n_components=4).partial_fit(x[237:])
+    assert model.n_samples_seen_ == 237
+
+
 def test_truncated_svd_accepts_none_random_state():
     x = np.arange(20., dtype=float).reshape(5, 4)
     z = rust.TruncatedSVD(n_components=2, random_state=None).fit_transform(x)

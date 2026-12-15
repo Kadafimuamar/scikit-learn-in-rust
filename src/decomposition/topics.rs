@@ -112,9 +112,7 @@ impl LatentDirichletAllocation {
             .unwrap_or(1. / self.n_components as f64)
     }
 
-    fn start(&self, x: Features<'_>) -> Result<TopicModel> {
-        let p = x.shape().1;
-        counts(x, p)?;
+    fn validate(&self, p: usize) -> Result<()> {
         let k = self.n_components;
         if k == 0
             || k > (isize::MAX as usize / 8) / p
@@ -134,6 +132,14 @@ impl LatentDirichletAllocation {
         {
             return Err("invalid topic count, Dirichlet prior or learning schedule");
         }
+        Ok(())
+    }
+
+    fn start(&self, x: Features<'_>) -> Result<TopicModel> {
+        let p = x.shape().1;
+        counts(x, p)?;
+        self.validate(p)?;
+        let k = self.n_components;
         let mut rng = Mt19937::new(self.seed);
         let topics = Topics::new(Matrix::from_shape_fn((k, p), |_| initial(&mut rng)))?;
         Ok(TopicModel {
@@ -153,7 +159,7 @@ impl LatentDirichletAllocation {
         let online = self.learning_method == TopicLearning::Online;
         let mut last = None;
         for epoch in 1..=self.max_iter {
-            model.pass(x, online, x.shape().0 as f64)?;
+            model.pass(x, online, x.shape().0 as f64, self)?;
             model.epochs = epoch;
             if self.evaluate_every.is_some_and(|n| epoch % n == 0) {
                 let value = model.perplexity(x)?;
@@ -175,7 +181,7 @@ impl LatentDirichletAllocation {
     pub fn partial_fit<'a>(&self, x: impl Into<Features<'a>>) -> Result<TopicModel> {
         let x = x.into();
         let mut model = self.start(x)?;
-        model.pass(x, true, self.total_samples)?;
+        model.pass(x, true, self.total_samples, self)?;
         Ok(model)
     }
 }
@@ -209,8 +215,13 @@ impl TopicModel {
         self.bound
     }
 
-    fn pass(&mut self, x: Features<'_>, online: bool, total: f64) -> Result<()> {
-        let cfg = &self.cfg;
+    fn pass(
+        &mut self,
+        x: Features<'_>,
+        online: bool,
+        total: f64,
+        cfg: &LatentDirichletAllocation,
+    ) -> Result<()> {
         let (n, p) = x.shape();
         let size = if online { cfg.batch_size.min(n) } else { n };
         let k = cfg.n_components;
@@ -244,6 +255,7 @@ impl TopicModel {
         }
         // Only publish a complete pass, including the new random stream.
         self.topics = next.ok_or("empty topic batch")?;
+        self.cfg = *cfg;
         self.rng = rng;
         self.batches = batches;
         self.bound = None;
@@ -252,9 +264,29 @@ impl TopicModel {
     }
 
     pub fn partial_fit<'a>(&mut self, x: impl Into<Features<'a>>) -> Result<()> {
+        self.partial_fit_with_config(x, self.cfg)
+    }
+
+    /// Change the online schedule and document iteration limits. The
+    /// learned priors and random stream belong to the original topic model.
+    pub fn partial_fit_with_config<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        config: LatentDirichletAllocation,
+    ) -> Result<()> {
         let x = x.into();
         counts(x, self.components().ncols())?;
-        self.pass(x, true, self.cfg.total_samples)
+        config.validate(x.shape().1)?;
+        if config.n_components != self.cfg.n_components {
+            return Err("cannot change the number of topics during an online update");
+        }
+        let cfg = LatentDirichletAllocation {
+            doc_topic_prior: self.cfg.doc_topic_prior,
+            topic_word_prior: self.cfg.topic_word_prior,
+            seed: self.cfg.seed,
+            ..config
+        };
+        self.pass(x, true, cfg.total_samples, &cfg)
     }
 
     /// Per-document Dirichlet parameters, including prior mass.

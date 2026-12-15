@@ -219,6 +219,15 @@ impl Projection {
     /// Apply the projection to dense or compressed rows. Sparse centering
     /// handles large offsets before projection without expanding input rows.
     pub fn transform<'a>(&self, x: impl Into<Features<'a>>) -> Result<Matrix> {
+        self.transform_with_whitening(x, self.whiten)
+    }
+
+    /// Choose the scale at readout time, without changing the learned basis.
+    pub fn transform_with_whitening<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        whiten: bool,
+    ) -> Result<Matrix> {
         let x = x.into();
         if x.shape().1 != self.components.ncols() {
             return Err("feature count mismatch");
@@ -234,15 +243,20 @@ impl Projection {
             }
             Features::Sparse(x) => sparse::project(self, x),
         };
-        if self.whiten {
+        if whiten {
             z /= &self.explained_variance.mapv(|v| v.sqrt().max(f64::EPSILON));
         }
         check(&z, self.components.nrows())?;
         Ok(z)
     }
     pub fn inverse_transform(&self, z: &Matrix) -> Result<Matrix> {
+        self.inverse_with_whitening(z, self.whiten)
+    }
+
+    /// Reconstruct scores produced by [`Self::transform_with_whitening`].
+    pub fn inverse_with_whitening(&self, z: &Matrix, whiten: bool) -> Result<Matrix> {
         check(z, self.components.nrows())?;
-        let mut x = if self.whiten {
+        let mut x = if whiten {
             (z * &self.explained_variance.mapv(f64::sqrt)).dot(&self.components)
         } else {
             z.dot(&self.components)

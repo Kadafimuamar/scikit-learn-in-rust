@@ -406,18 +406,15 @@ class Birch(_Estimator):
 
     def _train(self, X, online):
         k = _clusters(self.n_clusters)
+        limit = _integer(self.branching_factor, "branching_factor", 2)
         x = None if X is None else _features(X)
         if online and hasattr(self, "_model"):
             model = self._model
-            if (self.threshold, self.branching_factor) != self._tree_settings:
-                raise ValueError("Changing threshold or branching_factor requires a fresh fit")
-            model.update(x, k, self.compute_labels)
+            model.update(x, self.threshold, limit, k, self.compute_labels)
         else:
             if x is None:
                 raise ValueError("An initial batch is required")
-            limit = _integer(self.branching_factor, "branching_factor", 2)
             model = _native.SummaryTree(x, self.threshold, limit, k, self.compute_labels)
-            self._tree_settings = (self.threshold, limit)
         attrs = model.attributes()
         self.__dict__.pop("labels_", None)
         for attr in ("labels_", "subcluster_labels_", "subcluster_sizes_"):

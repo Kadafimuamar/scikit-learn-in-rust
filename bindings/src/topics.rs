@@ -10,6 +10,36 @@ type Priors = (usize, Option<f64>, Option<f64>, u32);
 type Schedule<'a> = (&'a str, f64, f64, usize, f64);
 type Stopping = (usize, Option<usize>, f64, f64, usize);
 
+fn settings(
+    priors: Priors,
+    schedule: Schedule<'_>,
+    stopping: Stopping,
+) -> PyResult<LatentDirichletAllocation> {
+    let (n_components, doc_topic_prior, topic_word_prior, seed) = priors;
+    let (method, learning_decay, learning_offset, batch_size, total_samples) = schedule;
+    let (max_iter, evaluate_every, perp_tol, mean_change_tol, max_doc_update_iter) = stopping;
+    Ok(LatentDirichletAllocation {
+        n_components,
+        doc_topic_prior,
+        topic_word_prior,
+        seed,
+        learning_method: match method {
+            "batch" => TopicLearning::Batch,
+            "online" => TopicLearning::Online,
+            _ => return Err(invalid("expected batch or online topic updates")),
+        },
+        learning_decay,
+        learning_offset,
+        max_iter,
+        batch_size,
+        evaluate_every,
+        total_samples,
+        perp_tol,
+        mean_change_tol,
+        max_doc_update_iter,
+    })
+}
+
 #[pymethods]
 impl Topics {
     #[new]
@@ -21,29 +51,7 @@ impl Topics {
         stopping: Stopping,
         partial: bool,
     ) -> PyResult<Self> {
-        let (n_components, doc_topic_prior, topic_word_prior, seed) = priors;
-        let (method, learning_decay, learning_offset, batch_size, total_samples) = schedule;
-        let (max_iter, evaluate_every, perp_tol, mean_change_tol, max_doc_update_iter) = stopping;
-        let cfg = LatentDirichletAllocation {
-            n_components,
-            doc_topic_prior,
-            topic_word_prior,
-            seed,
-            learning_method: match method {
-                "batch" => TopicLearning::Batch,
-                "online" => TopicLearning::Online,
-                _ => return Err(invalid("expected batch or online topic updates")),
-            },
-            learning_decay,
-            learning_offset,
-            max_iter,
-            batch_size,
-            evaluate_every,
-            total_samples,
-            perp_tol,
-            mean_change_tol,
-            max_doc_update_iter,
-        };
+        let cfg = settings(priors, schedule, stopping)?;
         py.detach(|| {
             if partial {
                 cfg.partial_fit(x.view())
@@ -55,8 +63,17 @@ impl Topics {
         .map_err(invalid)
     }
 
-    fn update(&mut self, py: Python<'_>, x: &Input) -> PyResult<()> {
-        py.detach(|| self.0.partial_fit(x.view())).map_err(invalid)
+    fn update(
+        &mut self,
+        py: Python<'_>,
+        x: &Input,
+        priors: Priors,
+        schedule: Schedule<'_>,
+        stopping: Stopping,
+    ) -> PyResult<()> {
+        let cfg = settings(priors, schedule, stopping)?;
+        py.detach(|| self.0.partial_fit_with_config(x.view(), cfg))
+            .map_err(invalid)
     }
 
     fn attributes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {

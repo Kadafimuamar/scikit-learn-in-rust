@@ -70,12 +70,40 @@ impl Entry {
     }
 }
 
-#[derive(Clone, Default)]
+// A split replaces the child with two nodes using the parent's limits.
+// Only a root split takes its limits from the latest batch.
+#[derive(Clone, Copy)]
+struct Limits {
+    radius_squared: f64,
+    capacity: usize,
+}
+
+impl From<Birch> for Limits {
+    fn from(cfg: Birch) -> Self {
+        Self {
+            radius_squared: cfg.threshold.powi(2),
+            capacity: cfg.branching_factor,
+        }
+    }
+}
+
+#[derive(Clone)]
 struct Node {
+    limits: Limits,
     entries: Vec<Entry>,
     // Node zero always remains the leftmost leaf. Leaf order is independent
     // of rebalancing at higher levels of the tree.
     next_leaf: Option<usize>,
+}
+
+impl Node {
+    fn new(limits: Limits) -> Self {
+        Self {
+            limits,
+            entries: Vec::new(),
+            next_leaf: None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -96,7 +124,7 @@ impl Tree {
         }
         Ok(parent)
     }
-    fn split(&mut self, id: usize) -> Result<[Entry; 2]> {
+    fn split(&mut self, id: usize, limits: Limits) -> Result<[Entry; 2]> {
         let right = self.nodes.len();
         let node = Arc::make_mut(&mut self.nodes[id]);
         let rows = std::mem::take(&mut node.entries);
@@ -112,7 +140,8 @@ impl Tree {
         if !far.2.is_finite() {
             return Err("BIRCH split overflow; rescale X");
         }
-        let mut sibling = Node::default();
+        node.limits = limits;
+        let mut sibling = Node::new(limits);
         if rows[0].child.is_none() {
             sibling.next_leaf = node.next_leaf.replace(right);
         }
@@ -157,9 +186,9 @@ impl Tree {
                 path.push((id, best.0));
                 id = child;
             } else {
-                let entries = &mut Arc::make_mut(&mut self.nodes[id]).entries;
-                if !entries[best.0].merge(x, 1, 0., cfg.threshold.powi(2))? {
-                    entries.push(Entry::row(x));
+                let leaf = Arc::make_mut(&mut self.nodes[id]);
+                if !leaf.entries[best.0].merge(x, 1, 0., leaf.limits.radius_squared)? {
+                    leaf.entries.push(Entry::row(x));
                 }
                 break;
             }
@@ -167,12 +196,15 @@ impl Tree {
         // Propagate the new row or a split up the path. Only splitting the
         // root increases the depth, and it does so for every leaf.
         loop {
-            if self.nodes[id].entries.len() > cfg.branching_factor {
-                let [left, right] = self.split(id)?;
-                let Some((parent, j)) = path.pop() else {
+            if self.nodes[id].entries.len() > self.nodes[id].limits.capacity {
+                let parent = path.pop();
+                let limits = parent.map_or_else(|| (*cfg).into(), |(i, _)| self.nodes[i].limits);
+                let [left, right] = self.split(id, limits)?;
+                let Some((parent, j)) = parent else {
                     self.root = self.nodes.len();
                     self.nodes.push(Arc::new(Node {
                         entries: vec![left, right],
+                        limits,
                         next_leaf: None,
                     }));
                     return Ok(());
@@ -199,6 +231,9 @@ impl Tree {
             .flat_map(|i| &self.nodes[i].entries)
     }
     fn append(mut self, x: Features<'_>, cfg: Birch) -> Result<BirchClusters> {
+        if cfg.threshold <= 0. || !cfg.threshold.is_finite() || cfg.branching_factor < 2 {
+            return Err("expected positive threshold and branching_factor >= 2");
+        }
         x.validate(|_| true)?;
         let (n, p) = x.shape();
         if p != self.width {
@@ -260,11 +295,8 @@ impl Birch {
     }
     pub fn fit<'a>(&self, x: impl Into<Features<'a>>) -> Result<BirchClusters> {
         let x = x.into();
-        if self.threshold <= 0. || !self.threshold.is_finite() || self.branching_factor < 2 {
-            return Err("expected positive threshold and branching_factor >= 2");
-        }
         let tree = Tree {
-            nodes: vec![Arc::new(Node::default())],
+            nodes: vec![Arc::new(Node::new((*self).into()))],
             root: 0,
             count: 0,
             width: x.shape().1,
@@ -308,6 +340,16 @@ impl BirchClusters {
             compute_labels,
             ..self.config
         };
+        self.partial_fit_with_config(x, cfg)
+    }
+
+    /// Existing nodes keep their merge radius and capacity. A new root and
+    /// its children adopt the current settings when the old root splits.
+    pub fn partial_fit_with_config<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        cfg: Birch,
+    ) -> Result<()> {
         *self = self.tree.clone().append(x.into(), cfg)?;
         Ok(())
     }

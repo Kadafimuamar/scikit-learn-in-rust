@@ -94,6 +94,27 @@ def align_leaves(ours, ref):
     return mapping, i, j
 
 
+def test_reconfigure_birch_existing_nodes_keep_their_split_rules():
+    settings = dict(threshold=.1, branching_factor=2, n_clusters=None)
+    ours, ref = rust.Birch(**settings), cluster.Birch(**settings)
+    # The old leaf must split on 3. Its replacements can absorb 4 under
+    # the new threshold. Further splits inherit their parent's settings.
+    for values, changes in [
+        ([0., 10.], {}),
+        ([3., 4.], dict(threshold=1., branching_factor=3)),
+        ([12.5, 19., 24., 25., 2., 7., 8.], dict(threshold=.05, branching_factor=5)),
+        ([3.1, 24.4, 10.5, 12., 36., 50.], {}),
+    ]:
+        batch = np.asarray(values)[:, None]
+        for est in (ref, ours):
+            est.set_params(**changes).partial_fit(batch)
+        mapping, _, _ = align_leaves(ours, ref)
+        assert_array_equal(mapping[ours.labels_], ref.labels_)
+    with pytest.raises(ValueError):
+        ours.set_params(threshold=-1.).partial_fit(batch)
+    align_leaves(ours, ref)
+
+
 @pytest.mark.parametrize("branching_factor", [2, 5, 50])
 @pytest.mark.parametrize("groups", [None, 6])
 def test_birch_stream_preserves_leaf_centers_and_predicts_by_subcluster(branching_factor, groups):

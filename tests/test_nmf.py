@@ -106,6 +106,29 @@ def test_streaming_trajectory_with_different_batch_lengths(beta, forget):
         assert_allclose(model.transform(x[-5:]), expected.transform(x[-5:]), atol=1e-8)
 
 
+def test_reconfigure_online_nmf_keeps_initial_discount_and_updates_penalties():
+    x = counts(109, 19, True)
+    params = dict(n_components=3, random_state=5, init="random", batch_size=9,
+                  forget_factor=.37, max_iter=11, fresh_restarts_max_iter=6)
+    model, expected = rust.MiniBatchNMF(**params), ref.MiniBatchNMF(**params)
+    for a, b, changes in [
+        (0, 32, {}),
+        (32, 62, dict(random_state=33, max_iter=4, batch_size=2, forget_factor=.9,
+                      beta_loss=1., transform_max_iter=3)),
+        (62, 86, dict(alpha_W=.04, alpha_H=.012, l1_ratio=.6, tol=.12,
+                      fresh_restarts_max_iter=3)),
+    ]:
+        for est in (expected, model):
+            est.set_params(**changes).partial_fit(sparse.csr_array(x[a:b]))
+        assert model.n_steps_ == expected.n_steps_
+        assert_allclose(model.components_, expected.components_, atol=1e-8)
+        assert_allclose(model.transform(x[86:]), expected.transform(x[86:]), atol=1e-8)
+    with pytest.raises(ValueError):
+        model.set_params(alpha_W=.97).partial_fit(-x)
+    assert model.n_steps_ == 3
+    assert_allclose(model.transform(x[86:]), expected.transform(x[86:]), atol=1e-8)
+
+
 def test_negative_data_invalid_factors_and_failed_update():
     x = counts(21, 5)
     model = rust.MiniBatchNMF(2, random_state=4).fit(x)

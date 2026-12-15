@@ -2176,6 +2176,30 @@ for n in [1, 2, 7]:
     mean, std = model.predict(query, return_std=True)
     print(f"{n}: {mean[0]:.3f} ± {std[0]:.3f} here, "
           f"std {std[1]:.3f} away")`
+  },
+  {
+    title: "Can one reading have two labels?",
+    text: "Each parcel has a route (7 or 42) and a bin (2 or 8). Fit a separate pipeline for each answer. Both learn to drop a sensor stuck at 5 in training. When the sensor starts swinging wildly, each pipeline still chooses the nearest parcel using the first reading alone.",
+    try: "Swap the two label columns and fit again. Does the nearest parcel change? Now change the first query from 0.9 to 2.1.",
+    imports: "feature_selection::VarianceThreshold, multioutput::MultiOutputClassifier, neighbors::KNeighborsClassifier, pipeline::Pipeline",
+    rust: `let x = array![[0., 5.], [1., 5.], [2., 5.], [3., 5.]];
+let y = array![[7, 2], [7, 8], [42, 2], [42, 8]];
+let vote = KNeighborsClassifier::new().with_n_neighbors(1);
+let step = Pipeline::new(VarianceThreshold(0.), vote);
+let fit = MultiOutputClassifier::new(step).fit(&x, &y)?;
+let q = array![[0.9, 1e6], [2.2, -1e6]];
+println!("{}", fit.predict(&q)?);
+// [[7, 8], [42, 2]]`,
+    python: `from sklearn_rust import (KNeighborsClassifier, MultiOutputClassifier,
+                          Pipeline, VarianceThreshold)
+
+x = [[0., 5.], [1., 5.], [2., 5.], [3., 5.]]
+y = [[7, 2], [7, 8], [42, 2], [42, 8]]
+step = Pipeline([("keep", VarianceThreshold()),
+                 ("vote", KNeighborsClassifier(1))])
+fit = MultiOutputClassifier(step).fit(x, y)
+print(fit.predict([[0.9, 1e6], [2.2, -1e6]]).tolist())
+# [[7, 8], [42, 2]]`
   }
 ];
 

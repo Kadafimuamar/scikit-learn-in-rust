@@ -307,19 +307,69 @@ fn independent_class_spaces_and_probabilities() -> PyResult<()> {
     })
 }
 
+fn shifted_readings(train: usize, queries: usize) -> (Matrix, Matrix) {
+    let readings = |n, seed| {
+        let mut rng = StdRng::seed_from_u64(seed);
+        Matrix::from_shape_fn((n, 4), |_| rng.random_range(-128..128) as f64 / 64.)
+    };
+    let mut x = readings(train, 42);
+    x.column_mut(1).fill(5.);
+    let mut q = readings(queries, 43);
+    // This channel now varies wildly. The fitted selector must still drop it.
+    q.column_mut(1).mapv_inplace(|v| v * 1e6);
+    (x, q)
+}
+
+#[test]
+#[ignore = "requires the scikit-learn reference environment"]
+fn classifier_pipeline_preserves_per_output_labels() -> PyResult<()> {
+    reference(|py| {
+        let (x, q) = shifted_readings(32_768, 4_097);
+        let y = Array2::from_shape_fn((x.nrows(), 3), |(i, j)| {
+            let [u, v, w] = [x[[i, 0]], x[[i, 2]], x[[i, 3]]];
+            match j {
+                0 => [7, 42][usize::from(u + v > w)],
+                1 => [85, 2, 11][usize::from(w > -0.5) + usize::from(w > 0.5)],
+                _ => [19, 17, 3, 9][2 * usize::from(u > 0.) + usize::from(v > 0.)],
+            }
+        });
+        let pipeline = Pipeline::new(VarianceThreshold(0.), RidgeClassifier::default());
+        let actual = MultiOutputClassifier::new(pipeline).fit(&x, &y).unwrap();
+        let selector = py
+            .import("sklearn.feature_selection")?
+            .call_method0("VarianceThreshold")?;
+        let pipeline = py
+            .import("sklearn.pipeline")?
+            .call_method1("make_pipeline", (selector, ridge_classifier(py)?))?;
+        let model = fit(
+            "sklearn.multioutput",
+            "MultiOutputClassifier",
+            &pipeline,
+            &PyDict::new(py),
+            &x,
+            &y.to_pyarray(py),
+        )?;
+        for (j, output) in actual.estimators().iter().enumerate() {
+            let selector = model.getattr("estimators_")?.get_item(j)?.get_item(0)?;
+            let kept: Vec<usize> = selector.call_method1("get_support", (true,))?.extract()?;
+            assert_eq!(output.transformer.indices(), kept);
+            exact(
+                model.getattr("classes_")?.get_item(j)?,
+                &actual.classes()[j].to_pyarray(py),
+            )?;
+        }
+        exact(
+            model.call_method1("predict", (q.to_pyarray(py),))?,
+            &actual.predict(&q).unwrap().to_pyarray(py),
+        )
+    })
+}
+
 #[test]
 #[ignore = "requires the scikit-learn reference environment"]
 fn target_scaled_pipeline_keeps_training_units_per_output() -> PyResult<()> {
     reference(|py| {
-        let readings = |n, seed| {
-            let mut rng = StdRng::seed_from_u64(seed);
-            Matrix::from_shape_fn((n, 4), |_| rng.random_range(-128..128) as f64 / 64.)
-        };
-        let mut x = readings(8192, 42);
-        x.column_mut(1).fill(5.);
-        let mut q = readings(257, 43);
-        // This channel now varies wildly. The fitted selector must still drop it.
-        q.column_mut(1).mapv_inplace(|v| v * 1e6);
+        let (x, q) = shifted_readings(8192, 257);
         let y = Matrix::from_shape_fn((x.nrows(), 3), |(i, j)| {
             let [u, v, w] = [x[[i, 0]], x[[i, 2]], x[[i, 3]]];
             match j {

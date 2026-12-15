@@ -6592,6 +6592,7 @@
         "src/multioutput.rs"
       ],
       "tests": [
+        "tests/classifier_pipeline.rs",
         "benchmarks/tests/multi_reference.rs"
       ],
       "theorems": [],
@@ -6605,6 +6606,16 @@
           "options": "Three-neighbor base, separate class spaces and probabilities, six queries.",
           "command": "cargo xtask reference multi_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "classifier_pipeline_preserves_per_output_labels",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "Separate VarianceThreshold and RidgeClassifier fits per output. Compare two-, three- and four-class label spaces and all 12,291 held-out labels exactly.",
+          "command": "cargo xtask reference multi_reference",
+          "report": "docs/reliability/runs/classifier-pipeline-2026-12-16.txt"
         }
       ],
       "benchmarks": []
@@ -8829,9 +8840,11 @@
       "status": "passed",
       "imported": true,
       "source": [
-        "src/pipeline.rs"
+        "src/pipeline.rs",
+        "src/pipeline/classification.rs"
       ],
       "tests": [
+        "tests/classifier_pipeline.rs",
         "tests/composition.rs",
         "benchmarks/tests/multi_reference.rs",
         "benchmarks/tests/selection_reference.rs"
@@ -8857,6 +8870,16 @@
           "options": "VarianceThreshold followed by a multioutput regression pipeline. Compare selected columns and predictions on 257 held-out rows where the discarded sensor starts to vary.",
           "command": "cargo xtask reference multi_reference",
           "report": "docs/reliability/runs/targets-2026-12-16.txt"
+        },
+        {
+          "test": "classifier_pipeline_preserves_per_output_labels",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "Dense classifier pipeline nested inside MultiOutputClassifier. Check each learned mask and all three label columns on 4,097 new rows where a previously constant sensor varies.",
+          "command": "cargo xtask reference multi_reference",
+          "report": "docs/reliability/runs/classifier-pipeline-2026-12-16.txt"
         }
       ],
       "benchmarks": []

@@ -2193,11 +2193,22 @@
           "status": "passed",
           "test": "independent_class_spaces_and_probabilities",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference multi_reference",
+          "date": "2026-12-16",
+          "options": "Separate VarianceThreshold and RidgeClassifier fits per output. Compare two-, three- and four-class label spaces and all 12,291 held-out labels exactly.",
+          "report": "docs/reliability/runs/classifier-pipeline-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "classifier_pipeline_preserves_per_output_labels",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "multioutput",
       "name": "MultiOutputClassifier",
       "tests": [
+        "tests/classifier_pipeline.rs",
         "benchmarks/tests/multi_reference.rs"
       ]
     },
@@ -2676,11 +2687,23 @@
           "status": "passed",
           "test": "target_scaled_pipeline_keeps_training_units_per_output",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference multi_reference",
+          "date": "2026-12-16",
+          "options": "Dense classifier pipeline nested inside MultiOutputClassifier. Check each learned mask and all three label columns on 4,097 new rows where a previously constant sensor varies.",
+          "report": "docs/reliability/runs/classifier-pipeline-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "classifier_pipeline_preserves_per_output_labels",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "pipeline",
       "name": "Pipeline",
+      "source": ["src/pipeline.rs", "src/pipeline/classification.rs"],
       "tests": [
+        "tests/classifier_pipeline.rs",
         "tests/composition.rs",
         "benchmarks/tests/multi_reference.rs",
         "benchmarks/tests/selection_reference.rs"

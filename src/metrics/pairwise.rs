@@ -7,6 +7,8 @@ use crate::{
 use ndarray::linalg::general_mat_mul;
 use rayon::prelude::*;
 
+mod cosine;
+
 /// Euclidean distances over jointly observed entries, scaled by the square
 /// root of (total columns / shared columns). A pair sharing no data gives NaN.
 pub fn nan_euclidean_distances(x: &Matrix, y: &Matrix) -> Result<Matrix> {
@@ -62,11 +64,20 @@ pub(crate) fn nan_distance(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kernel {
     Linear,
+    /// Normalized dot product, with zero similarity for a zero row.
+    /// Extreme finite rows are rescaled before taking products.
     Cosine,
     Rbf(f64),
     Laplacian(f64),
-    Polynomial { gamma: f64, degree: u32, coef0: f64 },
-    Sigmoid { gamma: f64, coef0: f64 },
+    Polynomial {
+        gamma: f64,
+        degree: u32,
+        coef0: f64,
+    },
+    Sigmoid {
+        gamma: f64,
+        coef0: f64,
+    },
     AdditiveChi2,
     Chi2(f64),
     Precomputed,
@@ -175,34 +186,11 @@ pub(crate) fn squared_distance(x: Features<'_>, i: usize, y: Features<'_>, j: us
     sum(x, i, y, j, |a, b| (a - b).powi(2))
 }
 
-#[derive(Clone, Copy)]
-struct CosineNorm {
-    scale: f64,
-    length: f64,
-}
-
-impl CosineNorm {
-    fn for_row(features: Features<'_>, row: usize) -> Self {
-        // Scale by the largest magnitude before squaring. Dividing directly
-        // also works when the reciprocal of a subnormal scale would overflow.
-        let mut scale = 0.0_f64;
-        features.visit(row, |_, value| scale = scale.max(value.abs()));
-        let mut squares = 0.0_f64;
-        if scale != 0. {
-            features.visit(row, |_, value| squares += (value / scale).powi(2));
-        }
-        Self {
-            scale,
-            length: squares.sqrt(),
-        }
-    }
-}
-
 struct Pairs<'a> {
     x: Features<'a>,
     y: Features<'a>,
     kernel: Kernel,
-    norms: Option<(Vec<CosineNorm>, Vec<CosineNorm>)>,
+    norms: Option<cosine::Norms>,
 }
 
 impl Pairs<'_> {
@@ -219,16 +207,6 @@ impl Pairs<'_> {
         };
         match self.kernel {
             Kernel::Linear => dot(),
-            Kernel::Cosine => {
-                let (a, b) = self.norms.as_ref().unwrap();
-                let (a, b) = (a[i], b[j]);
-                if a.scale == 0. || b.scale == 0. {
-                    0.
-                } else {
-                    sum(self.x, i, self.y, j, |u, v| (u / a.scale) * (v / b.scale))
-                        / (a.length * b.length)
-                }
-            }
             Kernel::Polynomial {
                 gamma,
                 degree,
@@ -239,11 +217,13 @@ impl Pairs<'_> {
             Kernel::Laplacian(g) => (-g * sum(self.x, i, self.y, j, |a, b| (a - b).abs())).exp(),
             Kernel::AdditiveChi2 => -chi(),
             Kernel::Chi2(g) => (-g * chi()).exp(),
-            Kernel::Precomputed => unreachable!(),
+            Kernel::Precomputed | Kernel::Cosine => unreachable!(),
         }
     }
     fn fill(&self, start: usize, mut block: ndarray::ArrayViewMut2<'_, f64>) {
-        if let (Kernel::Linear, Features::Dense(a), Features::Dense(b)) =
+        if let Some(norms) = &self.norms {
+            norms.fill(self.x, self.y, start, block);
+        } else if let (Kernel::Linear, Features::Dense(a), Features::Dense(b)) =
             (self.kernel, self.x, self.y)
         {
             let rows = a.slice(ndarray::s![start..start + block.nrows(), ..]);
@@ -281,12 +261,7 @@ impl Kernel {
         if !valid {
             return Err("invalid kernel parameters");
         }
-        let lengths = |features: Features<'_>| {
-            (0..features.shape().0)
-                .map(|i| CosineNorm::for_row(features, i))
-                .collect()
-        };
-        let norms = (self == Self::Cosine).then(|| (lengths(x), lengths(y)));
+        let norms = (self == Self::Cosine).then(|| cosine::Norms::new(x, y));
         Ok(Pairs {
             x,
             y,

@@ -98,3 +98,42 @@ fn cosine_kernel_handles_extreme_finite_row_scales() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn cosine_respects_strides_scales_and_disjoint_supports_across_blocks() -> Result<()> {
+    use sklearn_rust::{Matrix, csr::CsrMatrix};
+
+    let mut x = Matrix::from_shape_fn((67, 7), |(i, j)| match j {
+        1 => 3.,
+        5 => -4.,
+        _ => (i + 1) as f64,
+    })
+    .slice_move(ndarray::s![.., 1..;2]);
+    let y = array![[0., 0., 5.], [0., -7., 0.], [0., 0., 0.]].slice_move(ndarray::s![.., ..;-1]);
+    // Include a stored zero and a trailing empty row.
+    let sy = CsrMatrix::new((3, 3), vec![0, 2, 3, 3], vec![0, 1, 1], vec![5., 0., -7.])?;
+    for (i, factor) in [(31, f64::from_bits(1)), (32, f64::MAX / 4.), (65, 0.)] {
+        x.row_mut(i).assign(&array![3. * factor, 0., -4. * factor]);
+    }
+    let sx = Features::from(&x).to_csr()?;
+    for a in [Features::from(&x), Features::from(&sx)] {
+        for b in [Features::from(&y), Features::from(&sy)] {
+            let k = Kernel::Cosine.matrix(a, b)?;
+            let reverse = Kernel::Cosine.matrix(b, a)?;
+            for i in 0..67 {
+                let middle = if matches!(i, 31 | 32 | 65) {
+                    0.
+                } else {
+                    (i + 1) as f64
+                };
+                let norm = middle.hypot(5.);
+                let first = if i == 65 { 0. } else { 3. / norm };
+                for (j, value) in [first, -middle / norm, 0.].into_iter().enumerate() {
+                    assert!((k[[i, j]] - value).abs() < 1e-14);
+                    assert!((reverse[[j, i]] - value).abs() < 1e-14);
+                }
+            }
+        }
+    }
+    Ok(())
+}

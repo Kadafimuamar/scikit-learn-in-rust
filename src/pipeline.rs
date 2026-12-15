@@ -10,7 +10,7 @@
 use crate::{
     Labels, Matrix, Result, Vector,
     compose::{ColumnTransform, ColumnTransformer, MixedData, Transformed},
-    linear_model::{LinearModel, LogisticModel, LogisticRegression, Ridge},
+    linear_model::{LinearModel, LinearRegression, LogisticModel, LogisticRegression, Ridge},
 };
 
 #[cfg(feature = "full")]
@@ -168,6 +168,12 @@ impl FitEstimator<Transformed, Vector> for Ridge {
         Ridge::fit(self, x.features(), y)
     }
 }
+impl FitEstimator<Transformed, Vector> for LinearRegression {
+    type Fitted = LinearModel;
+    fn fit(&self, x: &Transformed, y: &Vector) -> Result<Self::Fitted> {
+        LinearRegression::fit(self, x.features(), y)
+    }
+}
 impl Predict<Transformed> for LinearModel {
     type Output = Vector;
     fn predict(&self, x: &Transformed) -> Result<Self::Output> {
@@ -179,6 +185,12 @@ impl FitEstimator<Matrix, Vector> for Ridge {
     type Fitted = LinearModel;
     fn fit(&self, x: &Matrix, y: &Vector) -> Result<Self::Fitted> {
         Ridge::fit(self, x, y)
+    }
+}
+impl FitEstimator<Matrix, Vector> for LinearRegression {
+    type Fitted = LinearModel;
+    fn fit(&self, x: &Matrix, y: &Vector) -> Result<Self::Fitted> {
+        LinearRegression::fit(self, x, y)
     }
 }
 impl Predict<Matrix> for LinearModel {

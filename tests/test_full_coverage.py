@@ -32,6 +32,39 @@ def test_isotonic_and_polynomial():
     assert np.allclose(out[0], [1.0, 2.0, 3.0, 4.0, 6.0, 9.0])
 
 
+@pytest.mark.parametrize("sparse", [False, True])
+@pytest.mark.parametrize("outer,inner", [(False, False), (True, False), (False, True), (True, True)])
+def test_multilabel_iterators_preserve_every_positive(outer, inner, sparse):
+    from sklearn.preprocessing import MultiLabelBinarizer as Reference
+
+    rows = [["b", "a", "b"], [], ["a"]]
+    data = [iter(row) for row in rows] if inner else rows
+    model = sr.MultiLabelBinarizer(sparse_output=sparse)
+    z = model.fit_transform(iter(data) if outer else data)
+    ref = Reference().fit(rows)
+    np.testing.assert_array_equal(model.classes_, ref.classes_)
+    if sparse:
+        assert z.format == "csr" and z.nnz == 3
+    np.testing.assert_array_equal(z.toarray() if sparse else z, ref.transform(rows))
+    assert list(map(set, model.inverse_transform(z))) == list(map(set, rows))
+    query = [[], ["b", "b"], ["b", "a"]]
+    new = model.transform(iter(row) for row in query)
+    np.testing.assert_array_equal(new.toarray() if sparse else new, ref.transform(query))
+
+
+def test_multilabel_reads_each_row_before_requesting_the_next():
+    def rows():
+        row = []
+        for label in [3, 1, 2]:
+            row[:] = [label]
+            yield row
+
+    model = sr.MultiLabelBinarizer(sparse_output=True)
+    z = model.fit_transform(rows())
+    assert z.nnz == 3
+    assert model.inverse_transform(z) == [(3,), (1,), (2,)]
+
+
 def test_label_and_categorical_encoders():
     le = sr.LabelEncoder().fit(["cat", "dog", "cat", "bird"])
     codes = le.transform(["dog", "bird"])

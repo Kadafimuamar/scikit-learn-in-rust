@@ -38,6 +38,11 @@ pub enum SgdPenalty {
     L1,
     /// Fraction of the penalty assigned to L1.
     ElasticNet(f64),
+    /// Match scikit-learn 1.10's lazy average: the gradient corrects the
+    /// pending sum, but subsequent L1 truncation does not. Use 1 for pure
+    /// L1. For the arithmetic mean of the truncated iterates use
+    /// [`Self::ElasticNet`] or [`Self::L1`] instead.
+    ReferenceElasticNet(f64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,6 +91,23 @@ impl Default for SgdOptions {
             tol: Some(1e-3),
             n_iter_no_change: 5,
         }
+    }
+}
+
+impl SgdOptions {
+    // The sample clock also locates the start of the running average.
+    // PA-I skips zero-norm rows, so its average has a different clock.
+    fn check_continuation(&self, old: &Self) -> Result<()> {
+        if self.average != old.average || self.fit_intercept != old.fit_intercept {
+            return Err("changing SGD averaging or intercept layout requires a fresh fit");
+        }
+        if self.average.is_some()
+            && matches!(self.learning_rate, SgdRate::Pa1(_))
+                != matches!(old.learning_rate, SgdRate::Pa1(_))
+        {
+            return Err("cannot switch the averaging clock to or from PA-I");
+        }
+        Ok(())
     }
 }
 
@@ -234,7 +256,7 @@ impl SGDRegressor {
     }
 }
 impl SgdRegressorFit {
-    /// Settings used for the initial fit and subsequent online updates.
+    /// Settings from the most recent successful fit or online update.
     pub fn config(&self) -> &SGDRegressor {
         &self.config
     }
@@ -264,11 +286,25 @@ impl SgdRegressorFit {
         y: &Vector,
         w: Option<&Vector>,
     ) -> Result<()> {
+        let config = self.config;
+        self.partial_fit_with_config(x, y, w, &config)
+    }
+
+    /// Run one pass with new solver settings. Keep the last iterate, sample
+    /// clock and running average. Averaging and intercept layout are fixed.
+    pub fn partial_fit_with_config<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        y: &Vector,
+        w: Option<&Vector>,
+        config: &SGDRegressor,
+    ) -> Result<()> {
         let x = x.into();
-        if w.is_none() && self.try_single_row(x, y) {
+        if w.is_none() && x.shape().0 == 1 && self.config == *config && self.try_single_row(x, y) {
             return Ok(());
         }
-        *self = self.config.train(x, y, w, Some(&self.state), true)?;
+        config.options.check_continuation(&self.config.options)?;
+        *self = config.train(x, y, w, Some(&self.state), true)?;
         Ok(())
     }
     pub fn n_iter(&self) -> usize {
@@ -330,6 +366,22 @@ pub struct SgdClassifierFit {
     // row count to validate clock offsets after subsequent online updates.
     #[cfg(feature = "serde")]
     fit_rows: usize,
+    // Historical epoch limits may no longer follow from the current
+    // stopping settings after a full fit followed by a reconfigured update.
+    #[cfg(feature = "serde")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fit_limits: Option<(usize, usize)>,
+}
+
+/// Source of the class vocabulary and optimizer state for one SGD call.
+#[derive(Clone, Copy)]
+pub enum SgdBatch<'a> {
+    /// Discover classes and train for up to `max_iter` epochs.
+    Fit,
+    /// Declare all classes and start with a single pass.
+    First(&'a [usize]),
+    /// Continue from a successful fit, preserving the class order.
+    Next(&'a SgdClassifierFit),
 }
 
 impl SGDClassifier {
@@ -359,7 +411,7 @@ impl SGDClassifier {
     }
 
     pub fn fit<'a>(&self, x: impl Into<Features<'a>>, y: &Labels) -> Result<SgdClassifierFit> {
-        self.train(x.into(), y, None, None, None)
+        self.train(x.into(), y, None, SgdBatch::Fit)
     }
     pub fn fit_with_sample_weight<'a>(
         &self,
@@ -367,7 +419,7 @@ impl SGDClassifier {
         y: &Labels,
         w: &Vector,
     ) -> Result<SgdClassifierFit> {
-        self.train(x.into(), y, Some(w), None, None)
+        self.train(x.into(), y, Some(w), SgdBatch::Fit)
     }
     /// Declare all possible classes on the first batch, including absent labels.
     pub fn partial_fit<'a>(
@@ -377,16 +429,45 @@ impl SGDClassifier {
         classes: &[usize],
         w: Option<&Vector>,
     ) -> Result<SgdClassifierFit> {
-        self.train(x.into(), y, w, Some(classes), None)
+        self.train(x.into(), y, w, SgdBatch::First(classes))
+    }
+
+    /// Reproduce scikit-learn 1.10's binary intercept writeback. Once an
+    /// average is available, the next batch starts from the intercept at
+    /// the *start* of that call rather than its final iterate. Select this
+    /// method from the first batch onward for compatibility. Ordinary Rust
+    /// [`Self::partial_fit`] carries both slopes and intercept continuously.
+    pub fn fit_with_reference_intercept<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        w: Option<&Vector>,
+        batch: SgdBatch<'_>,
+    ) -> Result<SgdClassifierFit> {
+        let mut fit = self.train(x.into(), y, w, batch)?;
+        if let [state] = fit.states.as_mut_slice() {
+            state.retain_standard_intercept(match batch {
+                SgdBatch::Next(old) => Some(&old.states[0]),
+                _ => None,
+            });
+        }
+        Ok(fit)
     }
     fn train(
         &self,
         x: Features<'_>,
         y: &Labels,
         w: Option<&Vector>,
-        declared: Option<&[usize]>,
-        old: Option<&SgdClassifierFit>,
+        batch: SgdBatch<'_>,
     ) -> Result<SgdClassifierFit> {
+        let (declared, old) = match batch {
+            SgdBatch::Fit => (None, None),
+            SgdBatch::First(classes) => (Some(classes), None),
+            SgdBatch::Next(m) => {
+                self.options.check_continuation(&m.config.options)?;
+                (Some(m.classes()), Some(m))
+            }
+        };
         validate(x, w)?;
         self.options.validate(self.loss, true)?;
         let partial = declared.is_some();
@@ -468,12 +549,19 @@ impl SGDClassifier {
             } else {
                 x.shape().0
             },
+            #[cfg(feature = "serde")]
+            fit_limits: old.filter(|m| m.fit_rows > 0).and_then(|m| {
+                let historical = m
+                    .fit_limits
+                    .unwrap_or_else(|| checkpoint::limits(m.config.options));
+                (historical != checkpoint::limits(self.options)).then_some(historical)
+            }),
         })
     }
 }
 
 impl SgdClassifierFit {
-    /// Settings used for the initial fit and subsequent online updates.
+    /// Settings from the most recent successful fit or online update.
     pub fn config(&self) -> &SGDClassifier {
         &self.config
     }
@@ -504,9 +592,20 @@ impl SgdClassifierFit {
         y: &Labels,
         w: Option<&Vector>,
     ) -> Result<()> {
-        *self = self
-            .config
-            .train(x.into(), y, w, Some(&self.classes), Some(self))?;
+        *self = self.config.train(x.into(), y, w, SgdBatch::Next(self))?;
+        Ok(())
+    }
+
+    /// Run one pass with new solver settings and class weights in the
+    /// original sorted order. Publish all class models together on success.
+    pub fn partial_fit_with_config<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        w: Option<&Vector>,
+        config: &SGDClassifier,
+    ) -> Result<()> {
+        *self = config.train(x.into(), y, w, SgdBatch::Next(self))?;
         Ok(())
     }
     pub fn classes(&self) -> &[usize] {
@@ -783,7 +882,19 @@ impl SgdOutlierFit {
         x: impl Into<Features<'a>>,
         w: Option<&Vector>,
     ) -> Result<()> {
-        *self = self.config.train(x.into(), w, Some(&self.state), true)?;
+        let config = self.config;
+        self.partial_fit_with_config(x, w, &config)
+    }
+
+    /// Update the slopes and offset with a new regularization or schedule.
+    pub fn partial_fit_with_config<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        w: Option<&Vector>,
+        config: &SGDOneClassSVM,
+    ) -> Result<()> {
+        config.options.check_continuation(&self.config.options)?;
+        *self = config.train(x.into(), w, Some(&self.state), true)?;
         Ok(())
     }
     pub fn n_iter(&self) -> usize {

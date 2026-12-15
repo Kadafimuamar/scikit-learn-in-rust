@@ -239,6 +239,28 @@ fn independent_early_stops_preserve_clock_offsets_through_online_updates() -> Te
             ("/states/2/averaged", json!(8)),
         ],
     );
+    // The first fit ran 2/2/3 epochs. A new one-epoch limit must not
+    // invalidate that history, even when serializing a second continuation.
+    let mut next = cfg.clone();
+    next.options.max_iter = 1;
+    next.options.alpha = 0.5;
+    next.options.penalty = SgdPenalty::L2;
+    for batch in [array![[1.]], array![[2.]]] {
+        for fit in [&mut resumed, &mut control] {
+            fit.partial_fit_with_config(&batch, &array![2], None, &next)?;
+        }
+        resumed = restart(&resumed)?;
+        assert_eq!(to_vec(&resumed)?, to_vec(&control)?);
+    }
+    let saved = to_value(&resumed)?;
+    for invalid in [
+        json!([0, 1]),
+        json!([3, 2]),
+        json!([1, usize::MAX]),
+        json!(null),
+    ] {
+        reject(&saved, &[("/fit_limits", invalid)]);
+    }
     Ok(())
 }
 

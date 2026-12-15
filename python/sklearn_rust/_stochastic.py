@@ -17,9 +17,6 @@ class _Online(_Estimator):
         if w is not None and w.shape != (x.shape[0],):
             raise ValueError("Expected one weight per row")
         previous = getattr(self, "_model", None) if partial else None
-        params = self.get_params()
-        if isinstance(params.get("class_weight"), dict):
-            params["class_weight"] = dict(params["class_weight"])
         labels = spec = None
         if classes is not None:
             labels, y = y, None
@@ -35,26 +32,25 @@ class _Online(_Estimator):
                 y = y[:, 0]
             if y.ndim != 1:
                 raise ValueError("Expected a target vector")
-        if previous is not None:
-            if self._trained != params:
-                raise ValueError("Refit after changing model parameters")
-            previous.update(x, y, labels, w)
-            model = previous
+        avg = self.average
+        if isinstance(avg, (bool, np.bool_)):
+            avg = 1 if avg else None
         else:
-            avg = self.average
-            if isinstance(avg, (bool, np.bool_)):
-                avg = 1 if avg else None
-            else:
-                avg = _integer(avg, "average", 1)
-            schedule = (self.fit_intercept, self.shuffle, _seed(self.random_state), avg,
-                        _integer(self.max_iter, "max_iter", 1), self.tol,
-                        _integer(self.n_iter_no_change, "n_iter_no_change", 1))
-            rate = (self.learning_rate, self.eta0, self.power_t)
-            if self._offset:
-                objective = ("one_class", 0., "l2", self.nu, 0.)
-            else:
-                objective = (self.loss, self.epsilon, self.penalty, self.alpha, self.l1_ratio)
-            model = _native.Online(x, (objective, rate, schedule, spec, partial), y, labels, w)
+            avg = _integer(avg, "average", 1)
+        schedule = (self.fit_intercept, self.shuffle, _seed(self.random_state), avg,
+                    _integer(self.max_iter, "max_iter", 1), self.tol,
+                    _integer(self.n_iter_no_change, "n_iter_no_change", 1))
+        rate = (self.learning_rate, self.eta0, self.power_t)
+        if self._offset:
+            objective = ("one_class", 0., "l2", self.nu, 0.)
+        else:
+            objective = (self.loss, self.epsilon, self.penalty, self.alpha, self.l1_ratio)
+        config = (objective, rate, schedule, spec)
+        if previous is None:
+            model = _native.Online(x, config, partial, y, labels, w)
+        else:
+            previous.update(x, config, y, labels, w)
+            model = previous
         self.coef_, bias, self.n_iter_, seen = model.parameters()
         if self._offset:
             self.offset_ = bias
@@ -62,7 +58,7 @@ class _Online(_Estimator):
             self.intercept_ = bias
         if classes is not None:
             self.classes_ = classes
-        self.t_, self._trained = float(seen + 1), params
+        self.t_ = float(seen + 1)
         return self._store(model, x)
 
     def predict(self, X):

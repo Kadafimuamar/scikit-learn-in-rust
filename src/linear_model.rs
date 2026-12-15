@@ -39,8 +39,8 @@ mod selection;
 pub use selection::{LarsCV, LarsCriterion, LarsSelection, LassoLarsCV, LassoLarsIC};
 mod stochastic;
 pub use stochastic::{
-    SGDClassifier, SGDOneClassSVM, SGDRegressor, SgdClassWeight, SgdClassifierFit, SgdLoss,
-    SgdOptions, SgdOutlierFit, SgdPenalty, SgdRate, SgdRegressorFit,
+    SGDClassifier, SGDOneClassSVM, SGDRegressor, SgdBatch, SgdClassWeight, SgdClassifierFit,
+    SgdLoss, SgdOptions, SgdOutlierFit, SgdPenalty, SgdRate, SgdRegressorFit,
 };
 
 #[cfg(feature = "full")]

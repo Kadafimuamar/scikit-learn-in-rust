@@ -45,12 +45,15 @@ impl<'de> Deserialize<'de> for SgdClassifierFit {
             classes: Vec<usize>,
             states: Vec<State>,
             fit_rows: usize,
+            #[serde(default)]
+            fit_limits: Option<(usize, usize)>,
         }
         let Snapshot {
             config,
             classes,
             states,
             fit_rows,
+            fit_limits,
         } = Snapshot::deserialize(d)?;
         let k = classes.len();
         if k < 2
@@ -67,7 +70,7 @@ impl<'de> Deserialize<'de> for SgdClassifierFit {
                 (s.stop_reason == SolverStop::PartialFit) != partial
                     || !s.valid_snapshot(config.options, width)
             })
-            || !compatible_clocks(&states, k, config.options, partial, fit_rows)
+            || !compatible_clocks(&states, k, config.options, partial, fit_rows, fit_limits)
         {
             return Err(D::Error::custom("invalid fitted SGD classifier state"));
         }
@@ -76,6 +79,7 @@ impl<'de> Deserialize<'de> for SgdClassifierFit {
             classes,
             states,
             fit_rows,
+            fit_limits,
         })
     }
 }
@@ -93,13 +97,26 @@ fn earliest_stop(cfg: SgdOptions) -> usize {
     epochs
 }
 
+pub(super) fn limits(cfg: SgdOptions) -> (usize, usize) {
+    let earliest = if cfg.tol.is_none() {
+        cfg.max_iter
+    } else {
+        earliest_stop(cfg).min(cfg.max_iter)
+    };
+    (earliest, cfg.max_iter)
+}
+
 fn compatible_clocks(
     states: &[State],
     k: usize,
     cfg: SgdOptions,
     partial: bool,
     rows: usize,
+    historical: Option<(usize, usize)>,
 ) -> bool {
+    if historical.is_some() && (!partial || rows == 0) {
+        return false;
+    }
     if rows == 0 {
         let first = &states[0];
         return partial
@@ -107,11 +124,12 @@ fn compatible_clocks(
                 .iter()
                 .all(|s| s.seen == first.seen && s.averaged == first.averaged);
     }
-    if rows < k || cfg.max_iter.checked_mul(rows).is_none() {
+    let (first, last) = historical.unwrap_or_else(|| limits(cfg));
+    if rows < k || first == 0 || first > last || last.checked_mul(rows).is_none() {
         return false;
     }
     if partial {
-        return continued_fit(states, rows, cfg);
+        return continued_fit(states, rows, first, last);
     }
 
     // Early stopping is independent per class, but each epoch visits the
@@ -143,17 +161,12 @@ fn compatible_clocks(
 // A partial_fit following an early-stopped fit resets iterations to one
 // but adds the same positive number of rows to every previous sample clock.
 // Thus seen[j] = rows * epochs[j] + online, with a common original row count.
-fn continued_fit(states: &[State], rows: usize, cfg: SgdOptions) -> bool {
-    let earliest = if cfg.tol.is_none() {
-        cfg.max_iter
-    } else {
-        earliest_stop(cfg).min(cfg.max_iter)
-    };
+fn continued_fit(states: &[State], rows: usize, earliest: usize, latest: usize) -> bool {
     let mut clocks: Vec<_> = states.iter().map(|s| (s.seen, s.averaged)).collect();
     clocks.sort_unstable();
     let first = clocks[0].0;
     let span = clocks.last().unwrap().0 - first;
-    if first <= rows * earliest || span > rows * (cfg.max_iter - earliest) {
+    if first <= rows * earliest || span > rows * (latest - earliest) {
         return false;
     }
     // Test the recorded epoch size directly. Never enumerate possible row

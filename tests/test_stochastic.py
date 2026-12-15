@@ -160,6 +160,90 @@ def test_adaptive_plateaus_and_parameters():
         rust.SGDOneClassSVM(nu=0.).fit(x)
     with pytest.raises(ValueError, match="positive"):
         rust.SGDRegressor().fit(x, y, sample_weight=[0., 0.])
-    model = rust.SGDRegressor().partial_fit(x, y)
-    with pytest.raises(ValueError, match="Refit"):
-        model.set_params(alpha=.1).partial_fit(x, y)
+
+
+def test_averaged_l1_after_two_rows():
+    # Unit steps reach 4 and 3 before L1, hence 3 and 2 after L1.
+    settings = dict(fit_intercept=False, penalty="l1", alpha=1., average=True,
+                    learning_rate="constant", eta0=1., shuffle=False)
+    x, y = [[1.], [1.]], [4., 3.]
+    model = rust.SGDRegressor(**settings).partial_fit(x, y)
+    expected = ref.SGDRegressor(**settings).partial_fit(x, y)
+    assert_array_equal(expected.coef_, [2.])
+    assert_array_equal(model.coef_, expected.coef_)
+
+
+def test_binary_intercept_after_averaging_starts():
+    settings = dict(loss="squared_error", average=True, penalty=None,
+                    learning_rate="constant", eta0=.5, shuffle=False)
+    model, expected = rust.SGDClassifier(**settings), ref.SGDClassifier(**settings)
+    for est in (expected, model):
+        est.partial_fit([[0.]], [1], classes=[0, 1])
+        est.partial_fit([[0.]], [1])
+    assert_array_equal(expected.intercept_, [.5])
+    assert_array_equal(model.intercept_, expected.intercept_)
+
+
+def test_binary_average_preserves_pre_average_bias_across_a_rejected_update(samples):
+    x, y, w = samples
+    y = (y < 0.).astype(int)
+    settings = dict(loss="log_loss", learning_rate="constant", eta0=.05, random_state=31, average=23)
+    ours, expected = rust.SGDClassifier(**settings), ref.SGDClassifier(**settings)
+    for a, b in [(0, 17), (17, 36), (36, 57), (57, 70)]:
+        if a == 36:
+            with pytest.raises(ValueError):
+                ours.partial_fit(x[a:b, :-1], y[a:b])
+        for est in (expected, ours):
+            est.partial_fit(x[a:b], y[a:b], classes=[0, 1], sample_weight=w[a:b])
+        compare(ours, expected, x[70:])
+
+
+@pytest.mark.parametrize("name", ["SGDRegressor", "SGDClassifier"])
+@pytest.mark.parametrize("penalty", ["l1", "elasticnet"])
+def test_averaged_penalty_matches_reference_across_batches(samples, name, penalty):
+    x, y, w = samples
+    settings = dict(random_state=79, average=11, penalty=penalty, learning_rate="constant",
+                    eta0=.05, alpha=.035, l1_ratio=.4)
+    if name == "SGDClassifier":
+        settings.update(loss="log_loss")
+        y = (y > 0.).astype(int)
+    model, expected = getattr(rust, name)(**settings), getattr(ref, name)(**settings)
+    for a, b in [(0, 37), (37, 68)]:
+        extra = dict(classes=[0, 1]) if name == "SGDClassifier" and not a else {}
+        for est in (expected, model):
+            est.partial_fit(x[a:b], y[a:b], sample_weight=w[a:b], **extra)
+        compare(model, expected, x[68:])
+
+
+@pytest.mark.parametrize("name", ["SGDRegressor", "SGDClassifier", "SGDOneClassSVM", "Perceptron"])
+def test_reconfigure_one_pass_preserves_clock_and_weights(samples, name):
+    x, y, w = samples
+    classifier = name in ("SGDClassifier", "Perceptron")
+    outlier = name == "SGDOneClassSVM"
+    params = dict(random_state=11, eta0=.03)
+    if name != "Perceptron":
+        params.update(learning_rate="constant", average=8 if not classifier else False)
+    if classifier:
+        y = np.where(y > .3, "high", "low")
+    model, expected = getattr(rust, name)(**params), getattr(ref, name)(**params)
+    changed = dict(random_state=29, max_iter=3, tol=None, eta0=.013)
+    if outlier:
+        changed.update(nu=.29)
+    else:
+        changed.update(n_iter_no_change=2, alpha=.3, penalty="elasticnet", l1_ratio=.33)
+    if classifier:
+        changed.update(class_weight={"high": 1.7})
+    if name == "SGDClassifier":
+        changed.update(loss="log_loss")
+    for a, b, settings in [(0, 23, {}), (23, 53, changed), (53, 72, dict(shuffle=False))]:
+        extra = dict(classes=["low", "high"]) if classifier and not a else {}
+        for est in (expected, model):
+            est.set_params(**settings).partial_fit(
+                x[a:b], None if outlier else y[a:b], sample_weight=w[a:b], **extra)
+        compare(model, expected, x[72:])
+        if getattr(model, "loss", None) == "log_loss":
+            assert_allclose(model.predict_proba(x[72:]), expected.predict_proba(x[72:]), atol=1e-10)
+    with pytest.raises(ValueError):
+        model.set_params(eta0=-1.).partial_fit(x, y)
+    model.set_params(eta0=.013)
+    compare(model, expected, x[72:])

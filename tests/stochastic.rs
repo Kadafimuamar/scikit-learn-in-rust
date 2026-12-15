@@ -290,6 +290,44 @@ fn binary_intercept_average_is_independent_of_partial_fit_boundaries() -> Result
 }
 
 #[test]
+fn lazy_truncation_and_arithmetic_average_have_the_same_last_iterate() -> Result<()> {
+    let x = array![[1.], [1.]];
+    let y = array![4., 3.];
+    for (penalty, mean) in [
+        (SgdPenalty::L1, 2.5),
+        (SgdPenalty::ReferenceElasticNet(1.), 2.),
+    ] {
+        let mut cfg = SGDRegressor {
+            options: SgdOptions {
+                penalty,
+                alpha: 1.,
+                average: Some(1),
+                learning_rate: SgdRate::Constant(1.),
+                fit_intercept: false,
+                shuffle: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut fit = cfg.partial_fit(&x, &y, None)?;
+        // The post-penalty steps are 3 and 2. Only the reference convention
+        // applies the second shrinkage to the pending first term as well.
+        assert_eq!(fit.coef, array![mean]);
+        cfg.options.penalty = SgdPenalty::None;
+        cfg.options.learning_rate = SgdRate::Constant(0.5);
+        fit.partial_fit_with_config(&array![[1.]], &array![0.], None, &cfg)?;
+        assert_eq!(fit.coef, array![(2. * mean + 1.) / 3.]);
+        let before = fit.coef.clone();
+        cfg.options.alpha = -1.;
+        assert!(fit.partial_fit_with_config(&x, &y, None, &cfg).is_err());
+        assert_eq!(fit.coef, before);
+        assert_eq!(fit.samples_seen(), 3);
+        assert_eq!(fit.config().options.alpha, 1.);
+    }
+    Ok(())
+}
+
+#[test]
 fn sparse_lazy_decay_and_average_match_eager_weight_updates() -> Result<()> {
     let x = Matrix::from_shape_fn((139, 7), |(i, j)| {
         if (i + 2 * j) % 4 == 0 {

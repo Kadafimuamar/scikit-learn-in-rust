@@ -412,6 +412,13 @@ theorem sparse_average_update (sum pending raw delta scale : Int) :
     (sum - pending * delta) + (pending + scale) * (raw + delta) =
     (sum + pending * raw) + scale * (raw + delta) := by grind
 
+-- Correcting only the gradient, as in scikit-learn 1.10, also charges
+-- the signed L1 change to every scale still pending since the last flush.
+theorem lazy_truncation_gap (sum pending raw gradient shrink scale : Int) :
+    (sum - pending * gradient) + (pending + scale) * (raw + gradient + shrink) -
+      ((sum + pending * raw) + scale * (raw + gradient + shrink)) =
+    pending * shrink := by grind
+
 -- Squared-error SGD without an intercept, clipping or decay truncation.
 -- On the same row, m = sample weight * squared row norm. Clear the
 -- denominator d of the step size eta/d. The prediction error relative

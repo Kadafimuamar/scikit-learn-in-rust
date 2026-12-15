@@ -83,7 +83,8 @@ impl SgdOptions {
             || !valid_rate
             || self.alpha < 0.
             || !self.alpha.is_finite()
-            || matches!(self.penalty,SgdPenalty::ElasticNet(r) if !(0.0..=1.).contains(&r))
+            || matches!(self.penalty, SgdPenalty::ElasticNet(r) | SgdPenalty::ReferenceElasticNet(r)
+                if !(0.0..=1.).contains(&r))
             || self.max_iter == 0
             || self.n_iter_no_change == 0
             || self.average == Some(0)
@@ -126,6 +127,14 @@ pub(super) struct State {
 impl State {
     pub fn model(&self) -> &LinearModel {
         self.mean.as_ref().unwrap_or(&self.last)
+    }
+
+    // In the pinned binary wrapper, the standard intercept is only
+    // written back while the average is not yet exposed to callers.
+    pub(super) fn retain_standard_intercept(&mut self, previous: Option<&Self>) {
+        if self.mean.is_some() {
+            self.last.intercept = previous.map_or(0., |s| s.last.intercept);
+        }
     }
 
     // Call after validating the options, including the one-based average start.
@@ -373,6 +382,7 @@ struct Weights {
     l2: f64,
     truncation: Option<Vector>,
     budget: f64,
+    reference_average: bool,
 }
 
 impl Weights {
@@ -391,7 +401,11 @@ impl Weights {
         self.l2 *= decay * decay;
         // With averaging, materialize sooner: pending * raw can be
         // much larger than the sum left after applying its correction.
-        let floor = if self.sum.is_some() { 1e-4 } else { 1e-9 };
+        let floor = if self.sum.is_some() && !self.reference_average {
+            1e-4
+        } else {
+            1e-9
+        };
         if self.scale < floor {
             self.flush();
         }
@@ -402,7 +416,8 @@ impl Weights {
         let factor = step / self.scale;
         x.visit(i, |j, v| {
             let old = self.raw[j];
-            let mut new = old + factor * v;
+            let gradient_step = factor * v;
+            let mut new = old + gradient_step;
             // Cumulative L1 truncation charges skipped sparse coordinates
             // the next time they are visited.
             if let Some(paid) = &mut self.truncation {
@@ -415,7 +430,14 @@ impl Weights {
                 paid[j] += (new - before) * self.scale;
             }
             if let Some(sum) = &mut self.sum {
-                sum[j] -= self.pending * (new - old);
+                // The reference charges shrinkage to all pending iterates.
+                // The arithmetic mean corrects the entire coordinate change.
+                let delta = if self.reference_average {
+                    gradient_step
+                } else {
+                    new - old
+                };
+                sum[j] -= self.pending * delta;
             }
             self.l1 += self.scale * (new.abs() - old.abs());
             self.l2 += self.scale * self.scale * (new - old) * (new + old);
@@ -455,7 +477,9 @@ impl Solver {
             SgdPenalty::None => (0., 0.),
             SgdPenalty::L2 => (0., cfg.alpha),
             SgdPenalty::L1 => (cfg.alpha, 0.),
-            SgdPenalty::ElasticNet(r) => (cfg.alpha * r, cfg.alpha * (1. - r)),
+            SgdPenalty::ElasticNet(r) | SgdPenalty::ReferenceElasticNet(r) => {
+                (cfg.alpha * r, cfg.alpha * (1. - r))
+            }
         };
         let raw = previous.map_or_else(|| Vector::zeros(p), |s| s.last.coef.clone());
         let mut bias = previous.map_or(f64::from(self.one_class), |s| s.last.intercept);
@@ -473,6 +497,7 @@ impl Solver {
             pending: 0.,
             budget: 0.,
             truncation: (l1 > 0.).then(|| Vector::zeros(p)),
+            reference_average: matches!(cfg.penalty, SgdPenalty::ReferenceElasticNet(_)),
         };
         let bias_rate = match x {
             Features::Dense(_) => 1.,

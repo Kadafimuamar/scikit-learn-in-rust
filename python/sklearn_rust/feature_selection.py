@@ -5,7 +5,8 @@ import warnings
 import numpy as np
 
 from . import _native
-from ._base import _array, _estimator_type_of, _features, _integer, _unpack, _Classifier, _Estimator, _Transformer
+from ._base import (_array, _estimator_type_of, _features, _fresh_estimator, _integer,
+                    _unpack, _Classifier, _Estimator, _Transformer)
 
 
 def f_classif(X, y):
@@ -198,15 +199,6 @@ def _rfe_widths(x, y, target, step, *, cv=False):
     step = _integer(step, "step", 1)
     # The last removal can be shorter. Report widths from smallest to largest.
     return np.array([*range(width, target, -step), target][::-1], dtype=np.intp)
-
-
-def _fresh_estimator(estimator):
-    if hasattr(estimator, "__sklearn_clone__"):
-        return estimator.__sklearn_clone__()
-    if isinstance(estimator, _Estimator):
-        # Fitted Rust objects can carry training state and need not be copyable.
-        return type(estimator)(**copy.deepcopy(estimator.get_params(deep=False)))
-    return copy.deepcopy(estimator)
 
 
 def _eliminate(estimator, x, y, widths, record=None):

@@ -1,6 +1,7 @@
 """Shared estimator conventions and dense input conversion."""
 from __future__ import annotations
 
+import copy
 from numbers import Number
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -113,6 +114,20 @@ def _estimator_type_of(estimator: Any) -> str | None:
 def _tags_of(estimator: Any) -> Tags:
     from sklearn.utils import get_tags  # type: ignore[import-untyped]
     return get_tags(estimator)
+
+
+def _fresh_estimator(estimator: Any) -> Any:
+    """Clone configuration without trying to pickle fitted native state."""
+    # Pipeline steps and ensemble members are themselves estimator templates.
+    if type(estimator) in (tuple, list):
+        return type(estimator)(_fresh_estimator(item) for item in estimator)
+    if type(estimator) is dict:
+        return {key: _fresh_estimator(value) for key, value in estimator.items()}
+    if hasattr(estimator, "__sklearn_clone__"):
+        return estimator.__sklearn_clone__()
+    if isinstance(estimator, _Estimator):
+        return type(estimator)(**_fresh_estimator(estimator.get_params(deep=False)))
+    return copy.deepcopy(estimator)
 
 
 class _MissingFit(ValueError, AttributeError):

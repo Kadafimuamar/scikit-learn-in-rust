@@ -3,7 +3,9 @@ import warnings
 import numpy as np
 
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _integer, _Regressor, _require_full, _seed, _Transformer
+from ._base import (_array, _Classifier, _Estimator, _fresh_estimator, _integer,
+                    _Regressor, _require_full, _seed, _Transformer)
+from ._voting import VotingClassifier, VotingRegressor
 from .tree import _TreeClassification, _TreeRegression, _TreeSettings
 
 
@@ -166,11 +168,6 @@ class GradientBoostingClassifier(_Classifier, _Boosting):
             yield self._decode(scores, classes)
 
 
-def _clone(est):
-    import copy
-    return copy.deepcopy(est)
-
-
 class _Stacking(_Transformer):
     _params = ("estimators", "final_estimator", "cv")
 
@@ -192,7 +189,7 @@ class _Stacking(_Transformer):
         for name, est in self.estimators:
             cols = None
             for train, test in splits:
-                m = _clone(est).fit(x[train], y[train])
+                m = _fresh_estimator(est).fit(x[train], y[train])
                 pred = m.predict_proba(x[test]) if (is_classifier and hasattr(m, "predict_proba")) else np.asarray(m.predict(x[test]))
                 if pred.ndim == 1:
                     pred = pred[:, None]
@@ -200,7 +197,7 @@ class _Stacking(_Transformer):
                     cols = np.zeros((n, pred.shape[1]), dtype=np.float64)
                 cols[test] = pred
             oof_blocks.append(cols)
-            fitted = _clone(est).fit(x, y)
+            fitted = _fresh_estimator(est).fit(x, y)
             self.estimators_.append(fitted)
             self.named_estimators_[name] = fitted
         meta_x = np.hstack(oof_blocks)
@@ -208,7 +205,7 @@ class _Stacking(_Transformer):
             from .linear_model import LogisticRegression, Ridge
             final = LogisticRegression() if is_classifier else Ridge()
         else:
-            final = _clone(self.final_estimator)
+            final = _fresh_estimator(self.final_estimator)
         self.final_estimator_ = final.fit(meta_x, y)
         self.n_features_in_ = x.shape[1]
         return self
@@ -434,95 +431,3 @@ class BaggingRegressor(_Regressor, _Estimator):
             bool(self.bootstrap), bool(self.bootstrap_features), _seed(self.random_state),
         )
         return self._store(model, x)
-
-
-class VotingClassifier(_Classifier, _Estimator):
-    """Soft Voting/Majority Rule classifier for unfitted estimators."""
-    _params = ("estimators", "voting", "weights")
-
-    def __init__(self, estimators, *, voting="hard", weights=None):
-        self.estimators = estimators
-        self.voting = voting
-        self.weights = weights
-
-    def fit(self, X, y):
-        x = _array(X)
-        y_arr = np.asarray(y)
-        self.classes_, _ = self._labels(y_arr)
-        self.estimators_ = []
-        self.named_estimators_ = {}
-        for name, est in self.estimators:
-            fitted = _clone(est).fit(x, y_arr)
-            self.estimators_.append(fitted)
-            self.named_estimators_[name] = fitted
-        self.n_features_in_ = x.shape[1]
-        return self
-
-    def predict_proba(self, X):
-        x = _array(X)
-        probs = np.asarray([m.predict_proba(x) for m in self.estimators_])
-        if self.weights is not None:
-            w = np.asarray(self.weights, dtype=np.float64)[:, None, None]
-            return (probs * w).sum(axis=0) / w.sum()
-        return probs.mean(axis=0)
-
-    def predict(self, X):
-        if self.voting == "soft":
-            return self.classes_[self.predict_proba(_array(X)).argmax(axis=1)]
-        x = _array(X)
-        w = (
-            np.ones(len(self.estimators_), dtype=np.float64)
-            if self.weights is None
-            else np.asarray(self.weights, dtype=np.float64)
-        )
-        if len(w) != len(self.estimators_):
-            raise ValueError("weights length must match estimators length")
-        preds = np.asarray([m.predict(x) for m in self.estimators_])
-        scores = np.zeros((len(x), len(self.classes_)), dtype=np.float64)
-        for k, cls in enumerate(self.classes_):
-            scores[:, k] = ((preds == cls) * w[:, None]).sum(axis=0)
-        return self.classes_[scores.argmax(axis=1)]
-
-
-class VotingRegressor(_Regressor, _Estimator):
-    """Prediction voting regressor for unfitted estimators."""
-    _params = ("estimators", "weights")
-
-    def __init__(self, estimators, *, weights=None):
-        self.estimators = estimators
-        self.weights = weights
-
-    def fit(self, X, y):
-        x = _array(X)
-        y_arr = _array(y)
-        self.estimators_ = []
-        self.named_estimators_ = {}
-        for name, est in self.estimators:
-            fitted = _clone(est).fit(x, y_arr)
-            self.estimators_.append(fitted)
-            self.named_estimators_[name] = fitted
-        self.n_features_in_ = x.shape[1]
-        return self
-
-    def predict(self, X):
-        x = _array(X)
-        preds = np.asarray([m.predict(x) for m in self.estimators_])
-        if self.weights is not None:
-            w = np.asarray(self.weights, dtype=np.float64)[:, None]
-            return (preds * w).sum(axis=0) / w.sum()
-        return preds.mean(axis=0)
-
-    def predict_log_proba(self, X):
-        return self._fitted().probabilities(_array(X), True)
-
-    def staged_decision_function(self, X):
-        return self._fitted().stages(_array(X), False)
-
-    def staged_predict_proba(self, X):
-        return self._fitted().stages(_array(X), True)
-
-    def staged_predict(self, X):
-        stages = self.staged_decision_function(X)
-        classes = self.classes_
-        for scores in stages:
-            yield self._decode(scores, classes)

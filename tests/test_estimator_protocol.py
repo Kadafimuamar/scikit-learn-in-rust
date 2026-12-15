@@ -47,7 +47,7 @@ def test_import_does_not_load_sklearn():
     assert out.stdout.strip() == "False"
 
 
-# Tracked in #162 and #165.
+# Tracked in #162.
 PORT_GAPS = {
     "sparse": frozenset("""
         AdaBoostClassifier AdaBoostRegressor BaggingClassifier BaggingRegressor BernoulliRBM Binarizer
@@ -61,12 +61,10 @@ PORT_GAPS = {
         RadiusNeighborsRegressor RadiusNeighborsTransformer RandomForestClassifier RandomForestRegressor
         RandomizedSearchCV RandomTreesEmbedding RegressorChain RFE RFECV SelectFromModel
         SequentialFeatureSelector SimpleImputer StackingClassifier StackingRegressor SVC SVR
-        TransformedTargetRegressor TunedThresholdClassifierCV VotingClassifier
-        VotingRegressor
+        TransformedTargetRegressor TunedThresholdClassifierCV
     """.split()),
     "allow_nan": frozenset(
         "IsolationForest MaxAbsScaler MinMaxScaler RobustScaler StandardScaler".split()),
-    "transformer": frozenset({"VotingClassifier", "VotingRegressor"}),
 }
 
 

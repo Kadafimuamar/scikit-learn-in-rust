@@ -15,6 +15,9 @@ class FrozenEstimator(_Estimator):
     def fit(self, X, y=None, **fit_params):
         return self
 
+    def __sklearn_clone__(self):
+        return self
+
     def __sklearn_tags__(self):
         return copy.deepcopy(_tags_of(self.estimator))
 
@@ -22,4 +25,4 @@ class FrozenEstimator(_Estimator):
         return _wrapped_is_fitted(self.estimator)
 
     def __getattr__(self, name):
-        return getattr(self.estimator, name)
+        return getattr(object.__getattribute__(self, "estimator"), name)

@@ -2061,6 +2061,35 @@ for step in [1, 2]:
     print(f"Step {step}:", scores.round(3).tolist())
 # Step 1: [0.642, 0.927, 0.874]
 # Step 2: [0.642, 0.874]`
+  },
+  {
+    title: "Can changing units move the nearest pair?",
+    text: "Three marks sit at 0, 3 and 4. Single linkage joins the two closest marks first. If a unit is tiny enough, squaring a gap gives zero. If it is huge, the square overflows. Rust retries those lengths with hypot. Even with an empty first row in sparse storage, the marks at 3 and 4 stay together.",
+    try: "Change the middle mark from 3 to 1. Predict the first pair before you run. Why must you divide the merge heights by the unit to compare them?",
+    imports: "cluster::{AgglomerativeClustering, Linkage}, csr::Features",
+    rust: `let model = AgglomerativeClustering {
+    linkage: Linkage::Single, ..Default::default()
+};
+for unit in [1e-200, 1., 1e200] {
+    let marks = array![[0.], [3. * unit], [4. * unit]];
+    let rows = Features::from(&marks).to_csr()?;
+    let fit = model.fit(&rows)?;
+    let first = fit.tree.children().row(0);
+    let gap = fit.tree.distances()[0] / unit;
+    println!("Rows {first}, gap {gap:.2}");
+}
+// Rows [1, 2], gap 1.00 at every scale`,
+    python: `from scipy.sparse import csr_matrix
+from sklearn_rust import AgglomerativeClustering
+
+model = AgglomerativeClustering(linkage="single", compute_distances=True)
+for unit in [1e-200, 1., 1e200]:
+    rows = csr_matrix([[0.], [3 * unit], [4 * unit]])
+    fit = model.fit(rows)
+    first = fit.children_[0].tolist()
+    gap = fit.distances_[0] / unit
+    print(f"Rows {first}, gap {gap:.2f}")
+# Rows [1, 2], gap 1.00 at every scale`
   }
 ];
 

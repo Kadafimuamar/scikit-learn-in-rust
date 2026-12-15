@@ -21,6 +21,30 @@
     },
     {
       "module": "cluster",
+      "name": "AgglomerativeClustering",
+      "tests": ["tests/hierarchy.rs", "tests/test_hierarchy.py", "benchmarks/tests/sparse_distance_reference.rs"],
+      "theorems": [
+        {
+          "name": "sparse_distance_fold",
+          "path": "proofs/Neighbors.lean",
+          "scope": "If a pair of zeros leaves the accumulator unchanged, skipping jointly absent coordinates preserves the full ordered reduction."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference sparse_distance_reference",
+          "date": "2026-12-16",
+          "options": "Euclidean single, complete, average and Ward linkage. Compare all merges, heights (relative tolerance 1e-11 after unit conversion) and 11-cluster labels. Rust uses CSR at scales 1, 1e200 and 1e-200; the dense reference uses scale 1.",
+          "report": "docs/reliability/runs/sparse-distances-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "sparse_merge_heights_in_safe_units",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "cluster",
       "name": "DBSCAN",
       "tests": ["tests/cluster.rs", "benchmarks/tests/sample_weight_reference.rs"],
       "theorems": [
@@ -2646,6 +2670,64 @@
           "name": "corrected_scatter",
           "path": "proofs/Streaming.lean",
           "scope": "For an arbitrary finite list of integers, subtracting the residual correction yields a scatter independent of the chosen center, after clearing the denominator."
+        }
+      ]
+    },
+    {
+      "module": "semi_supervised",
+      "name": "LabelPropagation",
+      "tests": ["tests/semi_supervised.rs", "tests/test_semi_supervised.py", "benchmarks/tests/sparse_distance_reference.rs"],
+      "theorems": [
+        {
+          "name": "cutoff_safe",
+          "path": "proofs/Neighbors.lean",
+          "scope": "With k earlier neighbors at or below the cutoff, a later row at or above that distance cannot enter the first k."
+        },
+        {
+          "name": "normalized_vote",
+          "path": "proofs/Neighbors.lean",
+          "scope": "The same positive divisor on every class vote cancels after normalization, with nonzero total mass."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference sparse_distance_reference",
+          "date": "2026-12-16",
+          "options": "11 neighbors, 128 known labels, three classes. Compare iterations, transduction and 257 query labels exactly; probabilities within 1e-11. Rust uses dense and CSR at scales 1, 1e200 and 1e-200; the dense reference uses scale 1.",
+          "report": "docs/reliability/runs/sparse-distances-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "sparse_label_propagation_in_safe_units",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "semi_supervised",
+      "name": "LabelSpreading",
+      "tests": ["tests/semi_supervised.rs", "tests/test_semi_supervised.py", "benchmarks/tests/sparse_distance_reference.rs"],
+      "theorems": [
+        {
+          "name": "sparse_distance_fold",
+          "path": "proofs/Neighbors.lean",
+          "scope": "Skipping only jointly absent coordinates preserves the left fold when two zeros are neutral."
+        },
+        {
+          "name": "soft_clamp_delta",
+          "path": "proofs/Neighbors.lean",
+          "scope": "With a common seed contribution, only the propagated difference survives a soft-clamping step in exact arithmetic."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference sparse_distance_reference",
+          "date": "2026-12-16",
+          "options": "11 neighbors, alpha 0.2, 128 known labels, three classes. Compare iterations, transduction and 257 query labels exactly; probabilities within 1e-11. Rust uses dense and CSR at scales 1, 1e200 and 1e-200; the dense reference uses scale 1.",
+          "report": "docs/reliability/runs/sparse-distances-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "sparse_label_spreading_in_safe_units",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
     },

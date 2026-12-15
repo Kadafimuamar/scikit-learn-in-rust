@@ -97,6 +97,19 @@ cargo run --release --locked -p sklearn-bench --example cosine -- --rows 768 --t
 cargo xtask reference cosine_reference
 ```
 
+For [sparse Euclidean distances](docs/sparse-distances.md), save the
+first worker at `cb23d34`, then run `b435bc9` with that frozen binary.
+Both process the same ordinary-scale coordinates. The worker checks
+digests of every merge and height, class distribution and held-out
+probability. Test extreme units separately against the dense reference
+in safe units. No dataset download is required.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example sparse_distances -- --save-worker target/distance-control
+cargo run --release --locked -p sklearn-bench --example sparse_distances -- --rows 4096 --queries 2048 --rounds 4 --threads 4 --repeats 3 --baseline target/distance-control --output target/sparse-distances.json
+cargo xtask reference sparse_distance_reference
+```
+
 For [false discovery control](docs/selection.md), start with the same
 two million p-values per family. The two cases vary the fraction of
 small p-values. The timer excludes score generation and copying the

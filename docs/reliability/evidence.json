@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 74,
-  "unknown_count": 133,
+  "imported_count": 79,
+  "unknown_count": 128,
   "untested_count": 0,
-  "passed_count": 74,
+  "passed_count": 79,
   "failed_count": 0,
   "estimators": [
     {
@@ -1699,9 +1699,16 @@
         "src/ensemble/voting_classifier.rs"
       ],
       "tests": [
-        "benchmarks/tests/ensemble_meta_reference.rs"
+        "benchmarks/tests/ensemble_meta_reference.rs",
+        "tests/test_voting.py"
       ],
-      "theorems": [],
+      "theorems": [
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "signed_vote_winner",
+          "scope": "For integer weight units, a winner among visited bins beats or ties every eligible bin if its score is positive, it is the first zero, or all bins were visited. Ties favor the lowest index."
+        }
+      ],
       "checks": [
         {
           "test": "voting_classifier_hard_tie_and_weighted_soft",
@@ -1712,6 +1719,16 @@
           "options": "Hard vote ties and weighted probability averaging; two queries.",
           "command": "cargo xtask reference ensemble_meta_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "signed_voting_transforms_and_row_local_winners",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "Four classes, tree and prior, five signed or zero weight pairs on 4,097 queries. Check unweighted class indices and probability blocks, row-local hard winners and soft predictions or zero-total errors.",
+          "command": "cargo xtask reference ensemble_meta_reference",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt"
         }
       ],
       "benchmarks": []
@@ -1721,14 +1738,35 @@
       "name": "VotingRegressor",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/ensemble.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "benchmarks/tests/ensemble_meta_reference.rs",
+        "tests/compose.rs",
+        "tests/test_voting.py"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "voting_shift",
+          "scope": "Adding a constant to each prediction adds that constant times the signed weight sum to the numerator of the weighted average."
+        }
+      ],
+      "checks": [
+        {
+          "test": "signed_regression_columns_precede_weighting",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "Ridge and a training mean with weights 2 and −1. Both unweighted columns and the final prediction on 4,097 queries, absolute tolerance 1e-11.",
+          "command": "cargo xtask reference ensemble_meta_reference",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -6714,14 +6752,40 @@
       "name": "BernoulliNB",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/naive_bayes/discrete.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "benchmarks/tests/declared_classes_reference.rs",
+        "tests/discrete.rs",
+        "tests/test_text.py"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "declared_class_counts",
+          "scope": "Sorted permutations of the same declaration give identical class count vectors for two batches or their concatenation."
+        },
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "sparse_bernoulli",
+          "scope": "An absent-term baseline with corrections for present terms recovers the full Bernoulli likelihood after clearing denominators."
+        }
+      ],
+      "checks": [
+        {
+          "test": "shuffled_declarations_keep_counts_and_probability_columns",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16384,
+          "options": "Declare 41, 7, 12 before two batches; only the second contains 12. Compare counts after each batch, check 4,097 predictions and probabilities within 1e-12, and reject duplicate class IDs.",
+          "command": "cargo xtask reference declared_classes_reference",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -6729,14 +6793,35 @@
       "name": "CategoricalNB",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/naive_bayes/categorical.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "benchmarks/tests/declared_classes_reference.rs",
+        "tests/discrete.rs",
+        "tests/test_text.py"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "declared_class_counts",
+          "scope": "Sorted declarations align per-class counts even when a category-bearing row belongs to a class first seen in the second batch."
+        }
+      ],
+      "checks": [
+        {
+          "test": "shuffled_declarations_keep_counts_and_probability_columns",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16384,
+          "options": "Eight features with four codes each. Check the sorted order of three declared classes, counts after both batches, duplicate rejection, and labels and probabilities on 4,097 queries within 1e-12.",
+          "command": "cargo xtask reference declared_classes_reference",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -6744,14 +6829,34 @@
       "name": "ComplementNB",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/naive_bayes/discrete.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "benchmarks/tests/declared_classes_reference.rs",
+        "tests/test_text.py"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "declared_class_counts",
+          "scope": "Class counts add in sorted order independently of the order used to declare the classes."
+        }
+      ],
+      "checks": [
+        {
+          "test": "shuffled_declarations_keep_counts_and_probability_columns",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16384,
+          "options": "Default complement weights, two batches of 8,192 count vectors. Compare classes and counts, reject duplicates and check 4,097 labels and all three probability columns within 1e-12.",
+          "command": "cargo xtask reference declared_classes_reference",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -6853,14 +6958,40 @@
       "name": "MultinomialNB",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/naive_bayes/discrete.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "benchmarks/tests/declared_classes_reference.rs",
+        "tests/discrete.rs",
+        "tests/test_text.py"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "declared_class_counts",
+          "scope": "Two batches give the same counts as concatenated labels when the two class declarations are permutations."
+        },
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "smoothed_total",
+          "scope": "Adding the same pseudocount to each feature increases the denominator by the pseudocount times the vocabulary size."
+        }
+      ],
+      "checks": [
+        {
+          "test": "shuffled_declarations_keep_counts_and_probability_columns",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16384,
+          "options": "Unsorted class declaration, one class absent from the first batch. Compare updated counts, reject duplicates, check 4,097 predictions and probabilities within 1e-12.",
+          "command": "cargo xtask reference declared_classes_reference",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {

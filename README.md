@@ -57,8 +57,11 @@ Each notebook has three steps, two saved figures and a short experiment.
 Move one sensor reading and compare two fitted lines in the
 [leave-one-out notebook](notebooks/ridge-cv.ipynb).
 
+[Can a class win without a vote?](https://dmoliveira.github.io/scikit-learn-in-rust/#models/signed-votes)
+Try giving two models negative weights in the [parcel sorting notebook](notebooks/signed-votes.ipynb).
+
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all eleven charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all twelve charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 

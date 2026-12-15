@@ -1428,6 +1428,7 @@ pub fn lessons() -> Result<()> {
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
         const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits,varianceChecks,varianceFits,rfecvChecks,rfecvFits}=await import('./feature-data.js');
         const {sigmoidChecks,sigmoidFits,sensorChecks,sensorFits}=await import('./kernel-data.js');
+        const {voteChecks,voteFits}=await import('./forest-data.js');
         const specs=[['kmeans',lloyd],['mini-batch',stream],['bisecting',divisions],
                      ['mean-shift',modes],['affinity',exemplars],['ward',wardCuts],
                      ['birch',birchTrees],['optics',prefixes],['hdbscan',strengths],['spectral',partitions],
@@ -1451,7 +1452,8 @@ pub fn lessons() -> Result<()> {
                      ['sigmoid-step',sigmoidFits,sigmoidChecks],
                      ['variance-layout',varianceFits,varianceChecks],
                      ['batch-loss',batchFits,batchChecks],['rfecv-step',rfecvFits,rfecvChecks],
-                     ['blank-note',centeredFits,noteChecks],['repeat-sensor',sensorFits,sensorChecks]];
+                     ['blank-note',centeredFits,noteChecks],['repeat-sensor',sensorFits,sensorChecks],
+                     ['signed-votes',voteFits,voteChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);
@@ -1462,7 +1464,9 @@ pub fn lessons() -> Result<()> {
                 const field=model.build(id==='affinity'?hi-step*i:lo+step*i);
                 const expected=fits[i].at(-1);
                 checks.forEach((p,j)=>{
-                    if(!Number.isFinite(field.height(...p)))throw Error('invalid height: '+id);
+                     if(!Number.isFinite(field.height(...p)))throw Error('invalid height: '+id);
+                     if(id==='signed-votes' && (field.winner(...p)!==fits[i][1][j] ||
+                        field.height(...p)*4-2!==expected[j]))throw Error('wrong vote at '+i+' sample '+j);
                     const error=Math.abs(field.probe(...p)-expected[j])/tolerance;
                     if(!(error<=1))throw Error('probe mismatch: '+id+' setting '+i+' sample '+j);
                     max=Math.max(max,error);

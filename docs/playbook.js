@@ -2227,6 +2227,31 @@ for n in [2, 24, 72]:
     p = model.predict_proba(q)
     _, var = model.latent_mean_and_variance(q)
     print(f"{n}: yes {p[0, 1]:.2f}, variance {var[0]:.4f}")`
+  },
+  {
+    title: "Can a class win without a vote?",
+    text: "A parcel sorter always chooses bin 7. A tree chooses 12 for one parcel and 41 for the other. Their votes count against those bins with weights −1 and −2. The first tally stops at 12, so 7 wins. The second reaches 41, leaving 12 in the middle at zero. Zero beats both negative scores.",
+    try: "Give the tree zero weight, then remove its column. Do you get the same answer? Look at the highest code on each row.",
+    imports: "ensemble::hard_vote_indices",
+    rust: `let bins = [7, 12, 41];
+// Each row holds the two models' bin indices.
+let votes = array![[0, 1], [0, 2]];
+let weights = [-1., -2.];
+let codes = hard_vote_indices(&votes, bins.len(), &weights)?;
+println!("{}", codes.mapv(|i| bins[i]));
+// [7, 12]`,
+    python: `from sklearn_rust import (DecisionTreeClassifier,
+                          DummyClassifier, VotingClassifier)
+
+x = [[0.], [1.], [2.], [3.], [4.]]
+y = [7, 7, 7, 12, 41]
+members = [("prior", DummyClassifier()),
+           ("tree", DecisionTreeClassifier())]
+vote = VotingClassifier(members, weights=[-1., -2.])
+vote.fit(x, y)
+q = [[3.1], [4.1]]
+print(vote.transform(q).tolist())  # [[0, 1], [0, 2]]
+print(vote.predict(q).tolist())    # [7, 12]`
   }
 ];
 

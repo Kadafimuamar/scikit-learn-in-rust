@@ -637,3 +637,65 @@ pub fn repeat_sensor(n: usize, grid: &Matrix, mean: &Vector, std: &Vector) -> Ch
         mean[mid], std[mid], std[0]
     ))
 }
+
+/// Compare hard votes [0, 1] and [0, 2] with the first weight fixed at −1.
+/// Unlike a zero score, a class beyond the last vote is absent from the tally.
+pub fn signed_votes(tree_weight: f64, winners: [usize; 2]) -> Chart {
+    let mut p = Plot::default();
+    let labels = [7, 12, 41];
+    p.label(
+        18.,
+        27.,
+        "start",
+        TEXT,
+        &format!("Tree weight {tree_weight:+.2}"),
+    );
+    p.label(462., 27., "end", MINT, "Mint = winner");
+    p.line((240., 46.), (240., 291.), GRID, 1.);
+    for (row, winner) in winners.into_iter().enumerate() {
+        let left = 240. * row as f64;
+        let last = row + 1;
+        p.label(
+            left + 120.,
+            59.,
+            "middle",
+            TEXT,
+            &format!("Votes: 7 and {}", labels[last]),
+        );
+        p.line((left + 14., 157.), (left + 226., 157.), MUTED, 1.);
+        for (k, label) in labels.iter().enumerate() {
+            let x = left + 48. + 72. * k as f64;
+            let color = if k == winner { MINT } else { ORANGE };
+            if k > last {
+                p.label(x, 146., "middle", MUTED, "out");
+                p.label(x, 267., "middle", MUTED, &label.to_string());
+                continue;
+            }
+            let score = if k == 0 {
+                -1.
+            } else if k == last {
+                tree_weight
+            } else {
+                0.
+            };
+            let y = 157. - 34. * score;
+            p.line((x, 157.), (x, y), color, 5.);
+            p.dot(x, y, 6., color);
+            p.label(
+                x,
+                y + if score < 0. { 22. } else { -12. },
+                "middle",
+                color,
+                &format!("{score:.2}"),
+            );
+            p.label(x, 267., "middle", color, &label.to_string());
+            if k == winner {
+                p.label(x, 290., "middle", MINT, "wins");
+            }
+        }
+    }
+    p.finish(format!(
+        "Weight on 7 is −1. With tree weight {tree_weight:+.2}, votes for 7 and 12 select {}. Votes for 7 and 41 select {}. Only the second tally includes 12 at zero without a vote.",
+        labels[winners[0]], labels[winners[1]]
+    ))
+}

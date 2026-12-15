@@ -130,7 +130,8 @@ estimator link, runs the visual notebooks and caches the Three.js archive
 under `target/`. The Rust builder checks the SHA-512 pin in `package-lock.json`
 before extracting just two browser modules and their MIT license. It runs
 `examples/forest_surface.rs` to export tree splits and leaf values for the forest
-and gradient boosting labs. `examples/kernel_surfaces.rs` exports RBF coefficients
+and gradient boosting labs, plus the winning bins and scores at seven probes
+for every signed voting weight. `examples/kernel_surfaces.rs` exports RBF coefficients
 for kernel ridge and kernel PCA, plus the graph distributions and an
 independent prediction for the label spreading lab at each slider setting.
 `examples/imputation_surface.rs` supplies the partial observations and five

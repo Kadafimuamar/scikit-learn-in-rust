@@ -21,6 +21,13 @@ questions, their original predictions and the score summaries. The separate
 [versioned workflow](native-workflow.md) saves fitted mixed preprocessing
 and Ridge together. The other wrappers and solvers below have no such guarantee.
 
+For Python, a fresh estimator template and a saved fitted model serve
+different purposes. Voting, stacking and recursive elimination copy the
+constructor settings before training a new model. To reuse a trained
+voter, wrap it in `FrozenEstimator`. Many fitted native objects still
+cannot be copied with `deepcopy` or saved with `pickle` or `joblib`
+([#161](https://github.com/dmoliveira/scikit-learn-in-rust/issues/161)).
+
 For `VotingRegressor`, the [bounded fit experiment](bounded-folds.md#does-fitting-more-members-at-once-help)
 checks serial agreement and measures the cost of concurrent fits on a dense
 matrix. The reference suites below compare against scikit-learn.
@@ -30,6 +37,7 @@ matrix. The reference suites below compare against scikit-learn.
 | SGDRegressor | Single target, weighted updates, optional averaging; opt-in Serde for `SgdRegressorFit` | Dense and CSR; sparse intercept step is 0.01× the dense step | `solver_reference`, `stream_reference` |
 | SGDClassifier | Declare all classes before the first online update. Sorted probability columns for log loss and modified Huber; opt-in Serde for `SgdClassifierFit` | Dense and CSR batches; borrowed single rows are dense | `online_classifier_reference`, `online_class_updates_reference`, `online_classifier_restart_reference`, `stream_reference` |
 | GaussianNB | Empirical class priors, new classes during updates, opt-in Serde. Smoothing uses **all** rows seen, so compare with fresh prefix fits rather than scikit-learn’s last-batch smoothing | Dense | `online_gaussian_reference`, `stream_reference`, `moment_reference` |
+| BernoulliNB, MultinomialNB, ComplementNB, CategoricalNB | [Declare distinct classes in any order](../benchmarks/tests/declared_classes_reference.rs). Count rows and probability columns use sorted order, including a label that first appears in a later batch. | Dense and CSR, except dense-only CategoricalNB | `declared_classes_reference` |
 | KMeans, KernelDensity, KNeighborsClassifier | [Frozen traffic prefixes](streams/README.md#five-frozen-models-on-one-road): explicit Lloyd centers, Gaussian density, uniform and inverse-distance three-neighbor votes without a tie at the cutoff | Dense comparison; KMeans also accepts CSR | `sensor_reference` |
 | KMeans, TheilSenRegressor | [NumPy seed boundaries](../benchmarks/tests/seed_reference.rs): centers, labels and held-out regression predictions at 0, 1 and 2³²−1; reject three oversized seeds | CSR Lloyd clustering and dense permutation sampling. Native direct Theil–Sen sampling uses all 64 bits. | `seed_reference` |
 | DBSCAN | Inclusive radius, self counts. [Signed weights](sample-weights.md) can cancel globally or inhibit a nearby core. Reject all-zero vectors. | Dense | `sample_weight_reference` |
@@ -50,7 +58,8 @@ matrix. The reference suites below compare against scikit-learn.
 | IsolationForest, RandomTreesEmbedding | Seeded random splits; [different sampling and split procedures](../examples/anomaly_forest.md) | Dense input; one CSR entry per embedding tree | `anomaly_reference` |
 | LinearSVC, LinearSVR, SVC, SVR, NuSVC, NuSVR, OneClassSVM | [Linear and kernel objectives](svm.md), including [bounded sigmoid OneClassSVM](svm.md#what-if-the-curve-bends-down). No built-in probability fitting. | Dense and CSR; caller owns precomputed kernels | `svm_reference` |
 | MLPClassifier, MLPRegressor, BernoulliRBM | [Constant SGD](mlp.md), pre-update batch losses, seeded shuffling and continuation; two-logit binary classifier. Persistent contrastive divergence for the RBM | Dense | `rbm_reference` |
-| BaggingClassifier, BaggingRegressor, AdaBoostClassifier, AdaBoostRegressor, VotingClassifier | CART bagging with integer sample and feature counts, SAMME, AdaBoost.R2, weighted hard or soft voting | Dense | `ensemble_meta_reference` |
+| BaggingClassifier, BaggingRegressor, AdaBoostClassifier, AdaBoostRegressor | CART bagging with integer sample and feature counts, SAMME, AdaBoost.R2 | Dense | `ensemble_meta_reference` |
+| VotingClassifier, VotingRegressor | [Signed hard votes, soft averages and regression](bounded-folds.md#how-many-totals-does-a-vote-need). Unweighted member transforms in declaration order. | Dense in Rust; Python passes sparse inputs through to compatible members | `ensemble_meta_reference` |
 | StackingRegressor, StackingClassifier | Integer `cv`: contiguous KFold for regression and order-preserving StratifiedKFold for classification. [Bounded member fits and predictions](bounded-folds.md#sharing-a-fold-across-models). Native classifiers use one-hot hard votes; the reference adds that encoding explicitly. | Dense | `stacking_reference` |
 | RFE, RFECV, SelectFromModel, SequentialFeatureSelector | Importance callbacks and absolute thresholds. RFECV and sequential selection maximize scores on [contiguous regression or stratified classification folds](selection.md#which-rows-should-a-selector-hold-out). [Shared column projection](scaling.md#why-did-padding-slow-down-selection) checked on 50,000 held-out rows. | Dense | `selectors_reference` |
 | SelectFpr, SelectFwe, SelectFdr | χ² scores and p-values, [strict and inclusive tests](selection.md), support, transforms and zero-filled inverse. Additional step-up cases isolate floating-point cutoffs and undefined tests. | Dense and CSR count data | `univariate_reference` |

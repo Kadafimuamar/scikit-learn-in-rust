@@ -1,0 +1,20 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • SciPy 1.18.1 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference declared_classes_reference
+
+running 1 test
+test shuffled_declarations_keep_counts_and_probability_columns ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+
+cargo xtask reference ensemble_meta_reference
+
+running 7 tests
+test adaboost_classifier_multiclass_samme ... ok
+test adaboost_regressor_weighted_draws_and_medians ... ok
+test bagging_classifier_bootstraps_rows_and_features ... ok
+test bagging_regressor_without_replacement ... ok
+test signed_regression_columns_precede_weighting ... ok
+test signed_voting_transforms_and_row_local_winners ... ok
+test voting_classifier_hard_tie_and_weighted_soft ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s

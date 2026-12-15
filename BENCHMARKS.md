@@ -243,6 +243,22 @@ compares widths 1, 2 and 4 in fresh processes. The thread pool stays at
 four workers. Check both fit time and [peak memory by phase](docs/bounded-folds.md#does-fitting-more-members-at-once-help)
 before deciding how many fits to run together.
 
+For hard classification, [how many totals does a vote need?](docs/bounded-folds.md#how-many-totals-does-a-vote-need)
+compares two and 128 classes on the same number of queries. This isolates
+vote aggregation: each member reads one column of precomputed predictions.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example hard_votes -- \
+  --queries 262144 --threads 1 --rounds 6 --repeats 5 --output target/votes.json
+```
+
+To compare changes, first run the example on the earlier checkout with
+`--save-worker target/hard-votes-before` in place of the measurement flags.
+Give the second build its own Cargo target directory and pass `--baseline`
+with the absolute path to the saved worker. The driver reverses both case
+and worker order each round. It checks the executable hashes, a separate
+ordered-map tally on every row and the input and output digests.
+
 For stacking, use the [YearPredictionMSD](#opt-in-public-datasets) cache.
 `cargo xtask profile-stacking` verifies the archive, prepares the official
 split once, then checks every refitted feature and prediction across fresh

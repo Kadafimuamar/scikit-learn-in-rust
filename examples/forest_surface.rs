@@ -1,7 +1,7 @@
-//! Train both ensembles on the playbook grid and export their actual splits.
+//! Export fitted tree splits and independent signed voting probes for the playbook.
 use sklearn_rust::{
-    Axis, Matrix, Result,
-    ensemble::{GradientBoostingRegressor, MaxFeatures, RandomForestRegressor},
+    Axis, Matrix, Result, array,
+    ensemble::{GradientBoostingRegressor, MaxFeatures, RandomForestRegressor, hard_vote_indices},
     tree::{Node, Tree},
 };
 
@@ -34,7 +34,39 @@ fn export(name: &str, trees: &[Tree]) {
     println!("];");
 }
 
+// One voter per bin, in sorted order. The middle weight is the slider;
+// the other two weights are coordinates on the surface.
+fn signed_votes() -> Result<()> {
+    let probes = [
+        [0.25, 0.],
+        [0., 0.25],
+        [0.5, 0.5],
+        [1., 1.],
+        [0.875, 0.125],
+        [0.125, 0.875],
+        [0., 0.],
+    ];
+    let votes = array![[0, 1, 2]];
+    println!("export const voteChecks = {probes:?};");
+    println!("export const voteFits = [");
+    for step in -8..=8 {
+        let middle = step as f64 / 4.;
+        let mut winners = Vec::new();
+        let mut scores = Vec::new();
+        for [x, z] in probes {
+            let weights = [4. * x - 2., middle, 4. * z - 2.];
+            let best = hard_vote_indices(&votes, 3, &weights)?[0];
+            winners.push(best);
+            scores.push(weights[best]);
+        }
+        println!("[{middle}, {winners:?}, {scores:?}],");
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
+    signed_votes()?;
     let x = grid(8);
     let y = x.map_axis(Axis(1), |p| {
         let (u, v) = (p[0], p[1]);

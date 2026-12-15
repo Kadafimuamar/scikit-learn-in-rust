@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{fs, path::Path, process::Stdio};
 
 // Model ID and the frame shown before the visitor presses Play.
-pub const BOOKS: [(&str, usize); 11] = [
+pub const BOOKS: [(&str, usize); 12] = [
     ("kde", 2),
     ("kmeans", 2),
     ("target-encoding", 5),
@@ -19,6 +19,7 @@ pub const BOOKS: [(&str, usize); 11] = [
     ("rfecv-step", 10),
     ("blank-note", 0),
     ("repeat-sensor", 0),
+    ("signed-votes", 0),
 ];
 const SETUP: &str = r#":opt 0
 :dep sklearn_notebooks = { git = "https://github.com/dmoliveira/scikit-learn-in-rust" }"#;

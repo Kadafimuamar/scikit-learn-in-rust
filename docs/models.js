@@ -849,6 +849,19 @@ function repeatSensor(n) {
   };
 }
 
+function signedVotes(middle) {
+  const scores=(x,z)=>[4*x-2,middle,4*z-2];
+  const probe=(x,z)=>Math.max(...scores(x,z));
+  const winner=(x,z)=>scores(x,z).indexOf(probe(x,z));
+  const bin=(x,z)=>[7,12,41][winner(x,z)];
+  const dots=[[.25,0],[.125,.875]];
+  return {
+    probe,winner,height:(x,z)=>(probe(x,z)+2)/4,pitch:.71,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"Q":"P"} · BIN ${bin(x,z)}`]),
+    readout:`P (−1, −2) → bin ${bin(.25,0)} · Q (−1.5, +1.5) → bin ${bin(.125,.875)}`
+  };
+}
+
 function varianceLayout(thousands) {
   const [center,variance,kept]=varianceFits[thousands/5-1];
   const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
@@ -1379,5 +1392,11 @@ export const models = [
     title:"Where does a second reading help?",
     text:"A sensor sits at the center. Each new measurement reads +1 with independent noise of variance one. Height is the standard deviation of the underlying signal. Both axes run from −2 to 2 in units of the RBF length scale. Find the number of readings that halves the height at the center. What happens near the edge?",
     label:"Readings",range:[1,15,1,7]
+  },
+  {
+    id:"signed-votes",name:"Signed hard votes",build:signedVotes,
+    title:"Can a class win without a vote?",
+    text:"Two models pick bins 7 and 41. The axes vary their weights from −2 to +2. The flat region shows where bin 12 wins with a score of zero, even though neither chose it. Height is the highest score. Give 12 a vote of its own with the slider. At a tie, the smaller bin number wins.",
+    label:"Weight on bin 12",range:[-2,2,.25,0]
   }
 ];

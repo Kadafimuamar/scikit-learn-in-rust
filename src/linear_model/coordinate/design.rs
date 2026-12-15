@@ -6,7 +6,7 @@ use crate::{
     csr::CsrMatrix,
     sample_weight::{self, Rules},
 };
-use ndarray::ArrayView2;
+use ndarray::{ArrayView2, s};
 
 pub(super) fn weights(w: Option<&Vector>, n: usize) -> Result<Option<Vector>> {
     sample_weight::check(w, n, Rules::POSITIVE)?;
@@ -28,20 +28,34 @@ pub(super) fn anchor(weights: Option<&Vector>) -> usize {
 /// contiguous coordinate. Unweighted dense fits need no row-scale vectors.
 pub(super) fn dense(
     a: ArrayView2<'_, f64>,
+    order: Option<&[usize]>,
     anchor: Option<usize>,
     weights: Option<&Vector>,
 ) -> (Matrix, Vector) {
-    let (n, p) = a.dim();
+    let (n, p) = (order.map_or(a.nrows(), <[usize]>::len), a.ncols());
     let mut columns = Matrix::zeros((p, n));
     let mut mean = Vector::zeros(p);
     // Read a tile of rows while it is hot, rather than walking the entire
     // input once for every feature. Column-major and strided inputs work too.
     let rows = (16_384 / p).clamp(1, n);
-    for (src, mut dst) in a
-        .axis_chunks_iter(Axis(0), rows)
-        .zip(columns.axis_chunks_iter_mut(Axis(1), rows))
-    {
-        dst.assign(&src.t());
+    let tiles = columns.axis_chunks_iter_mut(Axis(1), rows);
+    if let Some(order) = order {
+        // A K-fold complement is usually two runs. Copy entire contiguous
+        // tiles, gathering just the seam (or a shuffled training window).
+        for (ids, mut dst) in order.chunks(rows).zip(tiles) {
+            let start = ids[0];
+            if ids.iter().copied().eq(start..start + ids.len()) {
+                dst.assign(&a.slice(s![start..start + ids.len(), ..]).t());
+            } else {
+                for (&i, mut col) in ids.iter().zip(dst.columns_mut()) {
+                    col.assign(&a.row(i));
+                }
+            }
+        }
+    } else {
+        for (src, mut dst) in a.axis_chunks_iter(Axis(0), rows).zip(tiles) {
+            dst.assign(&src.t());
+        }
     }
     for (j, mut col) in columns.rows_mut().into_iter().enumerate() {
         let shift = if let Some(i) = anchor {
@@ -80,16 +94,17 @@ pub(super) struct Center {
 
 pub(super) fn sparse(
     a: &CsrMatrix,
+    order: Option<&[usize]>,
     anchor: Option<usize>,
     weights: Option<Vector>,
     norms: &mut Vector,
 ) -> (CsrMatrix, Vector, Option<Center>) {
-    let (n, p) = a.shape();
+    let (n, p) = (order.map_or(a.shape().0, <[usize]>::len), a.shape().1);
     let weight = |i: usize| weights.as_ref().map_or(1., |w| w[i]);
     let active = weights
         .as_ref()
         .map_or(n, |w| w.iter().filter(|&&v| v > 0.).count());
-    let mut columns = a.transpose();
+    let mut columns = order.map_or_else(|| a.transpose(), |rows| a.transpose_rows(rows));
     let mut mean = Vector::zeros(p);
     let mut implicit = vec![false; p];
     for j in 0..p {

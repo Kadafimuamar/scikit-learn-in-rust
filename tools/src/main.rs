@@ -6,6 +6,7 @@ mod catalog;
 mod chrome;
 mod notebooks;
 mod playbook;
+mod profile_summary;
 mod reliability;
 mod site;
 mod terrain;
@@ -28,6 +29,7 @@ Usage: cargo xtask <command>
   dataset fetch|verify NAME         Download a dataset or check local files offline
   dataset import NAME ARCHIVE       Verify and cache a local single-file dataset
   reference [TEST]                  Check Rust predictions against pinned scikit-learn
+  profile-summary FILE...           Check matched worker reports and print timing and RSS tables
   profile-histogram [OPTIONS]        Compare histogram fits and predictions on cached Adult and Bike
   profile-neighbors                 Time exact distance, selection and voting on digits and MNIST
   profile-mlp [OPTIONS]              Compare ordered MLP training on cached MNIST or Fashion-MNIST
@@ -124,6 +126,7 @@ fn main() -> Result<()> {
         ["figures", "--write", ids @ ..] => playbook::figures(ids, true),
         ["figures", ids @ ..] => playbook::figures(ids, false),
         ["site"] => site::stage(),
+        ["profile-summary", paths @ ..] => profile_summary::show(paths),
         ["serve"] | ["serve", _] => {
             let port = args.get(1).map_or(Ok(8000), |s| s.parse::<u16>())?;
             println!("Preview: {}", site::serve(port)?);

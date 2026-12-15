@@ -1,12 +1,15 @@
-//! Select L1 and L2 penalties using weighted, contiguous K-fold validation.
+//! Select L1 and L2 penalties using weighted K-fold or explicit validation.
 use super::{CoordinateFit, ElasticNet, MultiTaskFit, Solver, design::weights};
 use crate::{
-    Axis, Matrix, Result, Vector, csr::Features, metrics::pairwise::Basis,
+    Axis, Matrix, Result, Vector,
+    csr::Features,
+    folds::{Partition, Plan},
+    model_selection::Split,
     parallel::try_map_bounded,
 };
 use ndarray::ArrayView2;
 use std::num::NonZeroUsize;
-use std::ops::{Deref, Range};
+use std::ops::Deref;
 
 /// Fixed candidates are evaluated largest first. Automatic grids run
 /// from the zero-solution boundary to `eps` times that penalty.
@@ -162,7 +165,7 @@ impl Validation<'_> {
 
     // Score directly against the held-out rows. Avoid copying the test
     // matrix or retaining one fitted coefficient matrix for every alpha.
-    fn loss(&self, solver: &Solver, test: Range<usize>) -> Result<f64> {
+    fn loss(&self, solver: &Solver, test: impl Iterator<Item = usize>) -> Result<f64> {
         let intercept = solver.intercept()?;
         let mut pred = Vector::zeros(intercept.len());
         let (mut loss, mut mass) = (0., 0.);
@@ -193,21 +196,19 @@ impl Validation<'_> {
         Ok(loss / mass / pred.len() as f64)
     }
 
-    fn fold(&self, f: usize, grids: &[(f64, Vector)]) -> Result<Vec<f64>> {
-        let (n, k) = (self.y.nrows(), self.options.cv);
-        let Range { start, end } = crate::validation_range(n, k, f);
-        let mut solver = {
-            let ids: Vec<_> = (0..start).chain(end..n).collect();
-            let x = Basis::select(self.x, Some(&ids))?;
-            let y = self.y.select(Axis(0), &ids);
-            let w = self.weight.as_ref().map(|w| w.select(Axis(0), &ids));
-            Solver::new(
-                x.view().unwrap(),
-                y.view(),
-                w.as_ref(),
-                self.options.fit_intercept,
-            )?
-        };
+    fn fold(
+        &self,
+        ids: &[usize],
+        test: impl Iterator<Item = usize> + Clone,
+        grids: &[(f64, Vector)],
+    ) -> Result<Vec<f64>> {
+        let mut solver = Solver::pack(
+            self.x,
+            self.y,
+            self.weight.as_ref(),
+            self.options.fit_intercept,
+            Some(ids),
+        )?;
         let initial = (grids.len() > 1).then(|| solver.residual.clone());
         let mut errors = Vec::new();
         for (r, (ratio, alphas)) in grids.iter().enumerate() {
@@ -217,28 +218,44 @@ impl Validation<'_> {
             }
             for &a in alphas {
                 solver.solve(self.config(a, *ratio))?;
-                errors.push(self.loss(&solver, start..end)?);
+                errors.push(self.loss(&solver, test.clone())?);
             }
         }
         Ok(errors)
     }
 
-    fn select(self, ratios: &[f64]) -> Result<CoordinateSelection<MultiTaskFit>> {
+    fn select(
+        self,
+        ratios: &[f64],
+        splits: Option<&[Split]>,
+    ) -> Result<CoordinateSelection<MultiTaskFit>> {
         let cfg = self.options;
-        let k = cfg.cv;
-        let invalid = "require 2..=n_samples folds, positive parallel_folds and l1_ratios in [0,1]";
+        let n = self.y.nrows();
+        let plan = Plan::new(n, cfg.cv, splits)?;
+        let k = plan.count;
+        let invalid = "require positive parallel_folds and l1_ratios in [0,1]";
         let width = NonZeroUsize::new(cfg.parallel_folds).ok_or(invalid)?;
-        if !(2..=self.y.nrows()).contains(&k)
-            || ratios.is_empty()
-            || ratios.iter().any(|v| !(0.0..=1.).contains(v))
-        {
+        if ratios.is_empty() || ratios.iter().any(|v| !(0.0..=1.).contains(v)) {
             return Err(invalid);
         }
-        let full = Solver::new(self.x, self.y, self.weight.as_ref(), cfg.fit_intercept)?;
-        let boundary = match cfg.alphas {
-            AlphaGrid::Fixed(_) => 0.,
-            AlphaGrid::Geometric { .. } => full.max_penalty(self.positive)?,
+        // Explicit penalties need no full-data correlations. In that case
+        // pack the refit only after the last fold workspace has been freed.
+        Solver::check_data(self.x, self.y)?;
+        let prepare = || {
+            Solver::pack(
+                self.x,
+                self.y,
+                self.weight.as_ref(),
+                cfg.fit_intercept,
+                None,
+            )
         };
+        let full = matches!(cfg.alphas, AlphaGrid::Geometric { .. })
+            .then(prepare)
+            .transpose()?;
+        let boundary = full
+            .as_ref()
+            .map_or(Ok(0.), |s| s.max_penalty(self.positive))?;
         let mut grids = Vec::with_capacity(ratios.len());
         let mut losses = Vec::with_capacity(ratios.len());
         for &l1_ratio in ratios {
@@ -249,7 +266,13 @@ impl Validation<'_> {
         try_map_bounded(
             k,
             width,
-            |f| self.fold(f, &grids),
+            |f| match plan.partition(f) {
+                Partition::Block(test) => {
+                    let train: Vec<_> = (0..test.start).chain(test.end..n).collect();
+                    self.fold(&train, test, &grids)
+                }
+                Partition::Indexed(s) => self.fold(&s.train, s.test.iter().copied(), &grids),
+            },
             |f, scores| {
                 let mut scores = scores.into_iter();
                 for mse in &mut losses {
@@ -275,7 +298,9 @@ impl Validation<'_> {
             });
         }
         let (_, alpha, l1_ratio) = best;
-        let fit = full.fit(self.config(alpha, l1_ratio))?;
+        let fit = full
+            .map_or_else(prepare, Ok)?
+            .fit(self.config(alpha, l1_ratio))?;
         Ok(CoordinateSelection {
             fit,
             alpha,
@@ -293,6 +318,7 @@ impl PathOptions {
         w: Option<&Vector>,
         positive: bool,
         ratios: &[f64],
+        splits: Option<&[Split]>,
     ) -> Result<CoordinateSelection<MultiTaskFit>> {
         Validation {
             x,
@@ -301,7 +327,7 @@ impl PathOptions {
             options: self,
             positive,
         }
-        .select(ratios)
+        .select(ratios, splits)
     }
 }
 
@@ -316,7 +342,7 @@ macro_rules! methods {
                 x: impl Into<Features<'a>>,
                 y: &$target,
             ) -> Result<CoordinateSelection<$fit>> {
-                self.train(x.into(), y, None)
+                self.train(x.into(), y, None, None)
             }
             pub fn fit_with_sample_weight<'a>(
                 &self,
@@ -324,7 +350,17 @@ macro_rules! methods {
                 y: &$target,
                 w: &Vector,
             ) -> Result<CoordinateSelection<$fit>> {
-                self.train(x.into(), y, Some(w))
+                self.train(x.into(), y, Some(w), None)
+            }
+            /// Use the supplied training and validation rows instead of `options.cv`.
+            pub fn fit_with_splits<'a>(
+                &self,
+                x: impl Into<Features<'a>>,
+                y: &$target,
+                splits: &[Split],
+                weights: Option<&Vector>,
+            ) -> Result<CoordinateSelection<$fit>> {
+                self.train(x.into(), y, weights, Some(splits))
             }
         }
     };
@@ -341,6 +377,7 @@ impl ElasticNetCV {
         x: Features<'_>,
         y: &Vector,
         w: Option<&Vector>,
+        splits: Option<&[Split]>,
     ) -> Result<CoordinateSelection<CoordinateFit>> {
         let m = self.options.select(
             x,
@@ -348,6 +385,7 @@ impl ElasticNetCV {
             w,
             self.positive,
             &self.l1_ratios,
+            splits,
         )?;
         Ok(CoordinateSelection {
             fit: m.fit.single(),
@@ -364,13 +402,14 @@ impl LassoCV {
         x: Features<'_>,
         y: &Vector,
         w: Option<&Vector>,
+        splits: Option<&[Split]>,
     ) -> Result<CoordinateSelection<CoordinateFit>> {
         ElasticNetCV {
             options: self.options.clone(),
             positive: self.positive,
             l1_ratios: vec![1.],
         }
-        .train(x, y, w)
+        .train(x, y, w, splits)
     }
 }
 
@@ -380,8 +419,10 @@ impl MultiTaskElasticNetCV {
         x: Features<'_>,
         y: &Matrix,
         w: Option<&Vector>,
+        splits: Option<&[Split]>,
     ) -> Result<CoordinateSelection<MultiTaskFit>> {
-        self.options.select(x, y.view(), w, false, &self.l1_ratios)
+        self.options
+            .select(x, y.view(), w, false, &self.l1_ratios, splits)
     }
 }
 
@@ -391,7 +432,8 @@ impl MultiTaskLassoCV {
         x: Features<'_>,
         y: &Matrix,
         w: Option<&Vector>,
+        splits: Option<&[Split]>,
     ) -> Result<CoordinateSelection<MultiTaskFit>> {
-        self.options.select(x, y.view(), w, false, &[1.])
+        self.options.select(x, y.view(), w, false, &[1.], splits)
     }
 }

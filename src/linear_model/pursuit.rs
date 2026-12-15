@@ -3,7 +3,7 @@ use super::{
     LinearModel,
     active::{Active, Design},
 };
-use crate::{Matrix, Result, Vector, csr::Features, validation_range};
+use crate::{Matrix, Result, Vector, csr::Features, folds::Plan, model_selection::Split};
 use rayon::prelude::*;
 use std::ops::Deref;
 
@@ -206,7 +206,7 @@ impl OrthogonalMatchingPursuit {
     }
 }
 
-/// Select a sparsity budget by contiguous K-fold validation.
+/// Select a sparsity budget by K-fold or explicit validation.
 #[derive(Clone, Copy, Debug)]
 pub struct OrthogonalMatchingPursuitCV {
     pub cv: usize,
@@ -240,18 +240,42 @@ impl OrthogonalMatchingPursuitCV {
         max_iter: Option<usize>,
         fit_intercept: bool,
     ) -> Result<PursuitSelection> {
-        let x = x.into();
+        self.validate(x.into(), y, None, max_iter, fit_intercept)
+    }
+
+    /// Use the supplied folds instead of `cv` for all sparsity budgets.
+    pub fn select_with_splits<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Vector,
+        splits: &[Split],
+        max_iter: Option<usize>,
+        fit_intercept: bool,
+    ) -> Result<PursuitSelection> {
+        self.validate(x.into(), y, Some(splits), max_iter, fit_intercept)
+    }
+
+    fn validate(
+        &self,
+        x: Features<'_>,
+        y: &Vector,
+        splits: Option<&[Split]>,
+        max_iter: Option<usize>,
+        fit_intercept: bool,
+    ) -> Result<PursuitSelection> {
         let (n, p) = x.shape();
-        if !(2..=n).contains(&self.cv) || p < 2 {
-            return Err("require 2..=n_samples folds and at least two features");
+        let plan = Plan::new(n, self.cv, splits)?;
+        let cv = plan.count;
+        if p < 2 {
+            return Err("require at least two features");
         }
         let max_iter = max_iter.unwrap_or((p / 10).max(5).min(p));
         let cfg = OrthogonalMatchingPursuit::new()
             .with_n_nonzero_coefs(max_iter)
             .with_fit_intercept(fit_intercept);
         let fold = |f| {
-            let test = validation_range(n, self.cv, f);
-            let data = Design::new(x, y, fit_intercept, test.clone())?;
+            let data = Design::partition(x, y, fit_intercept, plan.partition(f))?;
+            let test = &data.test;
             let mut errors = vec![];
             cfg.run(&data, |_, r| {
                 let mse = test.clone().map(|i| r[i] * r[i]).sum::<f64>() / test.len() as f64;
@@ -263,17 +287,17 @@ impl OrthogonalMatchingPursuitCV {
             })?;
             Ok(errors)
         };
-        let mut scores = Vec::with_capacity(self.cv);
-        for start in (0..self.cv).step_by(2) {
+        let mut scores = Vec::with_capacity(cv);
+        for start in (0..cv).step_by(2) {
             scores.extend(
-                (start..(start + 2).min(self.cv))
+                (start..(start + 2).min(cv))
                     .into_par_iter()
                     .map(fold)
                     .collect::<Result<Vec<_>>>()?,
             );
         }
         let len = scores.iter().map(Vec::len).min().unwrap();
-        let mse_path = Matrix::from_shape_fn((len, self.cv), |(i, f)| scores[f][i]);
+        let mse_path = Matrix::from_shape_fn((len, cv), |(i, f)| scores[f][i]);
         let mut best = f64::INFINITY;
         let mut budget = 0;
         for (i, row) in mse_path.rows().into_iter().enumerate() {

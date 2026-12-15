@@ -3,7 +3,7 @@
 //! Search fits a fresh estimator on each training partition and refits the
 //! winner on all rows. See `docs/model_selection.md` for usage and limitations.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use crate::{Array1, Array2, Axis, Labels, Result, compose::MixedData, mt19937::Mt19937};
 
@@ -28,7 +28,7 @@ pub use ferrolearn_model_sel::{
     StratifiedShuffleSplit, TimeSeriesSplit, train_test_split,
 };
 
-/// Training and validation row indices, in input order.
+/// Training and validation row indices, in the order supplied by the splitter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Split {
     pub train: Vec<usize>,
@@ -188,15 +188,27 @@ fn validate_splits(n: usize, splits: &[Split]) -> Result<()> {
     if splits.len() < 2 {
         return Err("require at least two splits");
     }
+    validate_partitions(n, splits)
+}
+
+// A single explicit holdout is also useful to the estimator-specific paths.
+// Rows may be omitted (a time gap) or appear in multiple different folds.
+pub(crate) fn validate_partitions(n: usize, splits: &[Split]) -> Result<()> {
+    if splits.is_empty() {
+        return Err("expected at least one validation split");
+    }
+    let mut seen = vec![false; n];
     for split in splits {
         if split.train.is_empty() || split.test.is_empty() {
             return Err("training and test sets must be nonempty");
         }
-        let mut seen = HashSet::new();
         for &i in split.train.iter().chain(&split.test) {
-            if i >= n || !seen.insert(i) {
+            if i >= n || std::mem::replace(&mut seen[i], true) {
                 return Err("split indices must be in range and unique");
             }
+        }
+        for &i in split.train.iter().chain(&split.test) {
+            seen[i] = false;
         }
     }
     Ok(())

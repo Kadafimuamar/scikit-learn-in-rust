@@ -1,6 +1,10 @@
 //! Block coordinate descent for sparse inverse covariance estimation.
 use super::{FittedCovariance, Precision, inverse};
-use crate::{Axis, Matrix, Result, Vector, check, check_folds, validation_range};
+use crate::{
+    Axis, Matrix, Result, Vector, check,
+    folds::{Partition, Plan},
+    model_selection::Split,
+};
 use nalgebra::DMatrix;
 use ndarray::{ArrayView2, linalg::general_mat_mul, s};
 use rayon::prelude::*;
@@ -63,6 +67,30 @@ fn empirical(parts: &[ArrayView2<'_, f64>], centered: bool) -> (Vector, Matrix) 
         }
     }
     (location, covariance)
+}
+
+// Gather at most one centered block per worker. Copying the whole training
+// window would multiply the data size by the number of simultaneous folds.
+fn indexed_empirical(x: &Matrix, rows: &[usize]) -> (Vector, Matrix) {
+    let p = x.ncols();
+    let n = rows.len() as f64;
+    let mut mean = Vector::zeros(p);
+    for &i in rows {
+        mean += &x.row(i);
+    }
+    mean /= n;
+    let mut covariance = Matrix::zeros((p, p));
+    let size = (524288 / p).clamp(1, 4096).min(rows.len());
+    let mut block = Matrix::zeros((size, p));
+    for ids in rows.chunks(size) {
+        let mut z = block.slice_mut(s![..ids.len(), ..]);
+        for (&i, mut row) in ids.iter().zip(z.rows_mut()) {
+            row.assign(&x.row(i));
+            row -= &mean;
+        }
+        general_mat_mul(1. / n, &z.t(), &z, 1., &mut covariance);
+    }
+    (mean, covariance)
 }
 
 fn trace_product(a: &Matrix, b: &Matrix) -> f64 {
@@ -221,7 +249,7 @@ pub enum AlphaGrid {
     Refine { count: usize, rounds: usize },
 }
 
-/// Select alpha by held-out Gaussian likelihood, using contiguous K-fold splits.
+/// Select alpha by held-out Gaussian likelihood on K-fold or explicit splits.
 #[derive(Clone, Debug)]
 pub struct GraphicalLassoCV {
     pub alphas: AlphaGrid,
@@ -274,12 +302,21 @@ fn grid(hi: f64, lo: f64, count: usize, interior: bool) -> Vec<f64> {
 
 impl GraphicalLassoCV {
     pub fn fit(&self, x: &Matrix) -> Result<GraphicalSelection> {
+        self.select(x, None)
+    }
+
+    /// Reuse the same training and validation windows at every refinement.
+    pub fn fit_with_splits(&self, x: &Matrix, splits: &[Split]) -> Result<GraphicalSelection> {
+        self.select(x, Some(splits))
+    }
+
+    fn select(&self, x: &Matrix, splits: Option<&[Split]>) -> Result<GraphicalSelection> {
         let (n, p) = x.dim();
         check(x, p)?;
         if p < 2 {
             return Err("expected at least two features");
         }
-        check_folds(n, self.cv)?;
+        let plan = Plan::new(n, self.cv, splits)?;
         let (location, s) = empirical(&[x.view()], self.solver.assume_centered);
         let (mut alphas, rounds) = match &self.alphas {
             AlphaGrid::Fixed(v) if !v.is_empty() && v.iter().all(|a| a.is_finite() && *a > 0.) => {
@@ -298,13 +335,19 @@ impl GraphicalLassoCV {
             }
             _ => return Err("expected positive alphas or a grid with at least two values"),
         };
-        let folds: Vec<_> = (0..self.cv)
+        let folds: Vec<_> = (0..plan.count)
             .into_par_iter()
             .map(|i| {
-                let Range { start, end } = validation_range(n, self.cv, i);
-                let (mean, train) =
-                    empirical(&[x.slice(s![..start, ..]), x.slice(s![end.., ..])], false);
-                let (test_mean, test) = empirical(&[x.slice(s![start..end, ..])], false);
+                let ((mean, train), (test_mean, test)) = match plan.partition(i) {
+                    Partition::Block(Range { start, end }) => (
+                        empirical(&[x.slice(s![..start, ..]), x.slice(s![end.., ..])], false),
+                        empirical(&[x.slice(s![start..end, ..])], false),
+                    ),
+                    Partition::Indexed(s) => (
+                        indexed_empirical(x, &s.train),
+                        indexed_empirical(x, &s.test),
+                    ),
+                };
                 // The empirical reference uses training centering for held-out rows.
                 let delta = &test_mean - &mean;
                 let baseline = inverse(&train).map(|theta| {
@@ -383,7 +426,7 @@ impl GraphicalLassoCV {
             fit,
             alpha,
             alphas: Vector::from_iter(path.iter().map(|row| row.0)),
-            scores: Matrix::from_shape_fn((path.len(), self.cv), |(i, j)| path[i].1[j]),
+            scores: Matrix::from_shape_fn((path.len(), plan.count), |(i, j)| path[i].1[j]),
         })
     }
 }

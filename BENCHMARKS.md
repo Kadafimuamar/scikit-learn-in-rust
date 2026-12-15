@@ -145,6 +145,52 @@ upstream scikit-learn directly. The [native worker](benchmarks/src/native.rs)
 calls this crate with its default features. Both executables are built in
 release mode. No Python setup is needed for `cargo xtask benchmark` alone.
 
+### Comparing two native builds
+
+Use `cargo xtask profile-summary` to read a paired JSON report without
+repeating the experiment. Try the [stacking trace](docs/bounded-folds.md#how-much-does-reusing-the-split-save)
+where one change won three out of four pairs but lost on the overall median:
+
+```sh
+cargo xtask profile-summary docs/profiles/stacking-kfold.json
+```
+
+Read the **evidence** first. The command flags changed fields outside the
+timings. It rejects incomplete or duplicated pairs, mismatched input or
+index hashes where supplied, inconsistent trial and RSS summaries, and
+identical executable hashes. Some older reports store outcomes only once,
+at the top level. In that case read the experiment's own agreement checks.
+
+Each table gives one vote to each round. **Paired change** is the median
+of `current − baseline` for the same job and round. It can differ from
+subtracting the two medians. Check the lower / equal / higher counts
+alongside the time, peak RSS and extra RSS columns. The command reads
+the `builds` and `runs` format, not the Rust vs Python `report.json`.
+
+### What does a validation plan cost during fit?
+
+The [weighted LassoCV worker](benchmarks/examples/validation_plans.rs)
+fits the same five uneven folds as an integer and as explicit indices.
+A third case shuffles the rows before splitting. Use the
+[measured results and memory breakdown](docs/bounded-folds.md#how-many-copies-does-a-fold-need)
+to compare the three. The timer starts **after** building the index lists
+and includes validation and the final refit. There is no download.
+
+```sh
+cargo xtask profile-summary docs/profiles/cv-combined-dense.json docs/profiles/cv-combined-sparse.json
+cargo xtask reference selection_reference
+```
+
+To reproduce with fresh workers, run the first command at `3395d82`
+and the next two at `1e4ce0a`, keeping the saved worker accessible.
+Use new output paths. Omit `--baseline` for a single-build run.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example validation_plans -- --save-worker target/cv-original
+cargo run --release --locked -p sklearn-bench --example validation_plans -- --baseline target/cv-original --rows 200003 --threads 4 --repeats 5 --rounds 6 --output target/cv-dense.json
+cargo run --release --locked -p sklearn-bench --example validation_plans -- --baseline target/cv-original --rows 200003 --threads 4 --repeats 5 --rounds 6 --sparse --output target/cv-sparse.json
+```
+
 ### Selection inside each fold
 
 [Read the exercises and results](docs/selection.md#which-rows-should-a-selector-hold-out).

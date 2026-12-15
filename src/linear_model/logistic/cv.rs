@@ -1,12 +1,13 @@
-//! Stratified logistic paths. Mask held-out rows with zero weights so
-//! workers share the input matrix, including its sparse representation.
-use super::{LogisticModel, LogisticRegression, Objective, likelihood};
+//! Logistic paths share the dense or sparse matrix. Stratified folds mask
+//! held-out rows; explicit folds traverse only their training indices.
+use super::{LogisticModel, LogisticRegression, Objective, Training, likelihood};
 use crate::{
     Axis, Labels, Matrix, Result, Vector, argmax,
     csr::Features,
+    folds::Plan,
+    model_selection::Split,
     parallel::try_map_bounded,
     sample_weight::{self, Rules},
-    stratified_folds,
 };
 use ndarray::{Array2, Array3, Array4, Array5, s};
 use std::num::NonZeroUsize;
@@ -168,7 +169,7 @@ impl LogisticRegressionCV {
         }
     }
     pub fn fit<'a>(&self, x: impl Into<Features<'a>>, y: &Labels) -> Result<LogisticSelection> {
-        self.train(x.into(), y, None)
+        self.train(x.into(), y, None, None)
     }
     pub fn fit_with_sample_weight<'a>(
         &self,
@@ -176,17 +177,36 @@ impl LogisticRegressionCV {
         y: &Labels,
         w: &Vector,
     ) -> Result<LogisticSelection> {
-        self.train(x.into(), y, Some(w))
+        self.train(x.into(), y, Some(w), None)
     }
 
-    fn fold(&self, obj: &Objective<'_>, test: &[usize]) -> Result<Fold> {
-        let mut weights = obj.weights.clone();
-        for &i in test {
-            weights[i] = 0.;
-        }
+    /// Replace stratification with ordered training and test rows for each path.
+    pub fn fit_with_splits<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        splits: &[Split],
+        w: Option<&Vector>,
+    ) -> Result<LogisticSelection> {
+        self.train(x.into(), y, w, Some(splits))
+    }
+
+    fn fold(&self, obj: &Objective<'_>, rows: Option<&[usize]>, test: &[usize]) -> Result<Fold> {
+        let mut masked;
+        let weights = if rows.is_some() {
+            &obj.weights
+        } else {
+            masked = obj.weights.clone();
+            for &i in test {
+                masked[i] = 0.;
+            }
+            &masked
+        };
+        let training = Training { weights, rows };
         let mut seen = vec![false; obj.classes.len()];
-        for (&w, &code) in weights.iter().zip(&obj.codes) {
-            seen[code] |= w > 0.;
+        for k in 0..training.len() {
+            let i = rows.map_or(k, |ids| ids[k]);
+            seen[obj.codes[i]] |= weights[i] > 0.;
         }
         if seen.contains(&false) {
             return Err("each training fold needs weight in every class");
@@ -205,7 +225,7 @@ impl LogisticRegressionCV {
         for (r, &ratio) in self.l1_ratios.iter().enumerate() {
             let mut params = vec![0.; obj.dim()];
             for (a, &alpha) in self.alphas.iter().enumerate() {
-                let fit = obj.solve(&weights, alpha, ratio, params, self.max_iter)?;
+                let fit = obj.solve(training, alpha, ratio, params, self.max_iter)?;
                 params = fit.params;
                 let score = obj.score(&params, test, self.scoring)?;
                 fold.scores[[r, a]] = score;
@@ -226,7 +246,13 @@ impl LogisticRegressionCV {
         Ok(fold)
     }
 
-    fn train(&self, x: Features<'_>, y: &Labels, w: Option<&Vector>) -> Result<LogisticSelection> {
+    fn train(
+        &self,
+        x: Features<'_>,
+        y: &Labels,
+        w: Option<&Vector>,
+        splits: Option<&[Split]>,
+    ) -> Result<LogisticSelection> {
         let invalid = "need nonnegative penalties, ratios in [0,1] and positive parallel_folds";
         let width = NonZeroUsize::new(self.parallel_folds).ok_or(invalid)?;
         if self.alphas.is_empty()
@@ -244,21 +270,25 @@ impl LogisticRegressionCV {
             balanced: self.balanced,
         };
         let obj = opts.prepare(x, y, w)?;
-        let folds = stratified_folds(y, self.cv)?;
+        let plan = Plan::new(y.len(), self.cv, splits)?;
+        let folds = plan.tests(Some(y))?;
         let (nr, na) = (self.l1_ratios.len(), self.alphas.len());
         let (c, d) = (obj.outputs, obj.dim() / obj.outputs);
-        let mut scores = Array3::zeros((self.cv, nr, na));
+        let mut scores = Array3::zeros((plan.count, nr, na));
         let mut n_iter = Array3::zeros(scores.dim());
         let mut paths = self
             .store_paths
-            .then(|| Array5::zeros((self.cv, nr, na, c, d)));
+            .then(|| Array5::zeros((plan.count, nr, na, c, d)));
         let mut init = vec![0.; obj.dim()];
         let (mut alpha, mut ratio, mut converged) = (0., 0., true);
-        let fraction = 1. / self.cv as f64;
+        let fraction = 1. / plan.count as f64;
         try_map_bounded(
-            folds.len(),
+            plan.count,
             width,
-            |i| self.fold(&obj, &folds[i]),
+            |i| {
+                let (train, test) = folds.rows(i);
+                self.fold(&obj, train, test)
+            },
             |i, fold| {
                 scores.index_axis_mut(Axis(0), i).assign(&fold.scores);
                 n_iter.index_axis_mut(Axis(0), i).assign(&fold.iterations);
@@ -295,7 +325,16 @@ impl LogisticRegressionCV {
             }
         }
         let steps = if self.refit { self.max_iter } else { 0 };
-        let solution = obj.solve(&obj.weights, alpha, ratio.clamp(0., 1.), init, steps)?;
+        let solution = obj.solve(
+            Training {
+                weights: &obj.weights,
+                rows: None,
+            },
+            alpha,
+            ratio.clamp(0., 1.),
+            init,
+            steps,
+        )?;
         let model = obj.model(solution, steps);
         converged &= !self.refit || model.converged;
         Ok(LogisticSelection {

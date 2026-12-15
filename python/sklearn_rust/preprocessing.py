@@ -228,7 +228,7 @@ class TargetEncoder(_Transformer):
         self.categories, self.target_type, self.smooth = categories, target_type, smooth
         self.cv, self.shuffle, self.random_state = cv, shuffle, random_state
 
-    def _fit(self, X, y, training):
+    def _fit(self, X, y, training, groups=None):
         raw = np.asarray(X) if hasattr(X, "dtype") else np.asarray(X, dtype=object)
         vocab = tables = categories = None
         if raw.dtype.kind in "biuf":
@@ -254,12 +254,12 @@ class TargetEncoder(_Transformer):
         smooth = None if self.smooth == "auto" else float(self.smooth)
         folds = None
         cv = 5 if self.cv is None else self.cv
-        if isinstance(cv, numbers.Integral):
+        if isinstance(cv, numbers.Integral) and groups is None:
             cv = _integer(cv, "cv", 2)
         else:
             from .model_selection import _cv_splits
             if training:
-                folds = _fold_assignments(_cv_splits(cv, raw, y), len(raw))
+                folds = _fold_assignments(_cv_splits(cv, raw, y, groups=groups), len(raw))
             cv = 2
         settings = (self.target_type, smooth, cv, shuffle, _seed(seed), training)
         model, z = _native.TargetMeans.fit(x, _array(labels), settings, categories, folds)
@@ -278,8 +278,8 @@ class TargetEncoder(_Transformer):
         self._fit(X, y, False)
         return self
 
-    def fit_transform(self, X, y):
-        return self._fit(X, y, True)
+    def fit_transform(self, X, y, *, groups=None):
+        return self._fit(X, y, True, groups)
 
     def transform(self, X):
         model = self._fitted()

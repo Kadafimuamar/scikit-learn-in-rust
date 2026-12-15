@@ -6,7 +6,7 @@ import warnings
 from collections.abc import Iterable
 import numpy as np
 
-from . import metrics
+from . import _native, metrics
 from ._base import (_array, _Classifier, _Estimator, _estimator_type_of, _fresh_estimator,
                     _integer, _not_fitted, _seed, _tags_of)
 
@@ -63,27 +63,78 @@ def _kfold_splits(n, cv, y=None, stratified=False):
     return splits
 
 
-def _cv_splits(cv, x, y=None, classifier=False):
+def _split_source(cv, x, y, groups):
+    """Call a splitter only once, before feature conversion or label encoding."""
+    if hasattr(cv, "split"):
+        if groups is None:
+            return cv.split(x, y)
+        n = x.shape[0] if hasattr(x, "shape") else len(x)
+        if np.shape(groups) != (n,):
+            raise ValueError("Expected one group per row")
+        return cv.split(x, y, groups=groups)
+    if groups is not None:
+        raise ValueError("groups requires a cv splitter with a split method")
+    if isinstance(cv, str) or not isinstance(cv, Iterable):
+        raise ValueError(f"Expected cv as an integer, cross-validation object or an iterable. Got {cv!r}.")
+    return cv
+
+
+def _cv_splits(cv, x, y=None, classifier=False, *, groups=None):
     """Resolve ``cv`` like ``check_cv``: None means 5 folds."""
     if cv is None:
         cv = 5
-    if isinstance(cv, numbers.Integral):
+    if isinstance(cv, numbers.Integral) and groups is None:
         return _kfold_splits(len(x), cv, y=y, stratified=classifier)
-    if hasattr(cv, "split"):
-        return list(cv.split(x, y))
-    if isinstance(cv, str) or not isinstance(cv, Iterable):
-        raise ValueError(f"Expected cv as an integer, cross-validation object or an iterable. Got {cv!r}.")
-    return list(cv)
+    return list(_split_source(cv, x, y, groups))
+
+
+def _row_indices(rows, n):
+    rows = np.asarray(rows)
+    if rows.dtype.kind == "b" and rows.shape == (n,):
+        rows = np.flatnonzero(rows)
+    if rows.ndim != 1 or rows.dtype.kind not in "iu" or not rows.size:
+        raise ValueError("Expected nonempty integer row indices or one boolean per row")
+    # Common splitter output is signed intp. A view avoids an extra copy;
+    # negative indices become out of range in the native bounds check.
+    if rows.dtype == np.intp:
+        return rows.view(np.uintp)
+    if rows.dtype.itemsize > np.dtype(np.uintp).itemsize and (rows.min() < 0 or rows.max() >= n):
+        raise ValueError("Split indices out of range")
+    return rows.astype(np.uintp, copy=False)
+
+
+def _native_cv(cv, x, y, groups, *, default=5):
+    """Keep integer plans compact; snapshot generator buffers one split at a time."""
+    if cv is None:
+        cv = default
+    if groups is None:
+        if cv is None:
+            return None  # Ridge leave-one-out
+        if isinstance(cv, numbers.Integral):
+            return _integer(cv, "cv", 2)
+    pairs = _split_source(cv, x, y, groups)
+    n = x.shape[0] if hasattr(x, "shape") else len(x)
+
+    def indices():
+        for pair in pairs:
+            try:
+                train, test = pair
+            except (ValueError, TypeError) as exc:
+                raise ValueError("Expected (train, test) index pairs") from exc
+            yield _row_indices(train, n), _row_indices(test, n)
+
+    return _native.Splits(indices())
 
 
 class _BaseSearchCV(_Estimator):
     _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
     _params = ("estimator", "cv", "refit")
 
-    def _run_search(self, X, y, candidates):
+    def _run_search(self, X, y, candidates, groups):
         x = np.asarray(X)
         y_arr = np.asarray(y)
-        splits = _cv_splits(self.cv, x, y_arr, classifier=_estimator_type_of(self.estimator) == "classifier")
+        splits = _cv_splits(self.cv, x, y_arr, classifier=_estimator_type_of(self.estimator) == "classifier",
+                            groups=groups)
         results = {"params": [], "mean_test_score": [], "rank_test_score": []}
         best_score = -np.inf
         best_params = None
@@ -130,14 +181,14 @@ class GridSearchCV(_BaseSearchCV):
         self.cv = cv
         self.refit = refit
 
-    def fit(self, X, y):
+    def fit(self, X, y, *, groups=None):
         grids = self.param_grid if isinstance(self.param_grid, list) else [self.param_grid]
         candidates = []
         for g in grids:
             keys = list(g.keys())
             for vals in itertools.product(*(g[k] for k in keys)):
                 candidates.append(dict(zip(keys, vals)))
-        return self._run_search(X, y, candidates)
+        return self._run_search(X, y, candidates, groups)
 
 
 class RandomizedSearchCV(_BaseSearchCV):
@@ -152,7 +203,7 @@ class RandomizedSearchCV(_BaseSearchCV):
         self.refit = refit
         self.random_state = random_state
 
-    def fit(self, X, y):
+    def fit(self, X, y, *, groups=None):
         rng = np.random.default_rng(_seed(self.random_state))
         keys = list(self.param_distributions.keys())
         candidates = []
@@ -165,7 +216,7 @@ class RandomizedSearchCV(_BaseSearchCV):
                 else:
                     sample[k] = dist[int(rng.integers(len(dist)))]
             candidates.append(sample)
-        return self._run_search(X, y, candidates)
+        return self._run_search(X, y, candidates, groups)
 
 
 class FixedThresholdClassifier(_Classifier, _Estimator):
@@ -275,13 +326,13 @@ class TunedThresholdClassifierCV(_Classifier, _Estimator):
             return lambda yt, yp: metrics.f1_score(yt, yp, pos_label=positive)
         raise ValueError(f"Unsupported scoring: {self.scoring}")
 
-    def fit(self, X, y):
+    def fit(self, X, y, *, groups=None):
         x = np.asarray(X)
         y_arr = np.asarray(y)
         classes, _ = self._labels(y_arr)
         if len(classes) != 2:
             raise ValueError("TunedThresholdClassifierCV supports binary classification only")
-        splits = _cv_splits(self.cv, x, y_arr, classifier=True)
+        splits = _cv_splits(self.cv, x, y_arr, classifier=True, groups=groups)
         if not splits:
             raise ValueError("Expected at least one validation split")
         if not self.refit and len(splits) > 1:

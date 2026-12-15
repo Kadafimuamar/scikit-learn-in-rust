@@ -60,6 +60,27 @@ struct Objective<'a> {
     options: LogisticRegression,
 }
 
+// An explicit fold can be much smaller than the input (e.g. a rolling
+// window). Visit its rows in order without copying or scanning the rest.
+#[derive(Clone, Copy)]
+struct Training<'a> {
+    weights: &'a Vector,
+    rows: Option<&'a [usize]>,
+}
+
+impl Training<'_> {
+    fn len(self) -> usize {
+        self.rows.map_or(self.weights.len(), <[usize]>::len)
+    }
+
+    fn mass(self) -> f64 {
+        match self.rows {
+            Some(rows) => rows.iter().map(|&i| self.weights[i]).sum(),
+            None => self.weights.sum(),
+        }
+    }
+}
+
 // Match the sparse and strided paths: start with the bias, then add features
 // in their original order, including when cross-validation masks some rows.
 fn binary_score(row: &[f64], slopes: &[f64], bias: f64) -> f64 {
@@ -87,11 +108,9 @@ impl Objective<'_> {
 
     // One logit per row. Accumulate its weighted residual directly into the
     // slopes while the row is still hot, without a sample-sized score buffer.
-    fn binary_chunk(
+    fn binary_chunk<'a>(
         &self,
-        data: &[f64],
-        codes: &[usize],
-        weights: &[f64],
+        samples: impl Iterator<Item = (&'a [f64], usize, f64)>,
         params: &[f64],
         gradient: &mut [f64],
     ) -> f64 {
@@ -99,7 +118,7 @@ impl Objective<'_> {
         let bias = params.get(p).copied().unwrap_or(0.);
         let (slopes, intercept) = gradient.split_at_mut(p);
         let (mut loss, mut sum) = (0., 0.);
-        for ((row, &class), &weight) in data.chunks_exact(p).zip(codes).zip(weights) {
+        for (row, class, weight) in samples {
             if weight == 0. {
                 continue;
             }
@@ -121,26 +140,42 @@ impl Objective<'_> {
     fn binary_dense(
         &self,
         data: &[f64],
-        weights: &[f64],
+        training: Training<'_>,
         params: &[f64],
         gradient: &mut [f64],
     ) -> f64 {
         // Fixed boundaries and an ordered merge keep L-BFGS steps independent
         // of the Rayon pool size. Each shard stores just a loss and a gradient.
-        let rows = 2048.max(weights.len().div_ceil(64));
+        let n = training.len();
+        let rows = 2048.max(n.div_ceil(64));
+        let p = self.x.shape().1;
+        let weights = training.weights.as_slice().unwrap();
+        let chunk = |start, end, dst: &mut [f64]| {
+            if let Some(ids) = training.rows {
+                let samples = ids[start..end]
+                    .iter()
+                    .map(|&i| (&data[i * p..(i + 1) * p], self.codes[i], weights[i]));
+                self.binary_chunk(samples, params, dst)
+            } else {
+                let samples = data[start * p..end * p]
+                    .chunks_exact(p)
+                    .zip(&self.codes[start..end])
+                    .zip(&weights[start..end])
+                    .map(|((x, &y), &w)| (x, y, w));
+                self.binary_chunk(samples, params, dst)
+            }
+        };
         let width = 1 + gradient.len();
-        let count = weights.len().div_ceil(rows);
+        let count = n.div_ceil(rows);
         if count < 3 || width > 8192 / count {
-            return self.binary_chunk(data, &self.codes, weights, params, gradient);
+            return chunk(0, n, gradient);
         }
         let mut parts = vec![0.; count * width];
         parts
             .par_chunks_exact_mut(width)
-            .zip(data.par_chunks(rows * self.x.shape().1))
-            .zip(self.codes.par_chunks(rows))
-            .zip(weights.par_chunks(rows))
-            .for_each(|(((part, x), y), w)| {
-                part[0] = self.binary_chunk(x, y, w, params, &mut part[1..]);
+            .enumerate()
+            .for_each(|(i, part)| {
+                part[0] = chunk(i * rows, ((i + 1) * rows).min(n), &mut part[1..]);
             });
         let mut loss = 0.;
         for part in parts.chunks_exact(width) {
@@ -152,19 +187,21 @@ impl Objective<'_> {
         loss
     }
 
-    fn accumulate(&self, weights: &Vector, params: &[f64], gradient: &mut [f64]) -> f64 {
+    fn accumulate(&self, training: Training<'_>, params: &[f64], gradient: &mut [f64]) -> f64 {
         let c = self.outputs;
         if c == 1
             && let Features::Dense(x) = self.x
             && let Some(data) = x.as_slice()
-            && let Some(weights) = weights.as_slice()
+            && training.weights.as_slice().is_some()
         {
-            return self.binary_dense(data, weights, params, gradient);
+            return self.binary_dense(data, training, params, gradient);
         }
         let end = self.x.shape().1 * c;
         let mut scores = vec![0.; c];
         let mut loss = 0.;
-        for (i, &weight) in weights.iter().enumerate() {
+        for k in 0..training.len() {
+            let i = training.rows.map_or(k, |rows| rows[k]);
+            let weight = training.weights[i];
             if weight == 0. {
                 continue;
             }
@@ -189,13 +226,13 @@ impl Objective<'_> {
 
     fn evaluate(
         &self,
-        weights: &Vector,
+        training: Training<'_>,
         mass: f64,
         l2: f64,
         params: &[f64],
         gradient: &mut [f64],
     ) -> f64 {
-        let mut loss = self.accumulate(weights, params, gradient);
+        let mut loss = self.accumulate(training, params, gradient);
         let end = self.x.shape().1 * self.outputs;
         for (g, &w) in gradient.iter_mut().zip(&params[..end]) {
             loss += 0.5 * l2 * w * w;
@@ -209,13 +246,13 @@ impl Objective<'_> {
 
     fn solve(
         &self,
-        weights: &Vector,
+        training: Training<'_>,
         alpha: f64,
         ratio: f64,
         init: Vec<f64>,
         max_iter: usize,
     ) -> Result<lbfgs::Solution> {
-        let mass = weights.sum();
+        let mass = training.mass();
         if !mass.is_finite() || mass <= 0. || !(0.0..=1.).contains(&ratio) {
             return Err("expected positive sample mass and an L1 ratio in [0,1]");
         }
@@ -227,7 +264,7 @@ impl Objective<'_> {
             self.options.tol,
             self.x.shape().1 * self.outputs,
             l1,
-            |w, g| self.evaluate(weights, mass, l2, w, g),
+            |w, g| self.evaluate(training, mass, l2, w, g),
         )
     }
 
@@ -308,7 +345,10 @@ impl LogisticRegression {
     ) -> Result<LogisticModel> {
         let objective = self.prepare(x.into(), y, weights)?;
         let solution = objective.solve(
-            &objective.weights,
+            Training {
+                weights: &objective.weights,
+                rows: None,
+            },
             self.alpha,
             l1_ratio,
             vec![0.; objective.dim()],

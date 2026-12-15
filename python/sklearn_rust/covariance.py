@@ -4,6 +4,7 @@ import numpy as np
 
 from . import _native
 from ._base import _Estimator, _array, _integer, _seed
+from .model_selection import _native_cv
 
 
 class _Covariance(_Estimator):
@@ -198,9 +199,9 @@ class GraphicalLassoCV(_Graphical):
         self.n_refinements = n_refinements
         self.cv = cv
 
-    def fit(self, X, y=None):
+    def fit(self, X, y=None, *, groups=None):
         x = _array(X)
-        cv = 5 if self.cv is None else _integer(self.cv, "cv", 2)
+        cv = _native_cv(self.cv, X, y, groups)
         rounds = _integer(self.n_refinements, "n_refinements", 1)
         if np.isscalar(self.alphas):
             count, fixed = _integer(self.alphas, "alphas", 2), None
@@ -211,6 +212,6 @@ class GraphicalLassoCV(_Graphical):
         with np.errstate(invalid="ignore"):
             self.cv_results_ = {"alphas": alphas, "mean_test_score": scores.mean(axis=1),
                                 "std_test_score": scores.std(axis=1)}
-        for i in range(cv):
+        for i in range(scores.shape[1]):
             self.cv_results_[f"split{i}_test_score"] = scores[:, i]
         return self._finish(result, x)

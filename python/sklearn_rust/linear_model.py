@@ -8,6 +8,7 @@ from . import _native
 from ._base import (_array, _class_factors, _Classifier, _Estimator, _features, _integer,
                     _parallel_limit, _Regressor, _responses, _seed)
 from ._stochastic import Perceptron, SGDClassifier, SGDOneClassSVM, SGDRegressor
+from .model_selection import _native_cv
 
 
 class _Linear(_Regressor, _Estimator):
@@ -187,8 +188,8 @@ class Ridge(_Linear):
 
 
 class _RidgeGrid:
-    def _grid(self):
-        cv = None if self.cv is None else _integer(self.cv, "cv", 2)
+    def _grid(self, X, y, groups):
+        cv = _native_cv(self.cv, X, y, groups, default=None)
         alphas = _array(self.alphas)
         if alphas.ndim != 1:
             raise ValueError("Expected a vector of penalties")
@@ -205,7 +206,7 @@ class _RidgeGrid:
 
 
 class RidgeCV(_RidgeGrid, _Linear):
-    """Select a penalty by exact leave-one-out error or contiguous fold R²."""
+    """Select by exact leave-one-out error (cv=None) or mean validation R²."""
     _sparse_input = True
     _params = ("alphas", "fit_intercept", "cv", "store_cv_results", "alpha_per_target")
 
@@ -214,11 +215,12 @@ class RidgeCV(_RidgeGrid, _Linear):
         self.alphas, self.fit_intercept, self.cv = alphas, fit_intercept, cv
         self.store_cv_results, self.alpha_per_target = store_cv_results, alpha_per_target
 
-    def fit(self, X, y, sample_weight=None):
+    def fit(self, X, y, sample_weight=None, *, groups=None):
         x = _features(X)
         targets, single = _responses(y)
         w = None if sample_weight is None else _array(sample_weight)
-        model, results = _native.ridge_cv(x, targets, single, self._grid(), self.alpha_per_target, w)
+        grid = self._grid(X, y, groups)
+        model, results = _native.ridge_cv(x, targets, single, grid, self.alpha_per_target, w)
         self._results(results, single)
         return self._linear(model, x)
 
@@ -236,11 +238,16 @@ def _linear_weights(classes, codes, class_weight, sample_weight):
 
 
 class _RidgeLabels(_Classifier, _Estimator):
-    def fit(self, X, y, sample_weight=None):
+    def _fit(self, X, y, sample_weight, grid=None):
         x = _features(X)
         classes, codes = self._labels(y)
         w = _linear_weights(classes, codes, self.class_weight, sample_weight)
-        model = self._train(x, codes, self.class_weight == "balanced", w)
+        balanced = self.class_weight == "balanced"
+        if grid is None:
+            model = _native.Margins(x, codes, self.alpha, self.fit_intercept, balanced, w)
+        else:
+            model, results = _native.Margins.select(x, codes, grid, balanced, w)
+            self._results(results)
         self.classes_ = classes
         self.coef_, self.intercept_ = model.weights(), model.intercept()
         return self._store(model, x)
@@ -262,12 +269,12 @@ class RidgeClassifier(_RidgeLabels):
     def __init__(self, alpha=1., *, fit_intercept=True, class_weight=None):
         self.alpha, self.fit_intercept, self.class_weight = alpha, fit_intercept, class_weight
 
-    def _train(self, x, codes, balanced, w):
-        return _native.Margins(x, codes, self.alpha, self.fit_intercept, balanced, w)
+    def fit(self, X, y, sample_weight=None):
+        return self._fit(X, y, sample_weight)
 
 
 class RidgeClassifierCV(_RidgeGrid, _RidgeLabels):
-    """Select by deleted squared margin error or stratified fold accuracy."""
+    """Select by deleted squared margin error or mean validation accuracy."""
     _sparse_input = True
     _params = ("alphas", "fit_intercept", "cv", "class_weight", "store_cv_results")
 
@@ -276,10 +283,8 @@ class RidgeClassifierCV(_RidgeGrid, _RidgeLabels):
         self.alphas, self.fit_intercept, self.cv = alphas, fit_intercept, cv
         self.class_weight, self.store_cv_results = class_weight, store_cv_results
 
-    def _train(self, x, codes, balanced, w):
-        model, results = _native.Margins.select(x, codes, self._grid(), balanced, w)
-        self._results(results)
-        return model
+    def fit(self, X, y, sample_weight=None, *, groups=None):
+        return self._fit(X, y, sample_weight, self._grid(X, y, groups))
 
 
 class _Bayesian(_Regressor, _Estimator):
@@ -486,7 +491,7 @@ class MultiTaskLasso(MultiTaskElasticNet):
 
 
 class ElasticNetCV(_Coordinate):
-    """Select penalties by mean validation MSE on contiguous K-fold splits."""
+    """Select penalties by mean validation MSE on K-fold or supplied splits."""
     _sparse_input = True
     _params = ("l1_ratio", "eps", "alphas", "fit_intercept", "max_iter", "tol", "cv",
                "positive", "n_jobs")
@@ -497,10 +502,10 @@ class ElasticNetCV(_Coordinate):
         self.fit_intercept, self.max_iter, self.tol = fit_intercept, max_iter, tol
         self.cv, self.positive, self.n_jobs = cv, positive, n_jobs
 
-    def fit(self, X, y, sample_weight=None):
+    def fit(self, X, y, sample_weight=None, *, groups=None):
+        cv = _native_cv(self.cv, X, y, groups)
         x, y, w = self._inputs(X, y, sample_weight)
-        cv = 5 if self.cv is None else _integer(self.cv, "cv", 2)
-        parallel = _parallel_limit(self.n_jobs, cv)
+        parallel = _parallel_limit(self.n_jobs, cv if isinstance(cv, int) else len(cv))
         settings = (cv, parallel, self.fit_intercept, _integer(self.max_iter, "max_iter", 1),
                     self.tol, self.positive)
         ratios = np.atleast_1d(_array(self.l1_ratio))
@@ -567,10 +572,6 @@ def _one(values):
     return values[0] if len(values) == 1 else list(values)
 
 
-def _folds(cv):
-    return 5 if cv is None else _integer(cv, "cv", 2)
-
-
 class _Independent(_Regressor, _Estimator):
     """Fit one support per target; each fit borrows the same native feature matrix."""
     def _finish(self, x, models):
@@ -622,16 +623,17 @@ def orthogonal_mp(X, y, *, n_nonzero_coefs=None, tol=None, return_path=False, re
 
 
 class OrthogonalMatchingPursuitCV(_Linear):
-    """Choose the number of active features by contiguous K-fold validation."""
+    """Choose the number of active features by cross-validation."""
     _params = ("fit_intercept", "max_iter", "cv")
 
     def __init__(self, *, fit_intercept=True, max_iter=None, cv=None):
         self.fit_intercept, self.max_iter, self.cv = fit_intercept, max_iter, cv
 
-    def fit(self, X, y):
+    def fit(self, X, y, *, groups=None):
         x = _features(X)
         limit = None if self.max_iter is None else _integer(self.max_iter, "max_iter", 0) or None
-        result = _native.pursuit_cv(x, _targets(y, single=True)[0], _folds(self.cv),
+        cv = _native_cv(self.cv, X, y, groups)
+        result = _native.pursuit_cv(x, _targets(y, single=True)[0], cv,
                                     self.fit_intercept, limit)
         model, self.n_iter_, self.n_nonzero_coefs_, self.mse_path_ = result
         return self._linear(model, x)
@@ -710,11 +712,12 @@ class LarsCV(_Angle):
         self.fit_intercept, self.max_iter = fit_intercept, max_iter
         self.max_n_alphas, self.cv = max_n_alphas, cv
 
-    def fit(self, X, y):
+    def fit(self, X, y, *, groups=None):
         x = _features(X)
         settings = (self.fit_intercept, _integer(self.max_iter, "max_iter", 1), self.positive)
+        cv = _native_cv(self.cv, X, y, groups)
         result = _native.Angle.select(x, _targets(y, single=True)[0], settings, self._lasso,
-                                      _folds(self.cv), _integer(self.max_n_alphas, "max_n_alphas", 1))
+                                      cv, _integer(self.max_n_alphas, "max_n_alphas", 1))
         model, self.alpha_, self.cv_alphas_, self.mse_path_ = result
         return self._knots(x, [model])
 
@@ -805,7 +808,7 @@ class LogisticRegression(_Classifier, _Estimator):
 
 
 class LogisticRegressionCV(LogisticRegression):
-    """Warm-started stratified paths, using accuracy or negative log loss.
+    """Warm-started paths on stratified or explicit folds, scored by accuracy or negative log loss.
 
     n_jobs limits simultaneous fold workspaces independently of Rayon:
     None keeps the existing limit of two, -1 permits all folds, and positive
@@ -824,16 +827,17 @@ class LogisticRegressionCV(LogisticRegression):
         self.store_paths, self.parallel_folds = store_paths, parallel_folds
         self.n_jobs = n_jobs
 
-    def fit(self, X, y, sample_weight=None):
+    def fit(self, X, y, sample_weight=None, *, groups=None):
         if self.scoring == "warn":
             warnings.warn("The default scoring will change from accuracy to neg_log_loss. "
                           "Set scoring explicitly to select the metric.", FutureWarning, stacklevel=2)
         elif self.scoring not in (None, "accuracy", "neg_log_loss"):
             raise ValueError("Expected 'accuracy' or 'neg_log_loss'")
-        cv = 5 if self.cv is None else _integer(self.cv, "cv", 2)
         if self.parallel_folds is not None and self.n_jobs is not None:
             raise ValueError("Specify only one of n_jobs and parallel_folds")
-        parallel = (_parallel_limit(self.n_jobs, cv) if self.parallel_folds is None
+        cv = _native_cv(self.cv, X, y, groups)
+        count = cv if isinstance(cv, int) else len(cv)
+        parallel = (_parallel_limit(self.n_jobs, count) if self.parallel_folds is None
                     else _integer(self.parallel_folds, "parallel_folds", 1))
         if isinstance(self.alphas, (int, np.integer)):
             alphas = _array(_native.Logit.grid(_integer(self.alphas, "alphas", 1)))

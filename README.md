@@ -301,7 +301,7 @@ with L-BFGS. Set `alpha` for L2 regularization (equivalently `1 / C`).
 Sample weights and `class_weight="balanced"` are supported. See the
 [held-out Iris comparison](tests/test_linear_model.py).
 
-`LogisticRegressionCV` tunes penalties and L1 ratios on stratified folds.
+`LogisticRegressionCV` tunes penalties and L1 ratios on stratified folds by default.
 Each path warm-starts the next fit and shares the dense or CSR matrix
 across workers. Choose accuracy or negative log loss. Set `parallel_folds`
 to bound simultaneous optimizers, and `store_paths` to retain every
@@ -314,6 +314,10 @@ thread pool: `None` keeps the default of two, `-1` permits all folds, and
 positive integers set an explicit limit. Other negative values are unsupported.
 `LogisticRegressionCV(parallel_folds=...)` remains supported; pass only one
 of `n_jobs` and `parallel_folds`. Rust CV estimators use `parallel_folds`.
+
+For grouped observations or time windows, pass a [split plan](docs/model_selection.md#when-a-fold-leaves-rows-out).
+Rust borrows `&[Split]`; Python accepts splitters and iterables of index
+pairs. Pass `groups=` to `fit` when the splitter needs group labels.
 
 `SGDRegressor`, `SGDClassifier` and `SGDOneClassSVM` learn one row at a
 time. Call `partial_fit` on the configuration to start, then on the fitted
@@ -381,8 +385,8 @@ matrices gives all deleted residuals, across all penalties and targets.
 Set `store_cv_results` to retain the individual squared errors, or
 `alpha_per_target` to tune each regression target independently.
 For large sparse problems where both dimensions exceed 8,192, use
-`cv: Some(5)` to fit with matrix-free LSQR on each fold. Explicit folds
-score regression with R² and classification with stratified accuracy.
+`cv: Some(5)` to fit with matrix-free LSQR on each fold. Fold scores use
+R² for regression and accuracy for classification.
 
 ## 🎯 Shared feature selection for related targets
 

@@ -474,6 +474,22 @@ theorem fold_scatter (start stop n row : Nat)
   · rw [List.getElem?_range' (by omega)]
     simp [Nat.add_sub_of_le lo]
 
+-- A fixed candidate sees just the two ordered lists. Changing a gap or
+-- future row cannot change this fold's score. This says nothing about a
+-- candidate grid derived from all observations, or the final full refit.
+theorem fold_gap_invariance {α β γ : Type} (train test : List Nat)
+    (before after : Nat → α) (fit : List α → β) (score : β → List α → γ)
+    (same : ∀ i ∈ train ++ test, before i = after i) :
+    score (fit (train.map before)) (test.map before) =
+      score (fit (train.map after)) (test.map after) := by
+  have tr : train.map before = train.map after := by
+    apply List.map_congr_left
+    exact fun i hi => same i (List.mem_append_left _ hi)
+  have te : test.map before = test.map after := by
+    apply List.map_congr_left
+    exact fun i hi => same i (List.mem_append_right _ hi)
+  rw [tr, te]
+
 -- The current training array is prefix ++ b ++ suffix, with a held out.
 -- Swapping the equal-sized blocks restores a and holds out exactly b.
 theorem fold_exchange {α : Type} (front a b back : List α)

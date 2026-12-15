@@ -15,6 +15,66 @@ The cap includes temporary fold results waiting to merge. Shared inputs,
 full-data solver state and final outputs such as `store_paths` still need
 separate memory. Concurrent fits each have their own cap.
 
+## How many copies does a fold need?
+
+Suppose the training rows are `[4, 0, 2]`. The solver wants a feature
+column in that order. One approach copies three whole rows into a new
+matrix, then transposes it. Instead, read the original rows and write
+each value directly into its final column. In CSR, the new row numbers
+are **0, 1, 2** in the requested order. A stored value from row 4 goes
+to position 0, even when the next few positions are implicit zeros.
+
+The [coordinate solver](../src/linear_model/coordinate/design.rs) copies
+contiguous tiles when possible. The [sparse transpose](../src/csr.rs)
+counts entries only in selected rows. Both gather targets and weights in
+the same order and score directly on the held-out rows. See the
+[reversed-window test](../tests/multitask.rs) and
+[example with a reporting gap](model_selection.md#when-a-fold-leaves-rows-out).
+
+### Fixed penalties, two simultaneous folds
+
+Here are weighted `LassoCV` fits on 200,003 rows and 16 features. The
+**integer** and **explicit** cases use identical folds: three validation
+sets of 40,001 rows and two of 40,000. **Shuffled** changes membership
+and access order, so compare builds within a row. The CSR dataset zeros
+features with absolute value below 0.8, retaining about one in five.
+
+| Input / plan | Fit ms · copy → direct, delayed refit | Faster pairs | Peak RSS MiB | Extra RSS MiB |
+|---|---:|---:|---:|---:|
+| Dense / integer | 57.65 → 44.50 | 6/6 | 160.30 → 102.34 | 130.75 → 72.82 |
+| Dense / explicit | 58.98 → 46.19 | 6/6 | 167.02 → 107.83 | 128.11 → 68.97 |
+| Dense / shuffled | 75.61 → 61.80 | 6/6 | 168.25 → 107.83 | 129.34 → 68.97 |
+| CSR / integer | 53.14 → 40.00 | 6/6 | 121.76 → 80.87 | 67.74 → 26.38 |
+| CSR / explicit | 55.55 → 42.00 | 6/6 | 126.65 → 85.59 | 66.60 → 24.66 |
+| CSR / shuffled | 89.56 → 80.42 | 5/6 | 124.84 → 84.92 | 65.04 → 24.66 |
+
+[Dense](profiles/cv-combined-dense.json) and [CSR](profiles/cv-combined-sparse.json)
+trials compare `3395d82` with `1e4ce0a`. Peak and extra RSS fell in all
+36 pairs. The clock excludes index construction. Explicit plans already
+hold `5 × 200,003 × 8 = 8,000,120` bytes of indices at entry, excluding
+container overhead. Integer CV builds training indices for active folds
+only. That is why extra RSS alone can make explicit folds look smaller.
+
+**Which change helped?** Direct packing alone (`0f6c9f8`) reduced time
+and peak RSS in 36/36 pairs ([dense](profiles/cv-packed-dense.json),
+[CSR](profiles/cv-packed-sparse.json)). Waiting until all folds finish to
+pack the final refit then reduced peak RSS in another 36/36 pairs, but
+improved time in only 20/36. Shuffled dense fits got slower in 5/6 pairs,
+with medians of 62.72 and 64.67 ms ([dense](profiles/cv-refit-dense.json),
+[CSR](profiles/cv-refit-sparse.json)). Automatic grids still use the
+full-data solver up front to find the first penalty.
+
+**Check the answers.** All 216 workers reproduced their plan's 15 validation
+errors, chosen penalty (0.005), refit coefficients, intercept and 50,000
+independent predictions bit for bit. Shuffling changed the errors but
+selected the same penalty. Holdout MSE was 0.083253 dense and 0.083400
+for the sparse experiment. Seeds: 156 training, 157 holdout, 158 shuffle.
+
+Medians across six alternating rounds, five timed calls per worker after
+a separate RSS pass. Sampling every 0.5 ms can miss brief allocations.
+Apple M5 Pro, macOS 26.4.1 arm64, Rust 1.100.1 release, four Rayon threads,
+16 December 2026. [Reproduce and check the reports](../BENCHMARKS.md#what-does-a-validation-plan-cost-during-fit).
+
 ## Native buffer check
 
 ```sh

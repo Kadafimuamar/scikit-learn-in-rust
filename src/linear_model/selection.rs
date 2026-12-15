@@ -1,6 +1,6 @@
 //! Validation and information criteria along piecewise linear paths.
 use super::{LarsOptions, LarsPath, LinearModel, active::Design, lars::interval};
-use crate::{Matrix, Result, Vector, csr::Features, validation_range};
+use crate::{Matrix, Result, Vector, csr::Features, folds::Plan, model_selection::Split};
 use rayon::prelude::*;
 use std::f64::consts::TAU;
 
@@ -100,19 +100,21 @@ fn select(
     x: Features<'_>,
     y: &Vector,
     cv: usize,
+    splits: Option<&[Split]>,
     grid: Option<&[f64]>,
     opts: LarsOptions,
     max_n_alphas: usize,
 ) -> Result<LarsSelection> {
-    let n = x.shape().0;
-    if !(2..=n).contains(&cv) || max_n_alphas == 0 {
-        return Err("invalid fold or penalty count");
+    let plan = Plan::new(x.shape().0, cv, splits)?;
+    let cv = plan.count;
+    if max_n_alphas == 0 {
+        return Err("invalid penalty count");
     }
     let lasso = grid.is_some();
     let given = grid.unwrap_or_default();
     check_grid(given)?;
     let fold = |f| {
-        let data = Design::new(x, y, opts.fit_intercept, validation_range(n, cv, f))?;
+        let data = Design::partition(x, y, opts.fit_intercept, plan.partition(f))?;
         Curve::fit(&data, opts, lasso)
     };
     let mut curves = Vec::with_capacity(cv);
@@ -163,7 +165,27 @@ impl LarsCV {
         options: LarsOptions,
         max_n_alphas: usize,
     ) -> Result<LarsSelection> {
-        select(x.into(), y, self.cv, None, options, max_n_alphas)
+        select(x.into(), y, self.cv, None, None, options, max_n_alphas)
+    }
+
+    /// Follow the supplied folds, including partial training windows.
+    pub fn select_with_splits<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Vector,
+        splits: &[Split],
+        options: LarsOptions,
+        max_n_alphas: usize,
+    ) -> Result<LarsSelection> {
+        select(
+            x.into(),
+            y,
+            self.cv,
+            Some(splits),
+            None,
+            options,
+            max_n_alphas,
+        )
     }
 }
 
@@ -182,6 +204,27 @@ impl LassoLarsCV {
             x.into(),
             y,
             self.cv,
+            None,
+            Some(&self.alphas),
+            options,
+            max_n_alphas,
+        )
+    }
+
+    /// Follow the supplied folds, including partial training windows.
+    pub fn select_with_splits<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Vector,
+        splits: &[Split],
+        options: LarsOptions,
+        max_n_alphas: usize,
+    ) -> Result<LarsSelection> {
+        select(
+            x.into(),
+            y,
+            self.cv,
+            Some(splits),
             Some(&self.alphas),
             options,
             max_n_alphas,

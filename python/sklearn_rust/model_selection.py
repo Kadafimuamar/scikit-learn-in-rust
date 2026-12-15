@@ -222,7 +222,7 @@ class TunedThresholdClassifierCV(_Classifier, _Estimator):
         self.thresholds = thresholds
         self.refit = refit
 
-    def _score_fn(self):
+    def _score_fn(self, positive):
         if callable(self.scoring):
             return self.scoring
         if self.scoring == "accuracy":
@@ -230,31 +230,52 @@ class TunedThresholdClassifierCV(_Classifier, _Estimator):
         if self.scoring == "balanced_accuracy":
             return metrics.balanced_accuracy_score
         if self.scoring == "f1":
-            return lambda yt, yp: metrics.f1_score(yt, yp, pos_label=self.classes_[1])
+            return lambda yt, yp: metrics.f1_score(yt, yp, pos_label=positive)
         raise ValueError(f"Unsupported scoring: {self.scoring}")
 
     def fit(self, X, y):
         x = np.asarray(X)
         y_arr = np.asarray(y)
-        self.classes_, codes = self._labels(y_arr)
-        if len(self.classes_) != 2:
+        classes, _ = self._labels(y_arr)
+        if len(classes) != 2:
             raise ValueError("TunedThresholdClassifierCV supports binary classification only")
         splits = _cv_splits(self.cv, x, y_arr, classifier=True)
-        oof = np.zeros(len(x), dtype=np.float64)
+        if not splits:
+            raise ValueError("Expected at least one validation split")
+        if not self.refit and len(splits) > 1:
+            raise ValueError("When cv has several folds, refit cannot be False.")
+        score_fn = self._score_fn(classes[1])
+        automatic = isinstance(self.thresholds, numbers.Integral)
+        if automatic:
+            count = _integer(self.thresholds, "thresholds", 2)
+        else:
+            grid = np.asarray(self.thresholds, dtype=np.float64)
+            if grid.ndim != 1 or grid.size < 2 or not np.isfinite(grid).all():
+                raise ValueError("Expected at least two finite thresholds")
+
+        # Unlike stacking, holdouts may omit rows or reuse them across folds.
+        curves = []
         for train, test in splits:
             m = copy.deepcopy(self.estimator).fit(x[train], y_arr[train])
-            oof[test] = m.predict_proba(x[test])[:, 1]
-        grid = np.linspace(0.0, 1.0, int(self.thresholds)) if isinstance(self.thresholds, int) else np.asarray(self.thresholds)
-        score_fn = self._score_fn()
-        best_t, best_score = 0.5, -np.inf
-        for t in grid:
-            preds = np.where(oof >= t, self.classes_[1], self.classes_[0])
-            s = float(score_fn(y_arr, preds))
-            if s > best_score:
-                best_score, best_t = s, float(t)
-        self.best_threshold_ = best_t
-        self.best_score_ = best_score
-        self.estimator_ = copy.deepcopy(self.estimator).fit(x, y_arr) if self.refit else None
+            if len(m.classes_) != 2:
+                raise ValueError("Each training fold must contain both classes")
+            prob = m.predict_proba(x[test])[:, 1]
+            if automatic:
+                grid = np.linspace(prob.min(), prob.max(), count)
+            if np.isclose(grid[0], grid[-1]):
+                raise ValueError("Cannot optimize the decision threshold with constant predictions")
+            held_out = y_arr[test]
+            scores = [score_fn(held_out, np.where(prob >= t, classes[1], classes[0])) for t in grid]
+            curves.append((grid, scores))
+
+        if automatic:
+            grid = np.linspace(min(g[0] for g, _ in curves), max(g[-1] for g, _ in curves), count)
+        mean = np.mean([np.interp(grid, g, scores) for g, scores in curves], axis=0)
+        best = np.argmax(mean)
+        self.estimator_ = copy.deepcopy(self.estimator).fit(x, y_arr) if self.refit else m
+        self.classes_ = classes
+        self.best_threshold_ = float(grid[best])
+        self.best_score_ = float(mean[best])
         return self
 
     def predict_proba(self, X):

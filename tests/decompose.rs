@@ -123,14 +123,45 @@ fn wide_csr_pca_lifts_the_row_subspace_back_to_feature_coordinates() -> Result<(
 #[test]
 fn incremental_full_rank_captures_between_batch_variance() -> Result<()> {
     let mut state = IncrementalPCA::new(2).fit_matrix(&array![[10., 0.], [10., 1.], [10., 2.]])?;
+    let query = array![[0., 0.], [10., 1.], [0., 2.]];
+    let rows = csr::Features::from(&query).to_csr()?;
+    let first = state.transform(&rows)?;
+    assert!((&first - state.transform(&query)?).mapv(f64::abs).sum() < 1e-12);
     state.partial_fit(&array![[-10., 0.], [-10., 1.], [-10., 2.]])?;
     // Both batches have zero within-batch variance along the first feature.
     assert_eq!(state.n_samples_seen(), 6);
     assert!((state.var()[0] - 100.).abs() < 1e-12);
     assert!((state.explained_variance()[0] - 120.).abs() < 1e-10);
     assert!((state.explained_variance_ratio().sum() - 1.).abs() < 1e-12);
+    // The axes have rotated and the large feature mean is gone. Queries
+    // must see the new offsets, even if the old projection was already used.
+    let second = state.transform(&rows)?;
+    assert_ne!(first, second);
+    assert!((&second - state.transform(&query)?).mapv(f64::abs).sum() < 1e-12);
     assert!(state.partial_fit(&array![[f64::NAN, 0.]]).is_err());
     assert_eq!(state.n_samples_seen(), 6);
+    assert_eq!(state.transform(&rows)?, second);
+    Ok(())
+}
+
+#[test]
+fn shared_sparse_queries_agree_on_the_first_projection() -> Result<()> {
+    let x = array![[1e10, 4., 0.], [1e10 + 1., 0., 3.], [1e10 - 1., 0., 0.]];
+    let fit = PCA::new(2).fit_matrix(&x)?;
+    let query = array![[1e10, 0., 0.], [1e10 + 2., 1., 3.]];
+    let expected = fit.transform(&query)?;
+    let rows = csr::Features::from(&query).to_csr()?;
+    let barrier = std::sync::Barrier::new(4);
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                barrier.wait();
+                let scores = fit.transform(&rows).unwrap();
+                assert!((&scores - &expected).mapv(f64::abs).sum() < 1e-12);
+                assert_eq!(fit.transform(&rows).unwrap(), scores);
+            });
+        }
+    });
     Ok(())
 }
 

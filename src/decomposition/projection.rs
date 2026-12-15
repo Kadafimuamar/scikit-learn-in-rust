@@ -1,5 +1,6 @@
 use crate::{Axis, Matrix, Result, Vector, check, csr::Features};
 use nalgebra::DMatrix;
+use std::sync::OnceLock;
 
 mod incremental;
 mod sparse;
@@ -44,7 +45,9 @@ pub struct Projection {
     explained_variance_ratio: Vector,
     noise_variance: f64,
     whiten: bool,
-    centered: bool,
+    // Uncentered SVD needs no shift. Dense-only callers never construct
+    // the sparse centering plan. An incremental refit replaces this state.
+    centering: Option<OnceLock<sparse::Centering>>,
 }
 
 // Request right vectors only. No n_samples × n_samples covariance matrix.
@@ -187,7 +190,7 @@ impl PCA {
             explained_variance,
             noise_variance,
             whiten: self.whiten,
-            centered: true,
+            centering: Some(OnceLock::new()),
         })
     }
 }
@@ -223,14 +226,13 @@ impl Projection {
         let mut z = match x {
             Features::Dense(x) => {
                 check(x, self.components.ncols())?;
-                if self.centered {
+                if self.centering.is_some() {
                     (x - &self.mean).dot(&self.components.t())
                 } else {
                     x.dot(&self.components.t())
                 }
             }
-            Features::Sparse(x) if self.centered => sparse::project(self, x),
-            Features::Sparse(x) => x.dot_transposed(&self.components),
+            Features::Sparse(x) => sparse::project(self, x),
         };
         if self.whiten {
             z /= &self.explained_variance.mapv(|v| v.sqrt().max(f64::EPSILON));
@@ -245,7 +247,7 @@ impl Projection {
         } else {
             z.dot(&self.components)
         };
-        if self.centered {
+        if self.centering.is_some() {
             x += &self.mean;
         }
         check(&x, self.components.ncols())?;

@@ -7,34 +7,47 @@ use rayon::prelude::*;
 
 // X Vᵀ − μ Vᵀ loses small scores if both products contain a large shared
 // offset. Center means larger than the leading score's standard deviation
-// explicitly. Merge those columns with each query, including absent values.
+// explicitly. Project the remaining means just once per fitted model.
+pub(super) struct Centering {
+    explicit: Vec<usize>,
+    offset: Vector,
+}
+
+impl Centering {
+    fn new(fit: &Projection) -> Self {
+        let spread = fit.explained_variance[0].sqrt();
+        let explicit: Vec<_> = fit
+            .mean
+            .iter()
+            .enumerate()
+            .filter_map(|(j, m)| (m.abs() > spread).then_some(j))
+            .collect();
+        let mut remaining = std::borrow::Cow::Borrowed(&fit.mean);
+        for &j in &explicit {
+            remaining.to_mut()[j] = 0.;
+        }
+        // Use the same contiguous reduction as a row-major projection, even
+        // when the loadings are packed by feature for the sparse row scan.
+        let offset = Vector::from_iter(
+            fit.components
+                .rows()
+                .into_iter()
+                .map(|a| a.as_standard_layout().dot(remaining.as_ref())),
+        );
+        Self { explicit, offset }
+    }
+}
+
 pub(super) fn project(fit: &Projection, x: &CsrMatrix) -> Matrix {
     let axes = &fit.components;
-    let spread = fit.explained_variance[0].sqrt();
-    let explicit: Vec<_> = fit
-        .mean
-        .iter()
-        .enumerate()
-        .filter_map(|(j, m)| (m.abs() > spread).then_some(j))
-        .collect();
-    // Use the same contiguous reduction as a row-major projection, even
-    // when the loadings are packed by feature for the sparse row scan.
-    let offset = |mean: &Vector| {
-        Vector::from_iter(
-            axes.rows()
-                .into_iter()
-                .map(|a| a.as_standard_layout().dot(mean)),
-        )
+    let Some(plan) = &fit.centering else {
+        return x.dot_transposed(axes);
     };
+    let Centering { explicit, offset } = plan.get_or_init(|| Centering::new(fit));
     if explicit.is_empty() {
-        let shift = offset(&fit.mean);
-        return x.dot_transposed(axes) - &shift;
+        return x.dot_transposed(axes) - offset;
     }
-    let mut remaining = fit.mean.clone();
-    for &j in &explicit {
-        remaining[j] = 0.;
-    }
-    let offset = offset(&remaining);
+    // Merge explicitly centered columns with each row, including gaps.
     let mut scores = Matrix::zeros((x.shape().0, axes.nrows()));
     scores
         .axis_iter_mut(Axis(0))
@@ -55,7 +68,7 @@ pub(super) fn project(fit: &Projection, x: &CsrMatrix) -> Matrix {
             for k in shifts {
                 row.scaled_add(-fit.mean[k], &axes.column(k));
             }
-            row -= &offset;
+            row -= offset;
         });
     scores
 }
@@ -241,7 +254,7 @@ impl PCA {
             explained_variance,
             noise_variance: residual.max(0.) / (limit - k) as f64,
             whiten: self.whiten,
-            centered: true,
+            centering: Some(Default::default()),
         })
     }
 }

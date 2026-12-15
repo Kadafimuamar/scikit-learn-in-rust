@@ -52,7 +52,7 @@ impl TruncatedSVD {
         let mut fit = Projection {
             components: axes(&vt, k),
             mean: Vector::zeros(p),
-            centered: false,
+            centering: None,
             singular_values: Vector::from_iter(s.iter().take(k).copied()),
             explained_variance: Vector::zeros(k),
             explained_variance_ratio: Vector::zeros(k),

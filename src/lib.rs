@@ -193,12 +193,3 @@ fn stratified_ids(
     }
     Ok(ids)
 }
-
-fn folds(n: usize, count: usize) -> Result<Vec<(Vec<usize>, Vec<usize>)>> {
-    if count < 2 || count > n {
-        return Err("require 2 <= folds <= n_samples");
-    }
-    Ok((0..count)
-        .map(|f| (0..n).partition(|&i| i % count != f))
-        .collect())
-}

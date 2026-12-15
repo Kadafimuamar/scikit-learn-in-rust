@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use sklearn_bench::{Case, Job, Phase, Request, measure};
 use sklearn_rust::{
     Vector,
-    ensemble::{StackingRegressor, Trainer},
+    ensemble::{StackingRegressor, SyncTrainer, Trainer},
     linear_model::Ridge,
     metrics::native::root_mean_squared_error,
 };
@@ -38,6 +38,9 @@ struct Options {
     /// Timed calls per phase, after a separate RSS pass.
     #[arg(long, default_value = "5")]
     repeats: NonZeroUsize,
+    /// Repeat in alternating worker order (serial, 1, 2, 4 then 4, 2, 1, serial).
+    #[arg(long, default_value = "2")]
+    rounds: NonZeroUsize,
     /// Also save the full report to a new file.
     #[arg(long)]
     output: Option<PathBuf>,
@@ -45,11 +48,20 @@ struct Options {
 
 #[derive(Serialize, Deserialize)]
 struct Timings {
+    parallel_fits: Option<NonZeroUsize>,
     fit: Phase,
     predict: Phase,
+    transform: Phase,
 }
 
-fn ridge(alpha: f64) -> Trainer<f64> {
+#[derive(Serialize, Deserialize)]
+struct ResultRows {
+    timings: Timings,
+    predictions: Vec<f64>,
+    columns: Vec<f64>,
+}
+
+fn ridge(alpha: f64) -> SyncTrainer<f64> {
     Box::new(move |x, y| {
         let fit = Ridge::new(alpha).fit(x, y)?;
         Ok(Box::new(move |q| fit.predict(q)))
@@ -57,27 +69,51 @@ fn ridge(alpha: f64) -> Trainer<f64> {
 }
 
 pub fn worker() -> Result<()> {
-    let request: Request = serde_json::from_reader(io::stdin().lock())?;
+    let (request, parallel_fits): (Request, Option<NonZeroUsize>) =
+        serde_json::from_reader(io::stdin().lock())?;
     let (x, y) = request.split(true)?;
     let (query, _) = request.split(false)?;
-    let model = StackingRegressor {
+    let serial = StackingRegressor {
         folds: FOLDS,
-        base: PENALTIES.into_iter().map(ridge).collect(),
+        base: PENALTIES
+            .into_iter()
+            .map(|a| -> Trainer<f64> { ridge(a) })
+            .collect(),
         final_estimator: ridge(1.),
     };
+    let base = PENALTIES.map(ridge);
     let repeats = request.job.repeats;
-    let (fit, fitted) = measure(x.nrows(), repeats, || model.fit(&x, &y).map_err(Error::msg))?;
+    let (fit, fitted) = measure(x.nrows(), repeats, || {
+        match parallel_fits {
+            None => serial.fit(&x, &y),
+            Some(width) => {
+                StackingRegressor::fit_bounded(FOLDS, &base, &serial.final_estimator, width, &x, &y)
+            }
+        }
+        .map_err(Error::msg)
+    })?;
     let (predict, predictions) = measure(query.nrows(), repeats, || {
         fitted.predict(&query).map_err(Error::msg)
     })?;
-    serde_json::to_writer(
-        io::stdout().lock(),
-        &(Timings { fit, predict }, predictions.to_vec()),
-    )?;
+    let (transform, columns) = measure(query.nrows(), repeats, || {
+        fitted.transform(&query).map_err(Error::msg)
+    })?;
+    ensure!(columns.dim() == (query.nrows(), PENALTIES.len()));
+    let result = ResultRows {
+        timings: Timings {
+            parallel_fits,
+            fit,
+            predict,
+            transform,
+        },
+        predictions: predictions.to_vec(),
+        columns: columns.iter().copied().collect(),
+    };
+    serde_json::to_writer(io::stdout().lock(), &result)?;
     Ok(())
 }
 
-fn measure_worker(request: &Request) -> Result<(Timings, Vec<f64>)> {
+fn measure_worker(request: &Request, width: Option<NonZeroUsize>) -> Result<ResultRows> {
     let mut command = Command::new(env::current_exe()?);
     crate::limit_threads(&mut command, request.job.threads);
     let mut child = command
@@ -85,14 +121,49 @@ fn measure_worker(request: &Request) -> Result<(Timings, Vec<f64>)> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    serde_json::to_writer(child.stdin.take().unwrap(), request)?;
+    serde_json::to_writer(child.stdin.take().unwrap(), &(request, width))?;
     let output = child.wait_with_output()?;
     ensure!(
         output.status.success(),
         "stacking worker: {}",
         output.status
     );
-    Ok(serde_json::from_slice(&output.stdout)?)
+    let rows: ResultRows = serde_json::from_slice(&output.stdout)?;
+    ensure!(rows.timings.parallel_fits == width);
+    ensure!(
+        rows.predictions.len() == request.job.test
+            && rows.columns.len() == request.job.test * PENALTIES.len()
+    );
+    ensure!(
+        rows.predictions
+            .iter()
+            .chain(&rows.columns)
+            .all(|v| v.is_finite())
+    );
+    Ok(rows)
+}
+
+fn sha256(values: &[f64]) -> String {
+    let mut digest = Sha256::new();
+    for value in values {
+        digest.update(value.to_le_bytes());
+    }
+    digest
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn same(name: &str, serial: &[f64], actual: &[f64]) -> Result<()> {
+    ensure!(serial.len() == actual.len());
+    for (i, (&a, &b)) in serial.iter().zip(actual).enumerate() {
+        ensure!(
+            a.to_bits() == b.to_bits(),
+            "{name}[{i}] differs: {a} vs {b}"
+        );
+    }
+    Ok(())
 }
 
 pub fn run() -> Result<()> {
@@ -123,18 +194,39 @@ pub fn run() -> Result<()> {
         job,
         prepared: Some(data.dir.path().to_owned()),
     };
-    let (timings, predictions) = measure_worker(&request)?;
-    let mut digest = Sha256::new();
-    for value in &predictions {
-        digest.update(value.to_le_bytes());
+    let ResultRows {
+        timings,
+        predictions,
+        columns,
+    } = measure_worker(&request, None)?;
+    let mut runs = vec![timings];
+    let mut order = [0, 1, 2, 4];
+    for round in 0..args.rounds.get() {
+        for &width in order.iter().skip(usize::from(round == 0)) {
+            let result = measure_worker(&request, NonZeroUsize::new(width))?;
+            same("prediction", &predictions, &result.predictions)?;
+            same("transform", &columns, &result.columns)?;
+            runs.push(result.timings);
+        }
+        order.reverse();
     }
     let rmse =
         |values| root_mean_squared_error(&truth, &Vector::from_vec(values)).map_err(Error::msg);
+    let member_rmse = (0..PENALTIES.len())
+        .map(|j| {
+            rmse(
+                columns
+                    .chunks_exact(PENALTIES.len())
+                    .map(|row| row[j])
+                    .collect(),
+            )
+        })
+        .collect::<Result<Vec<_>>>()?;
     let report = serde_json::json!({
         "dataset": name, "job": request.job, "folds": FOLDS, "alphas": PENALTIES,
-        "predictions_sha256": digest.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>(),
+        "predictions_sha256": sha256(&predictions), "transform_sha256": sha256(&columns),
         "rmse_years": rmse(predictions)?, "mean_baseline_rmse_years": rmse(dummy)?,
-        "serial": timings,
+        "member_rmse_years": member_rmse, "runs": runs,
     });
     let text = serde_json::to_string_pretty(&report)?;
     if let Some(path) = args.output {

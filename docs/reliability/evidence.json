@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 81,
-  "unknown_count": 126,
+  "imported_count": 85,
+  "unknown_count": 122,
   "untested_count": 0,
-  "passed_count": 81,
+  "passed_count": 85,
   "failed_count": 0,
   "estimators": [
     {
@@ -3338,14 +3338,56 @@
       "name": "ElasticNet",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/linear_model/coordinate.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/linear.rs",
+        "tests/multitask.rs",
+        "tests/test_linear_model.py",
+        "benchmarks/tests/coordinate_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "centered_coordinate",
+          "scope": "Moving the origin before calculating a weighted mean leaves the centered coordinate unchanged in exact arithmetic, with denominators cleared."
+        },
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "coordinate_minimum",
+          "scope": "The soft-threshold optimality conditions minimize the one-coordinate objective with nonnegative curvature in integer units."
+        },
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "sparse_residual_update",
+          "scope": "The sum after a coordinate update is the old residual sum plus the coefficient change times the column sum."
+        }
+      ],
+      "checks": [
+        {
+          "test": "elastic_net_at_one_billion",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 20000,
+          "options": "Dense, offset 1e9, alpha 0.01, L1 ratio 0.5. Slopes stable within 1e-12 after shifting. Check 4,097 queries against scikit-learn within 32 representable steps at the offset.",
+          "command": "cargo xtask reference coordinate_reference",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt"
+        },
+        {
+          "test": "elastic_net_at_one_trillion",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 2000,
+          "options": "Dense, offset 1e12, alpha 0.01, L1 ratio 0.5. Slopes stable within 1e-12 after shifting. Check 4,097 queries against scikit-learn within 32 representable steps at the offset.",
+          "command": "cargo xtask reference coordinate_reference",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -3428,14 +3470,51 @@
       "name": "Lasso",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/linear_model/coordinate.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/linear.rs",
+        "tests/multitask.rs",
+        "tests/test_linear_model.py",
+        "benchmarks/tests/coordinate_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "centered_coordinate",
+          "scope": "Moving the origin before calculating a weighted mean leaves the centered coordinate unchanged in exact arithmetic, with denominators cleared."
+        },
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "zero_below_threshold",
+          "scope": "A coordinate with absolute partial correlation no larger than the L1 threshold is minimized at zero, in integer units."
+        }
+      ],
+      "checks": [
+        {
+          "test": "lasso_at_one_billion",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 20000,
+          "options": "Dense, offset 1e9, alpha 0.01. Slopes stable within 1e-12 after shifting. Check 4,097 queries against scikit-learn within 32 representable steps at the offset.",
+          "command": "cargo xtask reference coordinate_reference",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt"
+        },
+        {
+          "test": "lasso_at_one_trillion",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 2000,
+          "options": "Dense, offset 1e12, alpha 0.01. Slopes stable within 1e-12 after shifting. Check 4,097 queries against scikit-learn within 32 representable steps at the offset.",
+          "command": "cargo xtask reference coordinate_reference",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -3756,14 +3835,40 @@
       "name": "MultiTaskElasticNet",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/linear_model/coordinate.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/multitask.rs",
+        "tests/test_multitask.py",
+        "benchmarks/tests/coordinate_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "block_minimum",
+          "scope": "The supporting inequality for a group norm gives the minimum of one block objective with nonnegative curvature, in integer units."
+        },
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "centered_coordinate",
+          "scope": "For each feature or response, a change of origin cancels after weighted centering in exact arithmetic."
+        }
+      ],
+      "checks": [
+        {
+          "test": "weighted_joint_fit_matches_local_units_with_masked_sensor_gaps",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16385,
+          "options": "Three responses, offsets ±1e12, alpha 0.05, L1 ratio 0.5. Compare dense and CSR with scikit-learn in local units. All slopes within 1e-9 and 6,153 predictions per layout within 0.004.",
+          "command": "cargo xtask reference coordinate_reference",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -3786,14 +3891,40 @@
       "name": "MultiTaskLasso",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/linear_model/coordinate.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/multitask.rs",
+        "tests/test_multitask.py",
+        "benchmarks/tests/coordinate_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "block_minimum",
+          "scope": "The supporting inequality for a group norm gives the minimum of one block objective with nonnegative curvature, in integer units."
+        },
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "centered_coordinate",
+          "scope": "For each feature or response, a change of origin cancels after weighted centering in exact arithmetic."
+        }
+      ],
+      "checks": [
+        {
+          "test": "weighted_joint_fit_matches_local_units_with_masked_sensor_gaps",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16385,
+          "options": "Three responses, offsets ±1e12, alpha 0.05. Compare dense and CSR with scikit-learn in local units. All slopes within 1e-9 and 6,153 predictions per layout within 0.004.",
+          "command": "cargo xtask reference coordinate_reference",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {

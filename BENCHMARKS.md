@@ -311,6 +311,15 @@ control that already rejects all-zero vectors before fitting.
 measures held-out prediction after a scalar-zero fit and after editing
 one or all coefficient rows. All three cases check the exact product.
 
+### Coordinate descent at two origins
+
+Does adding `10¹²` to every reading change a fitted slope? The
+[million-row study](docs/scaling.md#how-much-does-centering-cost)
+times Lasso and weighted ElasticNet on eight features, then checks
+32,769 independent predictions at both origins. The [paired workers](benchmarks/examples/coordinate_fit.rs)
+compare Rust builds. `cargo xtask reference coordinate_reference`
+checks the two estimators and their multi-task variants against scikit-learn.
+
 ### One-class sigmoid SVM
 
 `cargo run --release --locked -p sklearn-bench --example sigmoid -- --threads 1`

@@ -2330,6 +2330,26 @@ fit = HistGradientBoostingRegressor(
     max_iter=1, learning_rate=1., min_samples_leaf=2,
 ).fit(x, y, sample_weight=[1., 1., 1., 0.])
 print(fit.predict([[.5], [.51]]).tolist())  # [0.0, 9.0]`
+  },
+  {
+    title: "Should moving the zero change a slope?",
+    text: "Three sensor readings are 0, 2 and 2. Move the zero to 2⁵³ and the readings still fit in a double, but their average does not. Subtract the first reading before finding the mean. Lasso then sees the same three deviations and learns the same slope. The intercept absorbs the change of origin.",
+    try: "Replace both 2s with 1s. At 2⁵³ the next larger number is two units away. Inspect the stored readings before fitting. Which information has already gone missing?",
+    imports: "linear_model::Lasso",
+    rust: `let x = array![[0.], [2.], [2.]];
+let y = array![0., 3., 3.];
+let model = Lasso::new().with_alpha(4. / 9.);
+for zero in [0., 2_f64.powi(53)] {
+    let fit = model.fit(&(&x + zero), &y)?;
+    println!("{:.3}", fit.coef[0]); // 1.000 both times
+}`,
+    python: `import numpy as np
+from sklearn_rust import Lasso
+
+x = np.array([[0.], [2.], [2.]])
+for zero in [0., 2.**53]:
+    fit = Lasso(alpha=4/9).fit(x + zero, [0., 3., 3.])
+    print(f"{fit.coef_[0]:.3f}")  # 1.000 both times`
   }
 ];
 

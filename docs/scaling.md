@@ -683,6 +683,108 @@ cargo run --release --locked -p sklearn-bench --example target_scale -- \
   --rounds 6 --repeats 11 --output target/target-scale-pairs.json
 ```
 
+## Should moving the zero change a slope?
+
+Suppose a sensor reports `[0, 2, 2]` and the responses are `[0, 3, 3]`.
+The mean reading is `4/3`. Shift every reading by `2⁵³`: the next larger
+double is `2⁵³ + 2`, so all three readings survive but the mean rounds
+up to the larger reading. Subtract that rounded mean and the deviations
+are `[-2, 0, 0]`. They should have been `[-4/3, 2/3, 2/3]`.
+
+In [lesson 104](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook),
+Lasso uses an unpenalized intercept
+and `α = 4/9`. The centered cross-product is 4. The penalty subtracts
+`3α = 4/3`, leaving `8/3`. Divide by the centered sum of squares:
+
+| Computation | Sum of squares | Slope |
+|---|---:|---:|
+| Subtract the rounded mean | 4 | 2/3 |
+| Subtract the origin, then the mean deviation | 8/3 | 1 |
+
+The [Rust solver](../src/linear_model/coordinate/design.rs) splits the
+subtraction for both features and targets. For a weighted fit it chooses
+a reading with at least half the average weight. In exact arithmetic the
+origin cancels. [`Coordinate.centered_coordinate`](../proofs/Coordinate.lean)
+proves this after multiplying through by total weight. The proof concerns
+the algebra, not floating-point rounding. Try a step of one instead of
+two: once both readings have rounded to the same number, no solver can
+recover the difference.
+
+**What about a sparse sensor?** A stored reading in every row with
+positive weight means we can center that column directly. Otherwise an
+absent reading is a real zero. The solver keeps these zeros implicit and
+tracks the constant correction separately. In a [five-row example](../tests/linear.rs)
+one column contains a trillion-unit offset, another is a sparse indicator.
+The old fit ran out of iterations even with an exactly representable mean:
+subtracting two large residual products lost the small correlation. The
+new fit converges and matches the local-origin slopes within `1e-10`.
+
+Predictions still use the public coefficients and intercept in the input
+units. Adding a very large product and a nearly opposite intercept can
+lose digits. When possible, store local coordinates and use the same
+training origin for future readings.
+
+### How much does centering cost?
+
+The [reference suite](../benchmarks/tests/coordinate_reference.rs)
+adds an offset to three Gaussian features, then subtracts it from the
+**stored values** to recover a matched control. The target is a noisy
+linear combination of those local readings. The table shows the maximum
+absolute change in a slope between origins, not the difference between
+implementations. Both models used `α = 0.01`, `tol = 1e-10` and NumPy
+`RandomState(0)`. Each fit was checked on 4,097 new rows.
+
+| Model | Rows | Offset | Rust before → after | scikit-learn 1.10.0 |
+|---|---:|---:|---:|---:|
+| Lasso | 20,000 | 10⁹ | 1.41e-10 → 0 | 2.00e-15 |
+| Lasso | 2,000 | 10¹² | 3.08e-5 → 0 | 1.23e-8 |
+| ElasticNet | 20,000 | 10⁹ | 1.40e-10 → 0 | 1.89e-15 |
+| ElasticNet | 2,000 | 10¹² | 3.06e-5 → 0 | 1.21e-8 |
+
+At `10¹²`, the largest prediction gap against scikit-learn fell from
+0.01367 to 0.001953 for both models. The [fifth check](reliability/runs/coordinate-2026-12-16.txt)
+fits three responses with weights on 16,385 rows. It compares shifted
+dense and CSR fits with scikit-learn in local units. For each multi-task
+estimator and layout, all slopes were within `1e-9` and all 6,153
+held-out scores within `0.004`.
+
+For timing, the [48-worker report](profiles/coordinate-split.json)
+uses **1,000,000 rows × 8 features**. Values are multiples of `1/8192`
+so adding the offset is exact. Seeds 170 and 171 separate training data
+from 32,769 queries. Weighted ElasticNet uses an L1 ratio of 0.5 and
+masks every fifth row. Each worker also fits at the other origin outside
+the clock and RSS sampler.
+
+| Fit | Origin | Median ms | Peak RSS, MiB | Extra RSS, MiB |
+|---|---:|---:|---:|---:|
+| Lasso | 0 | 30.63 → 16.24 | 154.78 → 139.49 | 84.08 → 68.78 |
+| Lasso | 10¹² | 30.20 → 16.30 | 154.78 → 139.48 | 84.08 → 68.78 |
+| Weighted ElasticNet | 0 | 31.05 → 24.07 | 162.44 → 154.80 | 84.08 → 76.44 |
+| Weighted ElasticNet | 10¹² | 30.84 → 24.49 | 162.44 → 154.80 | 84.08 → 76.44 |
+
+All 24 matched pairs used less time and peak memory. Both builds took
+four sweeps. The solver transposes tiles of at most 16,384 values (or
+one wider row), then works on contiguous columns. Unweighted fits avoid
+two row-length weight vectors. Weighted fits take square roots while
+scaling, saving one vector. The maximum slope change fell from `1.29e-6`
+and `3.17e-7` to zero. The corresponding largest prediction changes
+were `0.00143` and `0.00179` after the fix.
+
+Freeze the control at `8e03b16`, then compare at `4c36287` on the same
+host. Each of six alternating rounds used one thread and five timed
+calls per fresh worker after a separate RSS pass. Both executables and
+each case's input are hashed. The coordinator checks ordinary slopes
+across builds and prediction digests across repeats of each build.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example coordinate_fit -- \
+  --save-worker target/coordinate-raw
+cargo run --release --locked -p sklearn-bench --example coordinate_fit -- \
+  --baseline target/coordinate-raw --rows 1000000 --threads 1 \
+  --rounds 6 --repeats 5 --output target/coordinate-split.json
+RUST_TEST_NOCAPTURE=1 cargo xtask reference coordinate_reference
+```
+
 ## Does scanning eight queries at once change the nearest neighbors?
 
 Compare `83d1363` and `74cd8c6` in separate builds, back to back per case:

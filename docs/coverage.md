@@ -36,6 +36,8 @@ matrix. The reference suites below compare against scikit-learn.
 
 | Paths | Options and limits | Sparse behavior | Reference test |
 |---|---|---|---|
+| Lasso, ElasticNet | [Change of origin](scaling.md#should-moving-the-zero-change-a-slope), positive penalty, optional intercept, normalized nonnegative weights and dual gap | Dense and CSR. Fully observed columns are centered in place; implicit observations stay sparse. | `coordinate_reference` (dense) |
+| MultiTaskLasso, MultiTaskElasticNet | Shared feature selection across responses, with weight-zero rows excluded from centering. Compare slopes with a local-coordinate fit. | Dense and CSR, including a mix of fully observed sensors and sparse indicators | `coordinate_reference` |
 | SGDRegressor | Single target, weighted updates, optional averaging; opt-in Serde for `SgdRegressorFit` | Dense and CSR; sparse intercept step is 0.01× the dense step | `solver_reference`, `stream_reference` |
 | SGDClassifier | Declare all classes before the first online update. Sorted probability columns for log loss and modified Huber; opt-in Serde for `SgdClassifierFit` | Dense and CSR batches; borrowed single rows are dense | `online_classifier_reference`, `online_class_updates_reference`, `online_classifier_restart_reference`, `stream_reference` |
 | GaussianNB | Empirical class priors, new classes during updates, opt-in Serde. Smoothing uses **all** rows seen, so compare with fresh prefix fits rather than scikit-learn’s last-batch smoothing | Dense | `online_gaussian_reference`, `stream_reference`, `moment_reference` |

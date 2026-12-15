@@ -283,6 +283,8 @@ Dense arrays are copied before releasing the GIL. Use `partial_fit` on `Ridge`, 
 classifiers to bound batch size.
 
 `Lasso` and `ElasticNet` fit dense and CSR data with cyclic coordinate descent.
+Try [moving a sensor's zero](docs/scaling.md#should-moving-the-zero-change-a-slope)
+to see why centering matters.
 Both require `alpha > 0` and report `n_iter_`, `dual_gap_` and `converged_`.
 For `ElasticNet(l1_ratio=0)`, the equivalent ridge penalty is `alpha * n_samples`
 because the two estimators scale the squared error differently.

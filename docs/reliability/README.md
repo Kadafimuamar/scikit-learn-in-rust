@@ -44,6 +44,11 @@ Record a fresh dated log and update the associated mappings to publish
 new outcomes. See [coverage](../coverage.md) for option boundaries and
 [scaling](../scaling.md) for how to read the memory measurements.
 
+For coordinate descent, `cargo xtask reference coordinate_reference`
+checks [five change-of-origin cases](runs/coordinate-2026-12-16.txt)
+across four estimators. See [the three-reading example](../scaling.md#should-moving-the-zero-change-a-slope)
+for the arithmetic and [the measured slope changes](../scaling.md#how-much-does-centering-cost).
+
 For histogram boosting, reproduce the [eight comparisons](runs/histogram-2026-12-16.txt)
 with `cargo xtask reference histogram_reference`. The [fourth row](../sample-weights.md#can-a-row-with-zero-weight-unlock-a-split)
 explains why a masked reading can change the predictions. Lean checks the

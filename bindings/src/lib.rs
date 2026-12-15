@@ -289,6 +289,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<topics::Topics>()?;
     m.add_class::<discriminant::GaussianRule>()?;
     m.add_class::<features::Input>()?;
+    m.add_class::<features::MissingInput>()?;
     m.add_class::<features::Vocabulary>()?;
     m.add_class::<features::Tfidf>()?;
     m.add_class::<features::DictVec>()?;

@@ -1,12 +1,11 @@
 use super::{
     X,
-    features::{Input, output},
+    features::{MissingInput, Storage, output},
     invalid,
 };
 use numpy::{IntoPyArray, PyArray1, PyArray2, ToPyArray};
 use pyo3::prelude::*;
 use sklearn_rust::{
-    csr::Features,
     feature_selection::{VarianceMask, VarianceThreshold},
     impute::{
         ChainedImputation, Imputation, ImputationOrder, IterativeImputer, KNNImputer,
@@ -186,10 +185,14 @@ pub struct Variance(VarianceMask);
 #[pymethods]
 impl Variance {
     #[new]
-    fn new(py: Python<'_>, x: &Input, threshold: f64) -> PyResult<Self> {
-        py.detach(|| VarianceThreshold(threshold).fit(x.view()))
-            .map(Self)
-            .map_err(invalid)
+    fn new(py: Python<'_>, x: &MissingInput, threshold: f64) -> PyResult<Self> {
+        let rule = VarianceThreshold(threshold);
+        py.detach(|| match &x.0 {
+            Storage::Dense(x) => rule.fit(x),
+            Storage::Sparse(x) => rule.fit_sparse(x),
+        })
+        .map(Self)
+        .map_err(invalid)
     }
     fn variances<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
         self.0.variances().to_pyarray(py)
@@ -200,11 +203,11 @@ impl Variance {
     fn transform<'py>(
         &self,
         py: Python<'py>,
-        x: &Input,
+        x: &MissingInput,
         inverse: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        match x.view() {
-            Features::Dense(x) => {
+        match &x.0 {
+            Storage::Dense(x) => {
                 let z = py
                     .detach(|| {
                         if inverse {
@@ -216,7 +219,7 @@ impl Variance {
                     .map_err(invalid)?;
                 Ok(z.into_pyarray(py).into_any())
             }
-            Features::Sparse(x) => {
+            Storage::Sparse(x) => {
                 let z = py
                     .detach(|| {
                         if inverse {

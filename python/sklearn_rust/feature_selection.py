@@ -29,7 +29,7 @@ def _matrix(X):
 
 
 class VarianceThreshold(_Transformer):
-    """Select columns above the training threshold, preserving sparse storage."""
+    """Ignore missing observations while counting implicit sparse zeros."""
     _params = ("threshold",)
 
     def __init__(self, threshold=0.0):
@@ -41,10 +41,10 @@ class VarianceThreshold(_Transformer):
         return self._store(model, x)
 
     def fit(self, X, y=None):
-        return self._fit(_features(X))
+        return self._fit(_features(X, allow_nan=True))
 
     def fit_transform(self, X, y=None):
-        x = _features(X)
+        x = _features(X, allow_nan=True)
         self._fit(x)
         return _unpack(self._model.transform(x, False))
 
@@ -57,11 +57,11 @@ class VarianceThreshold(_Transformer):
         return mask
 
     def transform(self, X):
-        return _unpack(self._fitted().transform(_features(X), False))
+        return _unpack(self._fitted().transform(_features(X, allow_nan=True), False))
 
     def inverse_transform(self, X):
         """Restore the training width with zeros in discarded columns."""
-        return _unpack(self._fitted().transform(_features(X), True))
+        return _unpack(self._fitted().transform(_features(X, allow_nan=True), True))
 
 
 class GenericUnivariateSelect(_Transformer):

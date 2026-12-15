@@ -160,3 +160,37 @@ def test_variance_missing_columns_and_nonfinite_inverse():
         with pytest.raises(ValueError):
             model.fit([[value, np.nan], [1., 3.]])
     assert_array_equal(model.get_support(True), [1, 2])
+
+
+@pytest.mark.parametrize("layout", ["csr", "csc"])
+def test_variance_distinguishes_stored_nans_from_absent_zeros(layout):
+    x = csr_matrix([[np.nan, 2., 0., -10.], [4., 1., 3., 10.], [0., 0., 0., np.nan]])
+    train = x.asformat(layout)
+    original = train.data.copy()
+    held = csr_matrix([[np.nan, 1., 0., 4.], [0., 0., 0., 0.], [3., 0., 0., np.nan]])
+    for cutoff in [0., 2.]:
+        model = rust.VarianceThreshold(cutoff)
+        control = ref.VarianceThreshold(cutoff)
+        z = model.fit_transform(train)
+        expected = control.fit_transform(train)
+        assert issparse(z)
+        assert_array_equal(model.variances_, control.variances_)
+        assert_array_equal(model.get_support(), control.get_support())
+        assert_array_equal(z.toarray(), expected.toarray())
+        projected, expected = model.transform(held), control.transform(held)
+        restored = model.inverse_transform(projected)
+        inverse = control.inverse_transform(expected).tocsr()
+        for actual, target in [(projected, expected.tocsr()), (restored, inverse)]:
+            assert issparse(actual)
+            assert actual.shape == target.shape
+            assert_array_equal(actual.indptr, target.indptr)
+            assert_array_equal(actual.indices, target.indices)
+            assert_array_equal(actual.data, target.data)
+    assert_array_equal(train.data, original)
+    with pytest.raises(ValueError, match="finite"):
+        rust.f_regression(train, [1., 2., 3.])
+    for value in [np.inf, -np.inf]:
+        bad = csr_matrix([[value, 1.], [np.nan, 2.]])
+        for cls in [rust.VarianceThreshold, ref.VarianceThreshold]:
+            with pytest.raises(ValueError):
+                cls().fit(bad)

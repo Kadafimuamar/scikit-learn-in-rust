@@ -518,9 +518,53 @@
       "name": "VarianceThreshold",
       "tests": [
         "tests/preprocess.rs",
-        "benchmarks/tests/moment_reference.rs"
+        "tests/variance_threshold.rs",
+        "benchmarks/tests/moment_reference.rs",
+        "benchmarks/tests/variance_threshold_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "variance_zero_support",
+          "path": "proofs/Streaming.lean",
+          "scope": "Given the minimum and maximum of a finite integer column, the zero-cutoff statistic is positive exactly when the measured variance is positive and two observations differ."
+        },
+        {
+          "name": "variance_range_prefix",
+          "path": "proofs/Streaming.lean",
+          "scope": "A prefix range that already covers the variance certifies that the full range cannot reduce it. Exact integer arithmetic."
+        }
       ],
       "checks": [
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Two training rows, five features, two held-out rows and seven cutoffs including signed zeros, a tiny variance, ties and 20. Check fitted statistics, indices and selected values exactly.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 2,
+          "status": "passed",
+          "test": "only_zero_cutoffs_cap_the_statistic_at_the_training_range",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Three copies of 0.1 leave a tiny positive variance around the rounded mean. Compare the statistic and support exactly at zero and at 1e-36.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 3,
+          "status": "passed",
+          "test": "constant_roundoff_is_guarded_only_at_zero",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Four empty selections, eight total rows: repeated constants, a single row, squared deviations that underflow and equality to the largest variance. Both implementations reject the fit.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "empty_support_is_a_fit_error",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
         {
           "command": "cargo xtask reference moment_reference",
           "date": "2026-12-15",

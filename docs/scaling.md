@@ -153,6 +153,61 @@ variance; the generated sensors do not expose that rounding error.
 The [separate pinned comparison](reliability/runs/scale-2m-corrected.json)
 found a maximum absolute difference of `1.97e-12` from scikit-learn.
 
+## Why does a variance of 100 show up as 20?
+
+Fit `VarianceThreshold` on two training rows: `[-10, 1, 7]` and
+`[10, 2, 7]`. For the first sensor, the mean is zero, so the squared
+deviations are both 100. The distance from the lowest reading to the
+highest is only 20. Which one does the selector report?
+
+| Cutoff | Fitted statistics | Columns kept | New row `[3, 4, 99]` |
+|---:|---|---|---|
+| 0 | `[20, 0.25, 0]` | 0 and 1 | `[3, 4]` |
+| 0.25 | `[100, 0.25, 0]` | 0 | `[3]` |
+| 20 | `[100, 0.25, 0]` | 0 | `[3]` |
+
+At zero, the [selector](../src/feature_selection/variance.rs) takes
+`min(variance, maximum − minimum)` just like
+[scikit-learn](https://github.com/scikit-learn/scikit-learn/blob/1.10.0/sklearn/feature_selection/_variance_threshold.py#L112-L122).
+It is a safeguard for constants. For example, averaging three copies
+of `0.1` can round the mean up by one representable step. The apparent
+variance is about `1.93e-34`, but the range is exactly zero. A positive
+cutoff skips the safeguard, so even `1e-36` can keep this column. With
+any cutoff, equality drops a column. The test row never votes.
+
+Try **Choose a cutoff** in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+The [reference checks](../benchmarks/tests/variance_threshold_reference.rs)
+compare fitted values, indices, held-out rows and empty selections.
+[Lean](../proofs/Streaming.lean) verifies when the minimum is positive
+and why a prefix covering every measured variance lets us skip the
+remaining range scan. The proof uses exact integers, given the measured
+variance and bounds.
+
+### How much does the range check cost?
+
+The [paired measurements](profiles/variance-range.json) use 2,000,000
+training rows, 16 columns including four constants, four threads and
+nine timed calls per worker. Each pair runs identical inputs in two
+fresh processes, alternating build order across six rounds. Padded
+storage leaves an unused `NaN` after each row. The wide spreads force
+a full range scan at zero.
+
+| Cutoff | Layout | Fit, old → new (ms) | Paired speedup | Transform, old → new (ms) |
+|---:|---|---:|---:|---:|
+| 0 | Packed | 53.035 → 6.826 | 7.77× | 0.634 → 0.631 |
+| 0 | Padded | 23.771 → 7.610 | 3.12× | 1.219 → 1.227 |
+| 1 | Packed | 52.611 → 4.218 | 12.49× | 0.337 → 0.351 |
+| 1 | Padded | 23.720 → 5.030 | 4.68× | 1.052 → 1.054 |
+
+The old build (`a0c3775`) checked each constant column separately, at
+every cutoff. The new build (`f423dd5`) visits the columns together at
+zero and skips that work for positive cutoffs. Fitting was faster in all
+24 pairs. Median fit peak RSS rose by at most 0.12 MiB. The 50,000-row
+holdout yielded 600,000 values at zero and 300,000 at one, all identical
+bit for bit. Transform time varied; the positive, packed case was slower
+in five of six pairs. See the [reproduction commands](../BENCHMARKS.md).
+
 ## Can a score recover the original reading?
 
 Only if you know which scaler produced it. Learn from 8 and 12 °C.

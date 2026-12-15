@@ -1,0 +1,9 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+cargo xtask reference variance_threshold_reference
+
+running 3 tests
+test constant_roundoff_is_guarded_only_at_zero ... ok
+test empty_support_is_a_fit_error ... ok
+test only_zero_cutoffs_cap_the_statistic_at_the_training_range ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s

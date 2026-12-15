@@ -1707,6 +1707,27 @@ live.partial_fit([[18.], [22.]])
 for fit in (saved, live):
     degrees = fit.inverse_transform(score)[0, 0]
     print(f"{fit.n_samples_seen_} readings: {degrees:.2f} °C")`
+  },
+  {
+    title: "How can a variance of 100 show up as 20?",
+    text: "A sensor reads −10 and 10. The average squared deviation is 100, but the distance between the readings is 20. At a zero cutoff, VarianceThreshold reports the smaller number. That rule also removes constant sensors whose mean picked up a rounding error. Positive cutoffs use the variance directly.",
+    try: "The second sensor has variance 0.25. Predict which columns survive a cutoff of exactly 0.25, then try 20. Can the new reading of 99 bring the third sensor back?",
+    imports: "feature_selection::VarianceThreshold",
+    rust: `let train = array![[-10., 1., 7.], [10., 2., 7.]];
+let test = array![[3., 4., 99.]];
+for cutoff in [0., 0.25, 20.] {
+    let mask = VarianceThreshold(cutoff).fit(&train)?;
+    println!("{cutoff}: {}", mask.variances());
+    println!("Keep {:?}: {}", mask.indices(), mask.transform(&test)?);
+}`,
+    python: `from sklearn_rust import VarianceThreshold
+
+train = [[-10, 1, 7], [10, 2, 7]]
+test = [[3, 4, 99]]
+for cutoff in (0, 0.25, 20):
+    mask = VarianceThreshold(cutoff).fit(train)
+    print(cutoff, mask.variances_)
+    print("Keep", mask.get_support(indices=True), mask.transform(test))`
   }
 ];
 

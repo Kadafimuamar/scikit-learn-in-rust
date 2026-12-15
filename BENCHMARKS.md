@@ -44,6 +44,22 @@ compares every held-out value and checks that the two paths agree bit for bit.
 cargo xtask profile-scaling --train-rows 2000000 --threads 4 --repeats 11 --rounds 4 --output target/scale-inverse.json
 ```
 
+For [variance-based feature selection](docs/scaling.md#why-does-a-variance-of-100-show-up-as-20),
+compare identical sensor readings with and without a padding slot per row.
+No downloads are needed. Run the first command before editing the estimator,
+then use the saved worker as a control. For a single build, omit `--baseline`.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example variance_threshold -- --save-worker target/mask-before
+cargo run --release --locked -p sklearn-bench --example variance_threshold -- --train-rows 2000000 --threads 4 --repeats 9 --rounds 6 --baseline target/mask-before --output target/mask.json
+```
+
+Each fresh worker checks the indices and every selected value in a fixed
+50,000-row holdout. The coordinator checks the fitted statistics against
+the known spreads, verifies the worker hashes before and after the run,
+and compares output digests across layouts and builds. Only a baseline
+may report uncapped variances at zero. Choose new file names for each run.
+
 The [Rust coordinator](benchmarks/src/main.rs) uses `uv` to provision CPython
 3.12 and the [pinned reference packages](benchmarks/requirements.txt) in
 `benchmarks/.venv/`, separate from Cargo's build cache. The first run may

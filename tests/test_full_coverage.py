@@ -161,16 +161,10 @@ def test_svms():
     assert oc.predict(X[:3]).shape == (3,)
 
 
-@pytest.mark.skipif(not hasattr(sr._native, "FerroSvc"), reason="requires 'full' feature")
-def test_mixtures_gp_and_neural():
+def test_gaussian_processes():
     X = np.array([[0.0, 0.0], [0.1, -0.1], [-0.1, 0.1], [6.0, 6.0], [6.1, 5.9], [5.9, 6.1]])
     y = np.array([0, 0, 0, 1, 1, 1])
     y_reg = np.array([0.0, 0.1, -0.1, 6.0, 6.1, 5.9])
-
-    for gm in [sr.GaussianMixture(n_components=2, random_state=0), sr.BayesianGaussianMixture(n_components=2, random_state=0)]:
-        labels = gm.fit_predict(X)
-        assert len(np.unique(labels)) == 2
-        assert gm.predict_proba(X).shape == (6, 2)
 
     gpr = sr.GaussianProcessRegressor(alpha=1e-4).fit(X, y_reg)
     mean, std = gpr.predict(X, return_std=True)
@@ -179,6 +173,18 @@ def test_mixtures_gp_and_neural():
 
     gpc = sr.GaussianProcessClassifier().fit(X, y)
     assert gpc.predict_proba(X).shape == (6, 2)
+
+
+@pytest.mark.skipif(not hasattr(sr._native, "FerroSvc"), reason="requires 'full' feature")
+def test_mixtures_and_neural():
+    X = np.array([[0.0, 0.0], [0.1, -0.1], [-0.1, 0.1], [6.0, 6.0], [6.1, 5.9], [5.9, 6.1]])
+    y = np.array([0, 0, 0, 1, 1, 1])
+    y_reg = np.array([0.0, 0.1, -0.1, 6.0, 6.1, 5.9])
+
+    for gm in [sr.GaussianMixture(n_components=2, random_state=0), sr.BayesianGaussianMixture(n_components=2, random_state=0)]:
+        labels = gm.fit_predict(X)
+        assert len(np.unique(labels)) == 2
+        assert gm.predict_proba(X).shape == (6, 2)
 
     mlpc = sr.MLPClassifier(hidden_layer_sizes=(8,), max_iter=50, random_state=0).fit(X, y)
     assert mlpc.predict_proba(X).shape == (6, 2)

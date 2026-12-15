@@ -2628,7 +2628,6 @@ version = "0.1.0"
 dependencies = [
  "ferrolearn-cluster",
  "ferrolearn-core",
- "ferrolearn-kernel",
  "ferrolearn-linear",
  "ferrolearn-neural",
  "ferrolearn-tree",

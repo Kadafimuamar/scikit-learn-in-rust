@@ -14,7 +14,6 @@ full = [
     "sklearn_rust/full",
     "dep:ferrolearn-core",
     "dep:ferrolearn-cluster",
-    "dep:ferrolearn-kernel",
     "dep:ferrolearn-linear",
     "dep:ferrolearn-neural",
     "dep:ferrolearn-tree",
@@ -24,7 +23,6 @@ full = [
 sklearn_rust = { package = "scikit-learn-in-rust", path = ".." }
 ferrolearn-core = { version = "0.5", optional = true }
 ferrolearn-cluster = { version = "0.5", optional = true }
-ferrolearn-kernel = { version = "0.5", optional = true }
 ferrolearn-linear = { version = "0.5", optional = true }
 ferrolearn-neural = { version = "0.5", optional = true }
 ferrolearn-tree = { version = "0.5", optional = true }

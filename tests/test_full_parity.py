@@ -44,7 +44,7 @@ def test_svr_parity():
     assert_allclose(m_rust.predict(X), m_sk.predict(X), atol=1e-2)
 
 
-def test_isotonic_and_gaussian_process_parity():
+def test_isotonic_parity():
     rng = np.random.default_rng(13)
     x = np.linspace(0, 10, 30)
     y = np.sort(x) + rng.normal(scale=0.5, size=30)
@@ -54,12 +54,11 @@ def test_isotonic_and_gaussian_process_parity():
     assert_allclose(iso_rust.predict(q), iso_sk.predict(q), atol=1e-6)
 
 
-@pytest.mark.skipif(not _HAS_FULL, reason="requires 'full' feature")
 def test_gaussian_process_parity():
     rng = np.random.default_rng(13)
     X_gp = rng.normal(size=(20, 3))
     y_gp = np.sin(X_gp[:, 0]) + 0.5 * X_gp[:, 1]
-    gpr_rust = sr.GaussianProcessRegressor(alpha=1e-2, n_restarts_optimizer=0).fit(X_gp, y_gp)
+    gpr_rust = sr.GaussianProcessRegressor(alpha=1e-2, optimizer=None).fit(X_gp, y_gp)
     gpr_sk = sk_gp.GaussianProcessRegressor(
         kernel=sk_gp.kernels.RBF(length_scale=1.0), alpha=1e-2, optimizer=None
     ).fit(X_gp, y_gp)

@@ -4,7 +4,7 @@ import warnings
 import numpy as np
 
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _features, _integer, _parallel_limit, _Regressor, _seed
+from ._base import _array, _Classifier, _Estimator, _features, _integer, _parallel_limit, _Regressor, _responses, _seed
 from ._stochastic import Perceptron, SGDClassifier, SGDOneClassSVM, SGDRegressor
 
 
@@ -16,15 +16,6 @@ class _Linear(_Regressor, _Estimator):
 
     def predict(self, X):
         return self._fitted().predict(_features(X))
-
-
-def _responses(y):
-    y = _array(y)
-    if y.ndim == 1:
-        return y[:, None], True
-    if y.ndim != 2 or not y.shape[1]:
-        raise ValueError("Expected a target vector or matrix")
-    return y, False
 
 
 class LinearRegression(_Linear):

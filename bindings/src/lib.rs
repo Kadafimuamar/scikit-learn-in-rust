@@ -27,7 +27,6 @@ mod features;
 #[cfg(feature = "full")]
 mod ferro_tree;
 mod forest;
-#[cfg(feature = "full")]
 mod gaussian_process;
 mod glm;
 mod hierarchy;
@@ -363,6 +362,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<neighbors::ClassMeans>()?;
     m.add_class::<semi_supervised::Diffusion>()?;
     m.add_function(wrap_pyfunction!(semi_supervised::self_train, m)?)?;
+    m.add_class::<gaussian_process::GpKernel>()?;
+    m.add_class::<gaussian_process::GpRegression>()?;
+    m.add_class::<gaussian_process::GpClassification>()?;
     #[cfg(feature = "full")]
     {
         m.add_class::<svm::FerroSvc>()?;
@@ -374,8 +376,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_class::<svm::FerroOneClassSvm>()?;
         m.add_class::<mixture::FerroGmm>()?;
         m.add_class::<mixture::FerroBayesianGmm>()?;
-        m.add_class::<gaussian_process::FerroGpr>()?;
-        m.add_class::<gaussian_process::FerroGpc>()?;
         m.add_class::<neural::FerroMlpClassifier>()?;
         m.add_class::<neural::FerroMlpRegressor>()?;
         m.add_class::<neural::FerroRbm>()?;

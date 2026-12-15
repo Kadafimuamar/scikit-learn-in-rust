@@ -19,6 +19,16 @@ def _array(x: ArrayLike) -> NDArray[np.float64]:
     return np.asarray(x, dtype=np.float64)
 
 
+def _responses(y: ArrayLike) -> tuple[NDArray[np.float64], bool]:
+    """Return a samples-by-targets matrix and whether the input was a vector."""
+    values = _array(y)
+    if values.ndim == 1:
+        return values[:, None], True
+    if values.ndim != 2 or not values.shape[1]:
+        raise ValueError("Expected a target vector or matrix")
+    return values, False
+
+
 def _weight_vector(value: ArrayLike | None, rows: int) -> NDArray[np.float64] | None:
     """Broadcast a number without allocating a second vector before Rust copies it."""
     if value is None:

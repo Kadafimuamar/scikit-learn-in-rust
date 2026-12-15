@@ -110,6 +110,74 @@ def test_grid_search_scores_match_stratified_folds():
     assert_array_equal(actual.cv_results_["mean_test_score"], expected.cv_results_["mean_test_score"])
 
 
+def _search(name, base, grid, **options):
+    if name == "RandomizedSearchCV":
+        options.update(n_iter=3, random_state=0)
+    return getattr(rust, name)(base, grid, cv=2, **options)
+
+
+@pytest.mark.parametrize("name", ["GridSearchCV", "RandomizedSearchCV"])
+@pytest.mark.parametrize("classifier", [False, True])
+def test_search_only_delegates_to_the_current_refit(name, classifier):
+    x = np.arange(12.)[:, None]
+    query = [[1.5], [9.5]]
+    if classifier:
+        base, grid = rust.KNeighborsClassifier(), {"n_neighbors": [1, 3, 5]}
+        y = (x[:, 0] >= 6).astype(int)
+        other = 1 - y
+    else:
+        base, grid = rust.Ridge(), {"alpha": [.1, 1., 10.]}
+        y = x[:, 0]
+        other = -y
+
+    model = _search(name, base, grid).fit(x, y)
+    old = model.predict(query)
+    predict = model.predict
+    assert hasattr(model, "predict_proba") == classifier
+    initial = _search(name, base, grid, refit=False).fit(x, other)
+    model.set_params(refit=False).fit(x, other)
+    with pytest.raises(AttributeError, match="refit"):
+        predict(query)
+    fresh = _search(name, base, grid).fit(x, other)
+    for search in (initial, model):
+        assert search.best_params_ == fresh.best_params_
+        assert search.best_score_ == fresh.best_score_
+        assert_array_equal(search.cv_results_["mean_test_score"], fresh.cv_results_["mean_test_score"])
+        assert not hasattr(search, "best_estimator_")
+        assert not hasattr(search, "predict")
+        assert not hasattr(search, "predict_proba")
+        with pytest.raises(AttributeError, match="refit"):
+            search.score(x, other)
+        search.set_params(refit=True)
+        with pytest.raises((AttributeError, ValueError)):
+            search.predict(query)
+        search.fit(x, other)
+        assert_array_equal(search.predict(query), fresh.predict(query))
+        assert not np.array_equal(search.predict(query), old)
+        if classifier:
+            assert_array_equal(search.predict_proba(query), fresh.predict_proba(query))
+    assert_array_equal(predict(query), fresh.predict(query))
+
+
+@pytest.mark.parametrize("name", ["GridSearchCV", "RandomizedSearchCV"])
+def test_rejected_search_refit_preserves_both_results_and_predictions(name):
+    class RejectFinalFit(Ridge):
+        def fit(self, X, y):
+            if len(X) == 12 and y[0] < 0:
+                raise ValueError("rejected final fit")
+            return super().fit(X, y)
+
+    x = np.arange(12.)[:, None]
+    model = _search(name, RejectFinalFit(), {"alpha": [.1, 1., 10.]}).fit(x, x[:, 0])
+    results, params, score = model.cv_results_, model.best_params_, model.best_score_
+    before = model.predict(x)
+    with pytest.raises(ValueError, match="rejected final fit"):
+        model.fit(x, np.tile([-1., 1.], 6))
+    assert model.cv_results_ is results
+    assert model.best_params_ == params and model.best_score_ == score
+    assert_array_equal(model.predict(x), before)
+
+
 @pytest.mark.parametrize("space,draws,seed", [
     ({"alpha": [.1, 1., 10.]}, 3, 0),
     ({"fit_intercept": [False, True], "alpha": np.array([.1, 1., 10.])}, 4, 42),

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 mod categorical;
 mod discrete;
 pub use categorical::{CategoricalModel, CategoricalNB};
-pub use discrete::{BernoulliNB, ComplementNB, DiscreteModel, MultinomialNB};
+pub use discrete::{BernoulliNB, ComplementNB, DiscreteModel, DiscreteOptions, MultinomialNB};
 
 #[cfg(feature = "full")]
 pub use ferrolearn_bayes as backend;

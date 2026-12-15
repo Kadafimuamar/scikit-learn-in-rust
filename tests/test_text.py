@@ -190,6 +190,44 @@ def test_first_declaration_distinguishes_unsorted_and_duplicate_classes(name):
         assert_array_equal(model.class_count_, [1., 2., 1.])
 
 
+@pytest.mark.parametrize("name,change", [
+    ("MultinomialNB", dict(alpha=.21, fit_prior=False)),
+    ("BernoulliNB", dict(alpha=.43, fit_prior=False, binarize=2.)),
+    ("ComplementNB", dict(alpha=.32, norm=True)),
+    ("CategoricalNB", dict(alpha=.24, fit_prior=False, min_categories=[9, 7])),
+])
+def test_reconfigure_likelihood_keeps_counts(name, change):
+    first = np.array([[0, 3], [7, 1], [2, 1], [1, 3]])
+    second = np.array([[1, 1], [2, 1], [0, 4]])
+    query = np.array([[7, 3], [1, 0], [0, 4], [1, 2]])
+    model, ref = getattr(rust, name)(), getattr(naive_bayes, name)()
+    for est in (ref, model):
+        est.partial_fit(first, [1, 0, 1, 1], classes=[0, 1])
+        est.set_params(**change).partial_fit(
+            second if name == "CategoricalNB" else sparse.csr_array(second), [0, 0, 1])
+    assert_array_equal(model.class_count_, ref.class_count_)
+    assert_allclose(model.class_log_prior_, ref.class_log_prior_)
+    if name == "CategoricalNB":
+        assert_array_equal(model.n_categories_, ref.n_categories_)
+    else:
+        assert_array_equal(model.feature_count_, ref.feature_count_)
+        assert_allclose(model.feature_log_prob_, ref.feature_log_prob_)
+    assert_allclose(model.predict_proba(query), ref.predict_proba(query), atol=1e-12)
+    with pytest.raises(ValueError):
+        model.set_params(alpha=-1.).partial_fit(second, [0, 0, 1])
+    assert_array_equal(model.class_count_, ref.class_count_)
+    assert_allclose(model.predict_proba(query), ref.predict_proba(query), atol=1e-12)
+
+
+def test_reconfigure_categories_reports_batch_width_but_keeps_old_codes():
+    model, ref = rust.CategoricalNB(), naive_bayes.CategoricalNB()
+    for est in (ref, model):
+        est.partial_fit([[7], [2]], [0, 1], classes=[0, 1])
+        est.set_params(min_categories=4).partial_fit([[0], [1]], [1, 1])
+    assert_array_equal(model.n_categories_, ref.n_categories_)
+    assert_allclose(model.predict_proba([[7], [3]]), ref.predict_proba([[7], [3]]))
+
+
 @pytest.mark.parametrize("prior", [False, True])
 def test_categorical_minimum_sizes_and_new_categories(prior):
     x = np.array([[0, 0], [0, 3], [2, 2], [1, 2], [1, 2]])

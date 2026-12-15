@@ -1,6 +1,8 @@
 use crate::{Axis, Labels, Matrix, Result, Vector, argmax, csr::Features};
 use rayon::prelude::*;
 
+mod likelihood;
+
 /// Presence/absence likelihood. `None` requires binary input. A threshold
 /// maps strictly larger values to one; sparse inputs require a nonnegative cutoff.
 #[derive(Clone, Copy)]
@@ -53,38 +55,52 @@ impl Likelihood {
     }
 }
 
+/// A discrete likelihood and its smoothing settings. Construct from
+/// [`BernoulliNB`], [`MultinomialNB`] or [`ComplementNB`].
 #[derive(Clone, Copy)]
-struct Options {
+pub struct DiscreteOptions {
     kind: Likelihood,
     alpha: f64,
     fit_prior: bool,
 }
 
-impl BernoulliNB {
-    fn options(&self) -> Options {
-        Options {
-            kind: Likelihood::Binary(self.binarize),
-            alpha: self.alpha,
-            fit_prior: self.fit_prior,
+impl From<BernoulliNB> for DiscreteOptions {
+    fn from(cfg: BernoulliNB) -> Self {
+        Self {
+            kind: Likelihood::Binary(cfg.binarize),
+            alpha: cfg.alpha,
+            fit_prior: cfg.fit_prior,
         }
     }
 }
-impl MultinomialNB {
-    fn options(&self) -> Options {
-        Options {
+impl From<MultinomialNB> for DiscreteOptions {
+    fn from(cfg: MultinomialNB) -> Self {
+        Self {
             kind: Likelihood::Counts,
-            alpha: self.alpha,
-            fit_prior: self.fit_prior,
+            alpha: cfg.alpha,
+            fit_prior: cfg.fit_prior,
         }
     }
 }
-impl ComplementNB {
-    fn options(&self) -> Options {
-        Options {
-            kind: Likelihood::Complement(self.norm),
-            alpha: self.alpha,
+impl From<ComplementNB> for DiscreteOptions {
+    fn from(cfg: ComplementNB) -> Self {
+        Self {
+            kind: Likelihood::Complement(cfg.norm),
+            alpha: cfg.alpha,
             fit_prior: true,
         }
+    }
+}
+
+impl DiscreteOptions {
+    /// Start a count table with an explicit class vocabulary.
+    pub fn fit_with_classes<'a>(
+        self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        labels: &[usize],
+    ) -> Result<DiscreteModel> {
+        DiscreteModel::train(self, x.into(), y, super::declared_classes(labels)?, None)
     }
 }
 
@@ -108,7 +124,7 @@ macro_rules! discrete {
             pub fn fit_with_classes<'a>(
                 &self, x: impl Into<Features<'a>>, y: &Labels, labels: &[usize],
             ) -> Result<DiscreteModel> {
-                DiscreteModel::train(self.options(), x.into(), y, super::declared_classes(labels)?, None)
+                DiscreteOptions::from(*self).fit_with_classes(x, y, labels)
             }
         }
     };
@@ -120,7 +136,7 @@ discrete!(ComplementNB, norm: false);
 /// With `C` classes and `P` features, training state uses `O(CP)` memory
 /// regardless of batch count. Dense and CSR batches can be mixed.
 pub struct DiscreteModel {
-    options: Options,
+    options: DiscreteOptions,
     labels: Vec<usize>,
     class_count: Vector,
     feature_count: Matrix,
@@ -147,21 +163,36 @@ impl DiscreteModel {
         &self.feature_log_prob
     }
 
-    /// Compute new counts and weights off to the side, preserving this fit if
-    /// input validation or the likelihood calculation fails.
+    /// Stage counts and check all normalizers before reusing the weight
+    /// tables. An invalid batch leaves the previous model available.
     pub fn partial_fit<'a>(&mut self, x: impl Into<Features<'a>>, y: &Labels) -> Result<()> {
-        *self = Self::train(self.options, x.into(), y, self.labels.clone(), Some(self))?;
+        self.partial_fit_with_config(x, y, self.options)
+    }
+
+    /// Count this batch with the new settings, then smooth the accumulated
+    /// counts. A new Bernoulli cutoff only affects incoming observations.
+    pub fn partial_fit_with_config<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        config: impl Into<DiscreteOptions>,
+    ) -> Result<()> {
+        let options = config.into();
+        if std::mem::discriminant(&self.options.kind) != std::mem::discriminant(&options.kind) {
+            return Err("cannot change the likelihood of an existing count table");
+        }
+        *self = Self::train(options, x.into(), y, self.labels.clone(), Some(self))?;
         Ok(())
     }
 
     fn train(
-        options: Options,
+        options: DiscreteOptions,
         x: Features<'_>,
         y: &Labels,
         labels: Vec<usize>,
-        previous: Option<&Self>,
+        previous: Option<&mut Self>,
     ) -> Result<Self> {
-        let Options {
+        let DiscreteOptions {
             kind,
             alpha,
             fit_prior,
@@ -170,11 +201,15 @@ impl DiscreteModel {
             return Err("alpha must be finite and positive");
         }
         let (nrows, width) = x.shape();
-        if nrows != y.len() || previous.is_some_and(|m| m.feature_count.ncols() != width) {
+        if nrows != y.len()
+            || previous
+                .as_ref()
+                .is_some_and(|m| m.feature_count.ncols() != width)
+        {
             return Err("expected one label per row and matching feature count");
         }
         kind.validate(x)?;
-        let (mut class_count, mut feature_count) = match previous {
+        let (mut class_count, mut feature_count) = match previous.as_ref() {
             Some(m) => (m.class_count.clone(), m.feature_count.clone()),
             None => (
                 Vector::zeros(labels.len()),
@@ -196,48 +231,8 @@ impl DiscreteModel {
             Vector::from_elem(class_count.len(), -(class_count.len() as f64).ln())
         };
         let mut bias = prior.clone();
-        let mut weights = match kind {
-            Likelihood::Complement(_) => {
-                bias.fill(0.);
-                feature_count.sum_axis(Axis(0)) - &feature_count
-            }
-            _ => feature_count.clone(),
-        };
-        let mut log_odds = None;
-        match kind {
-            Likelihood::Binary(_) => {
-                // Absences contribute a per-class constant. Only present terms
-                // need to be visited when scoring a sparse document.
-                let mut odds = Matrix::zeros(weights.dim());
-                for (k, mut row) in weights.rows_mut().into_iter().enumerate() {
-                    let denom = (class_count[k] + 2. * alpha).ln();
-                    for (j, v) in row.iter_mut().enumerate() {
-                        let absent = (class_count[k] - *v + alpha).ln() - denom;
-                        *v = (*v + alpha).ln() - denom;
-                        odds[[k, j]] = *v - absent;
-                        bias[k] += absent;
-                    }
-                }
-                log_odds = Some(odds);
-            }
-            Likelihood::Counts | Likelihood::Complement(_) => {
-                for mut row in weights.rows_mut() {
-                    row += alpha;
-                    let denom = row.sum().ln();
-                    row.mapv_inplace(|v| v.ln() - denom);
-                    if let Likelihood::Complement(norm) = kind {
-                        let divisor = if norm { row.sum() } else { -1. };
-                        if divisor == 0. {
-                            return Err("cannot normalize zero complement weights");
-                        }
-                        row /= divisor;
-                    }
-                }
-            }
-        }
-        if weights.iter().any(|v| !v.is_finite()) || bias.iter().any(|v| v.is_nan()) {
-            return Err("discrete likelihood overflow; rescale counts or smoothing");
-        }
+        let (weights, log_odds) =
+            likelihood::tables(options, &class_count, &feature_count, &mut bias, previous)?;
         Ok(Self {
             options,
             labels,

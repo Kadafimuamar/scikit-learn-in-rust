@@ -2,8 +2,18 @@ use super::{Classes, X, features::Input, invalid};
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::prelude::*;
 use sklearn_rust::naive_bayes::{
-    BernoulliNB, CategoricalModel, CategoricalNB, ComplementNB, DiscreteModel, MultinomialNB,
+    BernoulliNB, CategoricalModel, CategoricalNB, ComplementNB, DiscreteModel, DiscreteOptions,
+    MultinomialNB,
 };
+
+type CategorySettings = (f64, bool, Vec<usize>);
+fn categories((alpha, fit_prior, min_categories): CategorySettings) -> CategoricalNB {
+    CategoricalNB {
+        alpha,
+        fit_prior,
+        min_categories,
+    }
+}
 
 #[pyclass]
 pub struct Categories(CategoricalModel);
@@ -16,23 +26,25 @@ impl Categories {
         x: X<'_>,
         y: Classes<'_>,
         n_classes: usize,
-        settings: (f64, bool, Vec<usize>),
+        settings: CategorySettings,
     ) -> PyResult<Self> {
-        let (alpha, fit_prior, min_categories) = settings;
+        let cfg = categories(settings);
         let (x, y) = (x.as_array().to_owned(), y.as_array().to_owned());
         let labels: Vec<_> = (0..n_classes).collect();
-        let cfg = CategoricalNB {
-            alpha,
-            fit_prior,
-            min_categories,
-        };
         py.detach(|| cfg.fit_with_classes(&x, &y, &labels))
             .map(Self)
             .map_err(invalid)
     }
-    fn update(&mut self, py: Python<'_>, x: X<'_>, y: Classes<'_>) -> PyResult<()> {
+    fn update(
+        &mut self,
+        py: Python<'_>,
+        x: X<'_>,
+        y: Classes<'_>,
+        settings: CategorySettings,
+    ) -> PyResult<()> {
         let (x, y) = (x.as_array().to_owned(), y.as_array().to_owned());
-        py.detach(|| self.0.partial_fit(&x, &y)).map_err(invalid)
+        py.detach(|| self.0.partial_fit_with_config(&x, &y, categories(settings)))
+            .map_err(invalid)
     }
     fn class_count(&self) -> Vec<f64> {
         self.0.class_count().to_vec()
@@ -41,7 +53,7 @@ impl Categories {
         self.0.class_log_prior().to_vec()
     }
     fn n_categories(&self) -> Vec<usize> {
-        self.0.n_categories().to_vec()
+        self.0.batch_categories().to_vec()
     }
     fn probabilities<'py>(
         &self,
@@ -63,6 +75,21 @@ impl Categories {
     }
 }
 
+type Settings<'a> = (&'a str, f64, bool, Option<f64>, bool);
+fn discrete((kind, alpha, fit_prior, binarize, norm): Settings<'_>) -> PyResult<DiscreteOptions> {
+    Ok(match kind {
+        "binary" => BernoulliNB {
+            alpha,
+            binarize,
+            fit_prior,
+        }
+        .into(),
+        "counts" => MultinomialNB { alpha, fit_prior }.into(),
+        "complement" => ComplementNB { alpha, norm }.into(),
+        _ => return Err(invalid("unknown likelihood")),
+    })
+}
+
 #[pyclass]
 pub struct Discrete(DiscreteModel);
 
@@ -74,28 +101,25 @@ impl Discrete {
         x: &Input,
         y: Classes<'_>,
         n_classes: usize,
-        settings: (&str, f64, bool, Option<f64>, bool),
+        settings: Settings<'_>,
     ) -> PyResult<Self> {
-        let (kind, alpha, fit_prior, binarize, norm) = settings;
+        let cfg = discrete(settings)?;
         let labels: Vec<_> = (0..n_classes).collect();
         let y = y.as_array().to_owned();
-        py.detach(|| match kind {
-            "binary" => BernoulliNB {
-                alpha,
-                binarize,
-                fit_prior,
-            }
-            .fit_with_classes(x.view(), &y, &labels),
-            "counts" => MultinomialNB { alpha, fit_prior }.fit_with_classes(x.view(), &y, &labels),
-            "complement" => ComplementNB { alpha, norm }.fit_with_classes(x.view(), &y, &labels),
-            _ => Err("unknown likelihood"),
-        })
-        .map(Self)
-        .map_err(invalid)
+        py.detach(|| cfg.fit_with_classes(x.view(), &y, &labels))
+            .map(Self)
+            .map_err(invalid)
     }
-    fn update(&mut self, py: Python<'_>, x: &Input, y: Classes<'_>) -> PyResult<()> {
+    fn update(
+        &mut self,
+        py: Python<'_>,
+        x: &Input,
+        y: Classes<'_>,
+        settings: Settings<'_>,
+    ) -> PyResult<()> {
+        let cfg = discrete(settings)?;
         let y = y.as_array().to_owned();
-        py.detach(|| self.0.partial_fit(x.view(), &y))
+        py.detach(|| self.0.partial_fit_with_config(x.view(), &y, cfg))
             .map_err(invalid)
     }
     fn class_count(&self) -> Vec<f64> {

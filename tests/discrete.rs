@@ -42,6 +42,92 @@ fn mixed_batches_and_unseen_classes() -> Result<()> {
 }
 
 #[test]
+fn new_threshold_only_counts_new_rows_but_smoothing_applies_to_both_batches() -> Result<()> {
+    let mut model = BernoulliNB::default().fit(&array![[1.], [0.]], &array![0, 1])?;
+    let cfg = BernoulliNB {
+        binarize: Some(2.),
+        alpha: 0.5,
+        fit_prior: false,
+    };
+    let later = Features::from(&array![[1.], [2.]]).to_csr()?;
+    model.partial_fit_with_config(&later, &array![0, 1], cfg)?;
+    assert_eq!(model.feature_count(), &array![[1.], [0.]]);
+    // After smoothing: P(present | 0) = 1/2, P(present | 1) = 1/6.
+    let q = array![[3.], [2.]];
+    let p = model.predict_proba(&q)?;
+    assert!((p[[0, 0]] - 0.75).abs() < 1e-14);
+    assert!((p[[1, 0]] - 0.375).abs() < 1e-14);
+    let invalid = BernoulliNB::new(f64::MAX);
+    assert!(
+        model
+            .partial_fit_with_config(&q, &array![0, 1], invalid)
+            .is_err()
+    );
+    assert!(
+        model
+            .partial_fit_with_config(&q, &array![0, 1], MultinomialNB::default())
+            .is_err()
+    );
+    assert_eq!(model.predict_proba(&q)?, p);
+    model.partial_fit(&later, &array![0, 1])?;
+    assert_eq!(model.feature_count(), &array![[1.], [0.]]);
+    assert_eq!(model.class_count(), &array![3., 3.]);
+    Ok(())
+}
+
+#[test]
+fn rejected_normalizers_leave_all_likelihood_tables_available() -> Result<()> {
+    let x = array![[1., 0.], [0., 1.]];
+    let y = array![0, 1];
+    let overflow = array![[3., 0.], [f64::MAX, f64::MAX]];
+    for mut model in [
+        MultinomialNB::default().fit(&x, &y)?,
+        ComplementNB::default().fit(&x, &y)?,
+    ] {
+        let before = model.predict_log_proba(&x)?;
+        assert!(model.partial_fit(&overflow, &y).is_err());
+        assert_eq!(model.feature_count(), &x);
+        assert_eq!(model.predict_log_proba(&x)?, before);
+        model.partial_fit(&x, &y)?;
+        assert_eq!(model.feature_count(), &(&x * 2.));
+    }
+    let one = array![[1.], [2.]];
+    let mut model = ComplementNB::default().fit(&one, &y)?;
+    let normalized = ComplementNB {
+        norm: true,
+        alpha: 0.25,
+    };
+    assert!(model.partial_fit_with_config(&one, &y, normalized).is_err());
+    assert_eq!(model.feature_count(), &one);
+    assert_eq!(model.predict_proba(&one)?, Matrix::from_elem((2, 2), 0.5));
+    Ok(())
+}
+
+#[test]
+fn category_width_can_shrink_for_reporting_but_not_for_prediction() -> Result<()> {
+    let mut model = CategoricalNB::default().fit(&array![[7.], [2.]], &array![0, 1])?;
+    let cfg = CategoricalNB {
+        min_categories: vec![4],
+        ..CategoricalNB::new(0.5)
+    };
+    model.partial_fit_with_config(&array![[1.], [0.]], &array![1, 1], cfg)?;
+    assert_eq!(model.batch_categories(), &[4]);
+    assert_eq!(model.n_categories(), &[8]);
+    let q = array![[7.], [3.]];
+    let before = model.predict_proba(&q)?;
+    // At code 7 the scores are (1/4)*(1.5/5) and (3/4)*(0.5/7).
+    assert!((before[[0, 0]] - 7. / 12.).abs() < 1e-14);
+    assert!(
+        model
+            .partial_fit_with_config(&q, &array![0, 1], CategoricalNB::new(f64::MAX))
+            .is_err()
+    );
+    assert_eq!(model.batch_categories(), &[4]);
+    assert_eq!(model.predict_proba(&q)?, before);
+    Ok(())
+}
+
+#[test]
 fn class_order_is_fixed_before_count_allocation() -> Result<()> {
     let x = array![[0., 1.], [1., 0.]];
     let y = array![41, 7];

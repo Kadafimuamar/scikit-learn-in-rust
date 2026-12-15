@@ -8,9 +8,8 @@ from ._base import _array, _Classifier, _Estimator, _features
 class _IncrementalNB(_Classifier, _Estimator):
     def _start(self, X, labels, codes):
         x = self._input(X)
-        settings = self._settings()
-        model = self._factory(x, codes, len(labels), settings)
-        self.classes_, self._trained = labels, settings
+        model = self._factory(x, codes, len(labels), self._settings())
+        self.classes_ = labels
         return self._store(model, x)
 
     def fit(self, X, y):
@@ -27,12 +26,10 @@ class _IncrementalNB(_Classifier, _Estimator):
             labels = self.classes_
             if classes is not None and not np.array_equal(np.unique(classes), labels):
                 raise ValueError("Classes cannot change during partial_fit")
-            if self._settings() != self._trained:
-                raise ValueError("Refit after changing model parameters")
         codes = self._known_labels(y, labels)
         if not hasattr(self, "_model"):
             return self._start(X, labels, codes)
-        self._model.update(self._input(X), codes)
+        self._model.update(self._input(X), codes, self._settings())
         return self
 
     @property

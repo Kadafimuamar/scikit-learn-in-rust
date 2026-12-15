@@ -23,11 +23,11 @@ impl Default for CategoricalNB {
 }
 
 pub struct CategoricalModel {
-    alpha: f64,
-    fit_prior: bool,
+    config: CategoricalNB,
     labels: Vec<usize>,
     class_count: Vector,
     n_categories: Vec<usize>,
+    batch_categories: Vec<usize>,
     counts: Vec<BTreeMap<usize, Vector>>,
 }
 
@@ -52,21 +52,12 @@ impl CategoricalNB {
         labels: &[usize],
     ) -> Result<CategoricalModel> {
         let labels = super::declared_classes(labels)?;
-        if self.alpha <= 0. || !self.alpha.is_finite() {
-            return Err("alpha must be finite and positive");
-        }
-        let n_categories = match self.min_categories.as_slice() {
-            [] => vec![0; x.ncols()],
-            &[n] => vec![n; x.ncols()],
-            ns if ns.len() == x.ncols() => ns.to_vec(),
-            _ => return Err("min_categories must be scalar or match the feature count"),
-        };
         let mut model = CategoricalModel {
-            alpha: self.alpha,
-            fit_prior: self.fit_prior,
+            config: self.clone(),
             class_count: Vector::zeros(labels.len()),
             labels,
-            n_categories,
+            n_categories: vec![0; x.ncols()],
+            batch_categories: Vec::new(),
             counts: vec![BTreeMap::new(); x.ncols()],
         };
         model.partial_fit(x, y)?;
@@ -84,8 +75,13 @@ impl CategoricalModel {
     pub fn n_categories(&self) -> &[usize] {
         &self.n_categories
     }
+    /// Latest batch widths, including configured minima. The cumulative
+    /// table can be wider when an earlier batch contained larger codes.
+    pub fn batch_categories(&self) -> &[usize] {
+        &self.batch_categories
+    }
     pub fn class_log_prior(&self) -> Vector {
-        if self.fit_prior {
+        if self.config.fit_prior {
             let n = self.class_count.sum();
             self.class_count.mapv(|v| (v / n).ln())
         } else {
@@ -105,7 +101,26 @@ impl CategoricalModel {
     }
 
     pub fn partial_fit(&mut self, x: &Matrix, y: &Labels) -> Result<()> {
+        self.partial_fit_with_config(x, y, self.config.clone())
+    }
+
+    /// Adjust smoothing and minimum widths without discarding old codes.
+    pub fn partial_fit_with_config(
+        &mut self,
+        x: &Matrix,
+        y: &Labels,
+        config: CategoricalNB,
+    ) -> Result<()> {
         self.validate(x)?;
+        if config.alpha <= 0. || !config.alpha.is_finite() {
+            return Err("alpha must be finite and positive");
+        }
+        let mut sizes = match config.min_categories.as_slice() {
+            [] => vec![0; x.ncols()],
+            &[n] => vec![n; x.ncols()],
+            ns if ns.len() == x.ncols() => ns.to_vec(),
+            _ => return Err("min_categories must be scalar or match the feature count"),
+        };
         if x.nrows() != y.len() {
             return Err("expected one label per row");
         }
@@ -117,10 +132,9 @@ impl CategoricalModel {
                     .map_err(|_| "unknown label")
             })
             .collect::<Result<_>>()?;
-        let mut sizes = self.n_categories.clone();
         for (j, col) in x.columns().into_iter().enumerate() {
             sizes[j] = sizes[j].max(col.iter().copied().fold(0., f64::max) as usize + 1);
-            if !(self.alpha * sizes[j] as f64).is_finite() {
+            if !(config.alpha * sizes[j].max(self.n_categories[j]) as f64).is_finite() {
                 return Err("smoothing overflow");
             }
         }
@@ -132,16 +146,21 @@ impl CategoricalModel {
                     .or_insert_with(|| Vector::zeros(self.labels.len()))[k] += 1.;
             }
         }
-        self.n_categories = sizes;
+        for (width, &size) in self.n_categories.iter_mut().zip(&sizes) {
+            *width = (*width).max(size);
+        }
+        self.config = config;
+        self.batch_categories = sizes;
         Ok(())
     }
 
     pub fn predict_log_proba(&self, x: &Matrix) -> Result<Matrix> {
         self.validate(x)?;
         let mut bias = self.class_log_prior();
+        let alpha = self.config.alpha;
         for &size in &self.n_categories {
             for (b, &n) in bias.iter_mut().zip(&self.class_count) {
-                *b -= (n + self.alpha * size as f64).ln();
+                *b -= (n + alpha * size as f64).ln();
             }
         }
         let mut out = Matrix::zeros((x.nrows(), self.labels.len()));
@@ -158,10 +177,10 @@ impl CategoricalModel {
                     }
                     if let Some(counts) = self.counts[j].get(&code) {
                         for (s, &c) in scores.iter_mut().zip(counts) {
-                            *s += (c + self.alpha).ln();
+                            *s += (c + alpha).ln();
                         }
                     } else {
-                        scores += self.alpha.ln();
+                        scores += alpha.ln();
                     }
                 }
                 super::normalize_log(scores)

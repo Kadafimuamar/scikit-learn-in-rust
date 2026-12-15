@@ -25,6 +25,27 @@ theorem smoothed_total (counts : List Nat) (alpha : Nat) :
     simp only [List.map_cons, List.sum_cons, List.length_cons, ih, Nat.add_mul, Nat.one_mul]
     omega
 
+-- A changed cutoff applies only to the second batch. If the cutoff
+-- increases, replaying both batches would lose exactly the old hits in
+-- (low, high]. Smoothing adds a single pseudocount to either numerator.
+theorem retained_hits (early later : List Nat) (low high alpha : Nat)
+    (ordered : low ≤ high) :
+    (early.filter (low < ·)).length + (later.filter (high < ·)).length + alpha =
+    ((early ++ later).filter (high < ·)).length + alpha +
+      (early.filter (fun x => decide (low < x ∧ x ≤ high))).length := by
+  induction early with
+  | nil => simp
+  | cons x xs ih =>
+    simp at ih
+    by_cases a : low < x
+    · by_cases b : high < x
+      · simp [a, b, Nat.not_le.mpr b]
+        omega
+      · simp [a, b, Nat.le_of_not_lt b]
+        omega
+    · have b : ¬high < x := by omega
+      simp [a, b, ih]
+
 -- For one class, store the Bernoulli present/absent likelihood numerators.
 -- The denominator is common to both outcomes of the same feature.
 structure Term where

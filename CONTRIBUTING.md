@@ -4,6 +4,13 @@ Pick a model in the [inventory](docs/estimators.json). Start with a small
 example where you know what should happen. Add a failure case or an independent
 reference comparison. Keep commits focused on one feature.
 
+If you’re new here, a small example, a clearer explanation or a reproducible
+counterexample is a useful contribution. Check the
+[open issues](https://github.com/dmoliveira/scikit-learn-in-rust/issues)
+and leave a short note about what you’re trying so others can coordinate.
+For an experiment, name the question, the baseline and what would count
+as an improvement before running the comparison.
+
 ## Local checks
 
 Use stable Rust and system OpenBLAS for `full`. All project commands are
@@ -75,6 +82,36 @@ otherwise idle machine. Review the generated tables, CSV and JSON under
 `docs/benchmarks/` and update the [benchmark guide](BENCHMARKS.md).
 Keep early performance results out of the main README. Staging uses this saved run, so CI and
 local previews show the same measurements.
+
+## Try one streaming experiment
+
+Start with the [36-reading traffic exercise](docs/streams/README.md#try-your-own-csv).
+The data is in the checkout. Try to predict the next value without
+learning from it first:
+
+```sh
+cargo ml forecast cli/examples/traffic.csv --target vehicles_per_hour --level-scale 6000 --change-scale 120 --time event_s --max-gap 180
+cargo xtask streams scorecard
+```
+
+The first command uses only the order and measurement times in the small
+CSV. The second replays all three sources with the original issue times.
+Pick one row of the scorecard. Can you explain its answer count? For
+example, an update can train the model during warm-up without earning
+a score.
+
+| What changed? | Focused check |
+|---|---|
+| Forecast timing or scoring | `cargo test --locked -p sklearn-bench --bin sklearn-bench streams::` |
+| CSV parsing or restart | `cargo test --locked -p sklearn-cli --test stream_series` |
+| A study or its archived evidence | `cargo xtask streams verify` |
+| Agreement with scikit-learn | `cargo xtask reference stream_reference` |
+
+For a speed change, [save a before/after pair](benchmarks/fixtures/README.md)
+using identical observations. Share the commands, revision, thread count,
+score differences and slower cases too. Timings in a replay belong to
+the recording host; use `streams bench` to measure your checkout.
+New observations and multi-hour trials are opt-in.
 
 ## Preview the playbook
 

@@ -1,0 +1,7 @@
+cargo xtask reference alarm_replay
+Rust 1.100.1 • scikit-learn 1.10.0 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+
+running 1 test
+test sgd_before_and_after_reset_at_each_window_boundary ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 2.05s

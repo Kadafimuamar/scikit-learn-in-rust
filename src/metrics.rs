@@ -1,15 +1,28 @@
 //! Pairwise kernels, classification and regression scores. `native` is available in both configurations.
 //! `full` also retains the original FerroLearn metric signatures at module level.
+mod average_precision;
+mod batch_errors;
+mod binary_calibration;
+mod binary_log_loss;
+mod binary_ranking;
 mod classification_stats;
 pub(crate) mod deviance;
 pub mod pairwise;
 mod regression_stats;
+mod rolling_error_rank;
 #[cfg(feature = "full")]
 pub use ferrolearn_metrics::*;
 #[cfg(not(feature = "full"))]
 pub use native::*;
 
 pub mod native {
+    pub use super::average_precision::average_precision_score;
+    use super::batch_errors::Loss;
+    pub use super::binary_calibration::{
+        BinaryCalibration, BrierDecomposition, ReliabilityBin, brier_score_loss,
+    };
+    pub use super::binary_log_loss::{BinaryLogLoss, binary_log_loss};
+    pub use super::binary_ranking::{BinaryThreshold, DiscreteBinaryRanking};
     pub use super::classification_stats::ClassificationStats;
     pub use super::deviance::{
         d2_tweedie_score, d2_tweedie_score_with_sample_weight, mean_gamma_deviance,
@@ -19,6 +32,7 @@ pub mod native {
         RegressionMetric, RegressionStats, explained_variance_score,
         mean_absolute_percentage_error, mean_pinball_loss, r2_score,
     };
+    pub use super::rolling_error_rank::RollingErrorRank;
     use crate::{Labels, Result, Vector};
     use std::collections::BTreeMap;
 
@@ -79,46 +93,29 @@ pub mod native {
         }
         let mut ranked: Vec<_> = scores.iter().copied().zip(actual.iter().copied()).collect();
         ranked.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        let (mut twice_wins, mut negatives) = (0_u128, 0_u128);
-        for group in ranked.chunk_by(|a, b| a.0 == b.0) {
-            let positives = group.iter().filter(|(_, y)| *y == hi).count() as u128;
-            let ties = group.len() as u128 - positives;
-            twice_wins += positives * (2 * negatives + ties);
-            negatives += ties;
-        }
-        let positives = actual.len() as u128 - negatives;
-        Ok(twice_wins as f64 / (2 * positives * negatives) as f64)
+        let groups = ranked.chunk_by(|a, b| a.0 == b.0).map(|group| {
+            let positives = group.iter().filter(|(_, y)| *y == hi).count();
+            [group.len() - positives, positives]
+        });
+        super::binary_ranking::roc_auc_from_counts(actual.len(), groups)
     }
 
-    fn regression(actual: &Vector, predicted: &Vector) -> Result<()> {
-        validate(actual, predicted)?;
-        if actual.iter().chain(predicted).any(|v| !v.is_finite()) {
-            return Err("expected finite targets");
-        }
-        Ok(())
-    }
-
+    /// Mean absolute residual. Returns an error if the mean overflows `f64`.
     pub fn mean_absolute_error(actual: &Vector, predicted: &Vector) -> Result<f64> {
-        regression(actual, predicted)?;
-        Ok(actual
-            .iter()
-            .zip(predicted)
-            .map(|(a, b)| (a - b).abs())
-            .sum::<f64>()
-            / actual.len() as f64)
+        validate(actual, predicted)?;
+        Loss::Mae.score(actual, predicted)
     }
 
+    /// Mean squared residual. The mean can round to zero or return an overflow
+    /// error even when [`root_mean_squared_error`] is finite and nonzero.
     pub fn mean_squared_error(actual: &Vector, predicted: &Vector) -> Result<f64> {
-        regression(actual, predicted)?;
-        Ok(actual
-            .iter()
-            .zip(predicted)
-            .map(|(a, b)| (a - b).powi(2))
-            .sum::<f64>()
-            / actual.len() as f64)
+        validate(actual, predicted)?;
+        Loss::Mse.score(actual, predicted)
     }
 
+    /// Root mean squared residual. Only the root needs to fit in `f64`.
     pub fn root_mean_squared_error(actual: &Vector, predicted: &Vector) -> Result<f64> {
-        mean_squared_error(actual, predicted).map(f64::sqrt)
+        validate(actual, predicted)?;
+        Loss::Rmse.score(actual, predicted)
     }
 }

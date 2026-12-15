@@ -35,6 +35,7 @@ Rust experience required. Pick a question and change one thing at a time:
 | [🌐 How does a model draw a boundary?](https://dmoliveira.github.io/scikit-learn-in-rust/#models/knn) | Rotate the 3D surface and change the number of neighbors. Which predictions change first? |
 | [📉 What does regularization cost?](https://dmoliveira.github.io/scikit-learn-in-rust/#lab) | Increase the ridge penalty and watch the fitted line and residuals. |
 | [🧭 Why center the data?](https://dmoliveira.github.io/scikit-learn-in-rust/#projection) | Shift the points and compare PCA with truncated SVD. |
+| [⏱ Can a model beat the last reading?](https://dmoliveira.github.io/scikit-learn-in-rust/streams/) | Replay a sensor forecast. See how the model adapts when the rule changes. |
 | [🦀 How do I implement it?](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook) | Switch between Rust and Python examples, then try changing the input locally. |
 
 [All visual notebooks](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks) ·
@@ -181,6 +182,16 @@ For classification, use `cargo ml fit gaussian-nb train.csv target/classes.json
 test.csv --proba` writes a CSV with one column per class. `score` reports
 accuracy. Run `cargo ml --help` for the full list.
 
+To forecast the next reading in a series, try the [traffic exercise](docs/streams/README.md#try-your-own-csv).
+The model scores each answer before learning from it.
+
+```sh
+cargo ml forecast cli/examples/traffic.csv --target vehicles_per_hour --level-scale 6000 --change-scale 120 --time event_s --max-gap 180
+```
+
+Replace `forecast` with `changes` to estimate the probability that the
+next reading will differ. [Inspect the first prediction and pause between files →](docs/streams/README.md#will-the-next-reading-change)
+
 For unlabeled numeric data, cluster by visits and orders. The first batch
 must have at least as many rows as clusters. Each batch updates the model
 once, so its size and the input order affect the result.
@@ -220,8 +231,13 @@ exports use Chrome or Chromium. [Setup and all commands →](CONTRIBUTING.md)
 ### Save and resume training
 
 Enable `--features serde` to checkpoint `RidgeStats`, `StandardScaler`,
-`GaussianNB` or `MiniBatchClusters`. Each supports `partial_fit` after
-loading. Mini-batch clustering saves the random generator and effective
+`GaussianNB`, `MiniBatchClusters`, `SgdRegressorFit`, `SgdClassifierFit`,
+`RegressionStats`, `ClassificationStats` or `BinaryCalibration`.
+Each supports `partial_fit` after loading. [Online classification](docs/streams/online.md#7-what-survives-a-restart)
+preserves the class order and every binary solver’s learning clock.
+[Online regression](docs/streams/README.md#resume-an-online-model)
+saves the last iterate separately from the prediction average.
+Mini-batch clustering saves the random generator and effective
 center weights so reassignment can resume with the same sequence of draws.
 For lossless JSON round trips enable
 `serde_json`’s `float_roundtrip` feature. [Round-trip checks](tests/checkpoints.rs)

@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101417">
+  <meta name="description" content="Replay weather, traffic and bike forecasts, follow an online model through a sudden change, and inspect hours of latency measurements in Rust.">
+  <title>Can you beat the last reading? · Scikit-learn in Rust</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#replay">Skip to the replay</a>
+  <header>
+    <nav class="wrap" aria-label="Streaming lesson">
+      <a class="brand" href="../"><span>↖</span> Scikit-learn in Rust</a>
+      <a href="#replay">Replay</a><a href="#drift">Drift</a><a href="#load">Load</a><a href="#repeat">Reproduce</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div class="tag">Field notes / Online learning</div>
+      <h1>Can you beat the<br><em>last reading?</em></h1>
+      <p>A road sensor just reported 192 vehicles per hour. Your simplest forecast is 192 again. Try to beat it with a model that learns from every new answer.</p>
+      <p class="note">New to online learning? <a href="../streaming-lesson.html">Walk through one update in Rust →</a></p>
+      <p id="status" role="status">Loading the recorded experiment…</p>
+      <noscript><p>Enable JavaScript to play the charts, or <a href="README.md">read the experiment notes</a>.</p></noscript>
+    </div>
+
+    <!-- offline lesson -->
+    <section id="replay" aria-labelledby="replay-title">
+      <div class="tag">01 / Public observations · archived replay</div>
+      <h2 id="replay-title">Make a prediction. <em>Then</em> look.</h2>
+      <p>At each step the orange forecast was already on record before the target time. Drag the slider to see when the answer arrived. This page reads saved results and never contacts the sensors.</p>
+      <button type="button" id="try-forecast" aria-haspopup="dialog" disabled>Try a forecast →</button>
+      <dialog id="practice" aria-labelledby="practice-title">
+        <div class="controls">
+          <span class="tag" id="practice-source"></span>
+          <button id="practice-close" type="button" class="secondary">Close</button>
+        </div>
+        <h3 id="practice-title">What would <em>you</em> predict?</h3>
+        <p id="practice-question" aria-live="polite"></p>
+        <p class="note">Latest readings at up to five scored forecast times, oldest first:</p>
+        <p id="practice-history"></p>
+        <form id="practice-form" autocomplete="off">
+          <label><span id="practice-label">Your forecast</span>
+            <input id="practice-input" type="number" step="any" required autofocus>
+          </label>
+          <button type="submit">Reveal</button>
+          <button type="button" id="practice-repeat" class="secondary">Use last reading</button>
+        </form>
+        <p id="practice-answer" role="status"></p>
+        <div id="practice-result" hidden>
+          <table>
+            <caption id="practice-count"></caption>
+            <thead><tr><th>Method</th><th>Guess</th><th>Miss</th><th>MAE</th></tr></thead>
+            <tbody id="practice-scores"></tbody>
+          </table>
+          <p class="note">Miss is this absolute error. MAE is the average of the misses on the questions you answered. Lower is better.</p>
+          <button id="practice-next" type="button">Next forecast →</button>
+        </div>
+        <p class="note">Open-book practice from the middle of the archive. Each new question starts after the previous answer arrives. Change source in the replay to start over. Your guesses stay on this page.</p>
+        <button type="button" id="practice-reset" class="secondary">Start over</button>
+      </dialog>
+      <div class="panel">
+        <div class="controls">
+          <label>Source
+            <select id="feed">
+              <option value="traffic">Espoo · road traffic</option>
+              <option value="weather">New York · air temperature</option>
+              <option value="bikes">Oslo · available bikes</option>
+            </select>
+          </label>
+          <label>Forecast
+            <select id="method">
+              <option value="online">Online SGD</option>
+              <option value="frozen">Frozen SGD</option>
+              <option value="persistence">Last reading</option>
+            </select>
+          </label>
+          <span class="key"><b>Forecast</b> <i>Observed</i></span>
+        </div>
+        <svg id="trace" role="img" aria-label="Forecast and observation around the selected target, in UTC"></svg>
+        <div class="player">
+          <button id="play" type="button" aria-controls="target" disabled>Play</button>
+          <input id="target" type="range" aria-label="Scored target" min="1" max="1" value="1" disabled>
+          <output id="position" for="target"></output>
+        </div>
+        <div class="clocks">
+          <div>Forecast issued<strong id="issued"></strong></div>
+          <div>Target measured<strong id="measured"></strong></div>
+          <div>Answer received<strong id="received"></strong></div>
+        </div>
+        <p class="note" id="lead"></p>
+      </div>
+      <div class="split">
+        <div>
+          <h3>Was learning worth it?</h3>
+          <p id="comparison"></p>
+          <p>The <b>online</b> model predicts a change from the latest value. It sees two features: that value and its last change. The <b>frozen</b> model uses the same inputs but keeps its weights after 12 updates. <b>Last reading</b> always predicts zero change.</p>
+        </div>
+        <div>
+          <table>
+            <caption id="scope">Shared targets only</caption>
+            <thead><tr><th>Method</th><th>Here</th><th>MAE</th><th>RMSE</th></tr></thead>
+            <tbody id="scores"></tbody>
+          </table>
+          <p class="note">“Here” is one forecast. MAE averages absolute misses over all shared targets. RMSE gives large misses more weight. Lower is better for both.</p>
+        </div>
+      </div>
+      <details id="sensitivity-panel" hidden>
+        <summary>Could one half hour change the result?</summary>
+        <p>Leave one group of forecasts out of the score. Keep every prediction and every training update. A negative difference means the model beat the last reading on mean absolute error.</p>
+        <div class="controls">
+          <label>Compare with last reading
+            <select id="sensitivity-method">
+              <option value="online">Online SGD</option>
+              <option value="frozen">Frozen SGD</option>
+            </select>
+          </label>
+          <button type="button" id="sensitivity-jump">Largest change</button>
+        </div>
+        <p class="key"><b>Without this block</b> <i>All targets</i> <span>Tie</span></p>
+        <svg id="sensitivity-plot" role="img" aria-label="Mean absolute error difference when each half hour is omitted from scoring"></svg>
+        <div class="player">
+          <input id="sensitivity-index" type="range" min="1" max="1" value="1" aria-label="Half hour of forecast issues to omit">
+          <output id="sensitivity-position" for="sensitivity-index"></output>
+        </div>
+        <table>
+          <caption id="sensitivity-caption"></caption>
+          <thead><tr><th>Scored</th><th>Targets</th><th>Online Δ</th><th>Frozen Δ</th></tr></thead>
+          <tbody id="sensitivity-scores"></tbody>
+        </table>
+        <p id="sensitivity-answer" aria-live="polite"></p>
+        <p class="note">We explored this after seeing data. The range describes this recording, not uncertainty about future performance. Each remaining target counts once. Gaps in the orange line mean there was nothing to remove or nothing left to score.</p>
+        <p class="files"><a href="sensitivity.json" download>All half hours ↓</a> <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/122">Method ↗</a></p>
+        <pre><code>cargo xtask streams sensitivity</code></pre>
+      </details>
+      <details id="split-panel" hidden>
+        <summary>Would a different learning rate help later?</summary>
+        <p>We replayed two possible learning rates on the same stream. A higher rate gives the newest error more influence. Choose using only early answers, then test on forecasts issued after that choice. Both models keep learning.</p>
+        <p id="selection"></p>
+        <table>
+          <caption id="later"></caption>
+          <thead><tr><th>Rate</th><th>Early MAE</th><th>Later MAE</th><th>Later RMSE</th></tr></thead>
+          <tbody id="holdout"></tbody>
+        </table>
+        <p class="note">✓ marks the choice made on early data. Are the later errors consistent with that choice? Switch the source above to try another feed.</p>
+      </details>
+      <details id="change-panel" hidden>
+        <summary>What happens when the reading stays the same?</summary>
+        <p id="change-scope"></p>
+        <label>How should we count the errors?
+          <select id="cost">
+            <option value="contribution">Contribution to overall MAE</option>
+            <option value="mae">MAE within each group</option>
+          </select>
+        </label>
+        <table>
+          <caption id="cost-unit"></caption>
+          <thead><tr><th>Target</th><th>Count</th><th>Online</th><th>Frozen</th><th>Last</th></tr></thead>
+          <tbody id="groups"></tbody>
+        </table>
+        <p id="denominator" class="note"></p>
+        <p class="note">We can only sort these targets <b>after</b> seeing the answer. The learner did not know which readings would change. An unchanged value at a new timestamp is a fresh observation.</p>
+      </details>
+      <details id="probability-panel" hidden>
+        <summary>Can we tell in advance if the reading will change?</summary>
+        <p>Suppose only one in ten readings changes. Always saying “no change” gets 90% right and misses every change. What if we ask for a probability instead?</p>
+        <p id="probability-scope"></p>
+        <div class="player">
+          <input id="probability-index" type="range" aria-label="Question about the next reading" min="1" max="1" value="1">
+          <output id="probability-position" for="probability-index"></output>
+        </div>
+        <p id="probability-question"></p>
+        <button id="reveal" type="button" aria-controls="answer" aria-expanded="false">Reveal answer</button>
+        <p id="answer" aria-live="polite" hidden></p>
+        <p class="note">We call a change only above 50%. F1 balances how often these calls are right and how many changes we catch. The Brier score averages squared errors using the full probability. Predicting 80% costs 0.04 if the value changes and 0.64 if it stays the same. Lower is better.</p>
+        <table>
+          <caption id="probability-caption"></caption>
+          <thead><tr><th>Method</th><th>Brier</th><th>Accuracy</th><th>F1</th></tr></thead>
+          <tbody id="probability-scores"></tbody>
+        </table>
+        <p id="probability-result"></p>
+        <div class="controls">
+          <label>Reliability by predicted probability
+            <select id="probability-model">
+              <option value="online">Online SGD</option>
+              <option value="frequency">Running frequency</option>
+              <option value="no_change">No change</option>
+            </select>
+          </label>
+          <span class="key"><b>Predicted</b> <i>Observed</i></span>
+        </div>
+        <p id="probability-hits"></p>
+        <div id="reliability-bins" role="list" aria-label="Mean prediction and observed change rate by probability group"></div>
+        <p class="note">If a group averages a 30% prediction, did about three in ten actually change? Each line uses only that group’s answers. We put exact boundary values in the lower group. The counts matter: a handful of examples can give a very noisy fraction.</p>
+        <details id="brier-panel">
+          <summary>Can two forecasts have the same bars but different scores?</summary>
+          <p>Suppose the first reading repeats and the second changes. Forecasts of 45% and 55% both land in the 40–60% group. Both bars show 50%. Try swapping which question gets the higher probability.</p>
+          <div class="controls">
+            <button id="brier-swap" type="button" aria-pressed="false">Swap forecasts</button>
+            <span id="brier-pair" aria-live="polite"></span>
+          </div>
+          <p class="note">Giving each question the group average would cost 0.2500 either way. In the recording, compare each forecast with its own group average. Switch the method above to see how much the bars leave out.</p>
+          <table>
+            <caption id="brier-caption"></caption>
+            <thead><tr><th>Score calculation</th><th>Value</th></tr></thead>
+            <tbody id="brier-parts"></tbody>
+          </table>
+          <p id="brier-gap"></p>
+          <p class="note"><b>Uncertainty</b> is the loss of guessing the overall change rate. Subtract <b>resolution</b> because some groups change more often than others. Add <b>reliability error</b> for gaps between predicted and observed rates in each group. Each answer counts equally. Using the original probabilities can move the score in either direction.</p>
+        </details>
+        <p class="note">The running frequency starts with one change and one repeat, then counts only answers already received. All three methods face the same questions. <a href="changes.json" download>Probabilities and answers ↓</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/80">Experiment plan ↗</a></p>
+        <pre><code>cargo xtask streams changes</code></pre>
+      </details>
+      <details id="recent-panel" hidden>
+        <summary>Do we need the whole night or just 32 answers?</summary>
+        <p>Slide one question forward. An answer enters on the right. Once the strip is full, the oldest answer on the left leaves. Would you trust this shorter history if the pace of change picked up?</p>
+        <p id="recent-scope"></p>
+        <div class="player">
+          <input id="recent-index" type="range" aria-label="Change question and its earlier answers" min="1" max="1" value="1">
+          <output id="recent-position" for="recent-index"></output>
+        </div>
+        <div id="recent-history" role="img"></div>
+        <p class="note">Mint bar: changed. Orange dash: repeated. A discarded question adds neither. Both counts start with one extra change and one extra repeat.</p>
+        <p id="recent-question"></p>
+        <p id="recent-answer" class="note"></p>
+        <table>
+          <caption id="recent-caption"></caption>
+          <thead><tr><th>History</th><th>Brier</th><th>Log loss</th><th>AP</th></tr></thead>
+          <tbody id="recent-scores"></tbody>
+        </table>
+        <p class="note">Lower Brier and log loss are better. Log loss charges more for a confident mistake. Average precision (AP) rewards ranking actual changes high, even if every probability is below 50%. Higher is better. A constant score ranks everyone together and gives the change rate. A dash means no answers, or no changes to rank.</p>
+        <p id="recent-result"></p>
+        <table>
+          <caption>By issue time · negative Δ favors recent answers</caption>
+          <thead><tr><th>Minutes</th><th>Changes / scored</th><th>Δ Brier</th></tr></thead>
+          <tbody id="recent-blocks"></tbody>
+        </table>
+        <p class="note">The highlighted block contains the selected question. The overall score gives every eligible question the same weight. Short blocks can move a lot with just a few surprises. <a href="recent.json" download>Questions, history and results ↓</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/93">Experiment plan ↗</a></p>
+        <h3 id="thresholds">When would you call a change?</h3>
+        <p>Keep the last-32 probabilities. Imagine a false alarm costs one point and missing a change costs three. Predict a change only when its probability is <strong>above</strong> your cutoff. A tie counts as a forecast of no change.</p>
+        <div class="player">
+          <input id="alert-cut" type="range" min="0" max="100" value="50" aria-label="Decision cutoff, percent">
+          <output id="alert-position" for="alert-cut"></output>
+        </div>
+        <table>
+          <caption id="alert-caption"></caption>
+          <thead><tr><th>Actual</th><th>No alert</th><th>Alert</th></tr></thead>
+          <tbody id="alert-matrix"></tbody>
+        </table>
+        <p id="alert-answer" aria-live="polite"></p>
+        <div class="controls">
+          <button type="button" id="alert-half">Try 50%</button>
+          <button type="button" id="alert-quarter">Try 25%</button>
+        </div>
+        <p class="note">Why 25%? If you trust the forecast <code>p</code>, the expected cost of an alert is <code>1 − p</code>. Silence costs <code>3p</code>. At 25% they tie. Try both cutoffs on bikes. This exercise uses known answers; it cannot tell us which cutoff will work best tomorrow. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/124">How ties are counted ↗</a></p>
+        <p>Try <code>cargo ml changes --recent</code> on an ordered CSV. Once the history fills, there are only 33 possible probabilities. Two counts per probability suffice for exact recent AP. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#what-if-we-only-remember-32-answers">Try a 36-row example ↗</a></p>
+        <pre><code>cargo xtask streams recent --thresholds</code></pre>
+      </details>
+      <details id="gaussian-panel" hidden>
+        <summary>Can the same clue make us too confident?</summary>
+        <p>Start with even odds of a change. Imagine a clue that is four times as likely before a change as before a repeat. What happens if we count the same clue twice, as if the copy were independent?</p>
+        <div class="player">
+          <label for="likelihood">Likelihood ratio</label>
+          <input id="likelihood" type="range" min="1" max="10" value="4">
+          <output id="odds" for="likelihood"></output>
+        </div>
+        <div id="clues">
+          <div>Once<span></span><output for="likelihood"></output></div>
+          <div>Twice<span></span><output for="likelihood"></output></div>
+        </div>
+        <p id="clue-cost" class="note"></p>
+        <p>What if the clue has a likelihood ratio of exactly 1? Set the slider to 1. Neither class gains ground. A sensor that always read zero during training is one example. If it suddenly reads 10,000, the two likelihoods may both be tiny. In floating-point arithmetic, adding the same huge penalty can erase the useful clues. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/online.md#when-can-a-sensor-erase-a-prediction">See the Rust example ↗</a></p>
+        <p><strong>Now try the recorded questions.</strong> Gaussian naive Bayes estimates how typical each input is before a change or a repeat. It multiplies those likelihoods with each class’s prior. Two inputs here are related: the size of the last change already tells us whether anything changed.</p>
+        <p id="gaussian-scope"></p>
+        <div class="player">
+          <input id="gaussian-index" type="range" aria-label="Gaussian change question" min="1" max="1" value="1">
+          <output id="gaussian-position" for="gaussian-index"></output>
+        </div>
+        <p id="gaussian-question"></p>
+        <p class="note" id="gaussian-input"></p>
+        <button id="gaussian-worst" type="button">Largest Gaussian error</button>
+        <p id="gaussian-answer"></p>
+        <table>
+          <caption id="gaussian-caption"></caption>
+          <thead><tr><th>Model</th><th>Brier</th><th>Log loss</th><th>Confident<br>errors</th></tr></thead>
+          <tbody id="gaussian-scores"></tbody>
+        </table>
+        <p class="note">A confident error means the model gave the actual outcome a chance of 5% or less. Log loss uses natural logarithms and clips probabilities just inside zero and one. Lower is better for all three columns.</p>
+        <p id="gaussian-result"></p>
+        <table>
+          <caption>By issue time · negative Δ favors Gaussian</caption>
+          <thead><tr><th>Minutes</th><th>Changes / scored</th><th>Δ Brier</th></tr></thead>
+          <tbody id="gaussian-blocks"></tbody>
+        </table>
+        <p class="note">Every scored question has equal weight. The button picks an extreme example after scoring. The recording cannot tell us whether related inputs caused its error. <a href="gaussian.json" download>Inputs, questions and answers ↓</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/102">Experiment plan ↗</a></p>
+        <pre><code>cargo xtask streams gaussian</code></pre>
+      </details>
+      <details id="blend-panel" hidden>
+        <summary>Should we split the difference?</summary>
+        <p>Two models disagree. Try averaging their probabilities, then move the weight toward either one. Can a model learn a useful weight from earlier answers?</p>
+        <p id="blend-scope"></p>
+        <p class="key"><b>Weight on last 32</b> <i>Equal split</i></p>
+        <svg id="blend-plot" role="img" aria-label="Weight learned before each issue, compared with a fixed half"></svg>
+        <div class="player">
+          <input id="blend-index" type="range" aria-label="Blended forecast question" min="1" max="1" value="1">
+          <output id="blend-position" for="blend-index"></output>
+        </div>
+        <p id="blend-question"></p>
+        <div class="player">
+          <label for="blend-weight">Your weight on last 32</label>
+          <input id="blend-weight" type="range" min="0" max="100" value="50">
+          <output id="blend-share" for="blend-weight"></output>
+        </div>
+        <table>
+          <caption>Chance of change · lower Brier is better</caption>
+          <thead><tr><th>Method</th><th>Chance</th><th>Loss here</th><th>Brier</th></tr></thead>
+          <tbody id="blend-scores"></tbody>
+        </table>
+        <p id="blend-answer"></p>
+        <p class="note">Your slider explores one question with the answer visible. The two recorded blends used only earlier information. The equal split always saves a quarter of the squared disagreement over the average of the two losses. It can still lose to either model.</p>
+        <p id="blend-result"></p>
+        <p class="note">A one-coefficient Ridge fit starts at half and keeps updating. We fixed this rule before the last hour after seeing earlier data. <a href="blend.json" download>Weights and paired answers ↓</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/120">Experiment plan ↗</a></p>
+        <p>Try <code>--blend-from-row 13 --score-from-row 25</code> on <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#learn-a-weight-from-earlier-answers">36 traffic readings</a>. When the first score counts, how many answers have already trained the weight?</p>
+        <pre><code>cargo xtask streams blend</code></pre>
+      </details>
+      <details id="warning-panel" hidden>
+        <summary>How much time did we have to act?</summary>
+        <p>Suppose the next reading was measured 40 seconds after our forecast, then took 25 seconds to arrive. We waited 65 seconds for the answer, but had only 40 seconds of warning.</p>
+        <p id="warning-scope"></p>
+        <table>
+          <caption id="warning-unit"></caption>
+          <thead><tr><th>Lead ≥</th><th>Kept</th><th>Arrival</th><th>Online</th><th>Frozen</th><th>Last</th></tr></thead>
+          <tbody id="warning"></tbody>
+        </table>
+        <p class="note"><b>Kept</b> counts forecasts with enough time before measurement. <b>Arrival</b> shows how many would appear to qualify if we counted the delay too. Only the kept targets enter the scores. A dash means none qualified.</p>
+        <p class="note">Longer leads are a subset of shorter ones. The model learns from all eligible answers. We can only check the actual lead afterward. For traffic the timestamp marks a rolling five-minute flow reading, so some vehicles have already passed.</p>
+      </details>
+      <details id="horizon-panel" hidden>
+        <summary>What if we need a full five minutes of warning?</summary>
+        <p>Change the question. Instead of predicting the next reading and checking its lead afterward, train on the first measurement 300–390 seconds after each forecast. For traffic this puts the whole five-minute flow window at or after issue time.</p>
+        <p id="horizon-counts"></p>
+        <div class="player">
+          <input id="horizon-index" type="range" aria-label="Five-minute forecast, including unanswered issues" min="1" max="1" value="1">
+          <output id="horizon-position" for="horizon-index"></output>
+        </div>
+        <p id="horizon-example"></p>
+        <table>
+          <caption id="horizon-unit"></caption>
+          <thead><tr><th>Method</th><th>Here</th><th>MAE</th><th>RMSE</th></tr></thead>
+          <tbody id="horizon-scores"></tbody>
+        </table>
+        <p class="note">An answer can resolve more than one forecast. We score each issue once. The learner used rate 0.05 from the start and the original issue clocks. This offline experiment predicts different targets from the next-reading task above. <a href="horizon.json" download>Every later issue ↓</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/64">Experiment plan ↗</a></p>
+      </details>
+      <details id="band-panel" hidden>
+        <summary>How wide should a forecast be?</summary>
+        <p>Suppose our forecast is 60. If our past errors suggest a radius of 12, we give a range of 48–72. A wider band catches more answers but tells us less. How does the balance change when we use recent errors?</p>
+        <p id="band-scope"></p>
+        <div class="controls">
+          <label>Center
+            <select id="band-model">
+              <option value="online">Online SGD</option>
+              <option value="persistence">Last reading</option>
+            </select>
+          </label>
+          <span class="key"><b>Forecast</b> <i>Observed</i></span>
+        </div>
+        <div id="bands" role="list" aria-label="Two prediction ranges for the same question"></div>
+        <div class="player">
+          <input id="band-index" type="range" aria-label="Forecast with both ranges" min="1" max="1" value="1">
+          <output id="band-position" for="band-index"></output>
+        </div>
+        <p id="band-example"></p>
+        <table>
+          <caption id="band-unit"></caption>
+          <thead><tr><th>Band</th><th>Covered</th><th>Width</th><th>Score</th></tr></thead>
+          <tbody id="band-scores"></tbody>
+        </table>
+        <p id="band-result"></p>
+        <p class="note">For each method, take the second-largest absolute error among the first 19 answers (fixed) or the latest 19 (rolling). Only answers already received at issue time qualify. A score charges the full width plus 20 times the distance outside the band. Lower is better.</p>
+        <details id="endpoint-panel">
+          <summary>Which end of the band missed?</summary>
+          <p>A reading can fall below the lower limit or rise above the upper one. The score has two parts too. For the lower limit, charge 19 per unit below it and 1 per unit above. Reverse those prices for the upper limit.</p>
+          <p>Try 75 with limits 48 and 72. The lower end costs 27, the upper costs 19 × 3 = 57. Together that’s 84, exactly the width of 24 plus 20 × 3 for the miss.</p>
+          <table>
+            <caption id="endpoint-caption"></caption>
+            <thead><tr><th>Band</th><th>Below /<br>above</th><th>Lower<br>cost</th><th>Upper<br>cost</th></tr></thead>
+            <tbody id="endpoint-costs"></tbody>
+          </table>
+          <p class="note">Costs are 20 times the mean pinball losses at 5% and 95%. Each column includes every answer, including readings inside the band. The two costs sum to the mean score before rounding. Ties count as covered. <a href="endpoints.json" download>Endpoint losses ↓</a></p>
+          <pre><code>cargo xtask streams intervals --endpoints</code></pre>
+        </details>
+        <p class="note">We aimed for 90% coverage. These readings depend on each other and the model changes, so future coverage can differ. <a href="intervals.json" download>Every radius and clock ↓</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/76">Experiment plan ↗</a></p>
+        <p>Try it on the short traffic CSV. Why are the widths blank until issue 32? Look for the first row with 19 earlier answers. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#try-it-on-a-csv">Work through a miss ↗</a></p>
+        <pre><code>cargo ml forecast cli/examples/traffic.csv --target vehicles_per_hour --level-scale 6000 --change-scale 120 --time event_s --max-gap 180 --bands --trace target/short-bands.csv
+cargo xtask streams intervals</code></pre>
+      </details>
+      <details id="traffic-panel" hidden>
+        <summary>Does remembering five minutes of traffic help?</summary>
+        <p>Each flow reading covers five minutes. Adjacent readings can count many of the same vehicles. What if the model also saw how much traffic changed over a whole window?</p>
+        <p id="lag-rule"></p>
+        <label>When was the forecast issued?
+          <select id="lag-block"><option value="">All test forecasts</option></select>
+        </label>
+        <table>
+          <caption id="lag-scope"></caption>
+          <thead><tr><th>Method</th><th>MAE</th><th>RMSE</th></tr></thead>
+          <tbody id="lag-scores"></tbody>
+        </table>
+        <p id="lag-example" class="note"></p>
+        <p class="note">The extra feature was tested offline. Both learners used a fixed rate of 0.05, independent of the earlier rate exercise. Compare different half hours: a win in one block can disappear in the next. <a href="traffic.json" download>Every matched forecast ↓</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/55">Experiment plan ↗</a></p>
+      </details>
+      <details>
+        <summary>What was skipped? How fresh were the readings?</summary>
+        <p id="quality"></p>
+        <p id="age"></p>
+        <table>
+          <caption>Capture timings · original calls</caption>
+          <thead><tr><th>Step</th><th>Calls</th><th>p50</th><th>p95</th><th>p99</th></tr></thead>
+          <tbody id="calls"></tbody>
+        </table>
+        <p class="note">Fetch includes the request, decompression and parsing. Estimator clocks cover only the trained online prediction or one update. A replay preserves these clocks.</p>
+      </details>
+      <details>
+        <summary>How does a delayed answer train the model?</summary>
+        <p>Save the features, last value and forecast together. When the target arrives, score the saved forecast first. Then train on the observed change, using the saved features. A forecast issued at or after its target time never scores or trains.</p>
+        <p>Temperature arrives several minutes late, so we predict three six-minute ticks ahead. The other targets are the next accepted readings, at variable intervals. A missing temperature tick or a gap over three minutes in the other streams clears pending forecasts, keeping learned weights.</p>
+        <p>Let <code>c</code> be the observed change and <code>d</code> the predicted change. Compared with repeating the last value, the extra squared error is <code>(d − c)² − c² = d(d − 2c)</code>. Predicting the right direction can still lose if you overshoot by too much.</p>
+      </details>
+    </section>
+
+    <section id="drift" aria-labelledby="drift-title">
+      <div class="tag">02 / Controlled experiment · synthetic data</div>
+      <h2 id="drift-title">What if the rule <em>flips?</em></h2>
+      <p>Keep drawing the same kinds of inputs. After row 1,024, change the first coefficient from +2 to −2. This is <b>concept drift</b>: the same features now imply a different answer. The learner gets no warning.</p>
+      <div id="drift-example">
+      <div class="panel">
+        <div class="controls">
+          <span class="key"><b>Online</b> <i>Frozen</i> <span>Last value</span></span>
+          <span class="note">RMSE · log scale · 64 rows per point</span>
+        </div>
+        <svg id="shift" role="img" aria-label="Error by block before and after the coefficient change"></svg>
+        <div class="player">
+          <button id="flip" type="button">To shift</button>
+          <input id="block" type="range" aria-label="Error window" min="1" max="1" value="1">
+          <output id="rows" for="block"></output>
+        </div>
+        <p id="errors"></p>
+      </div>
+      <p id="recovery"></p>
+      </div>
+      <p>The frozen weights come from the first 512 labels. Here each input is independent, so repeating the last target is a weak baseline. The chart uses seed 42 and a learning rate of 0.05. A simulated reversal does not establish that a real feed changed its rule.</p>
+      <details id="seed-panel" hidden>
+        <summary>Does a bigger step help on other draws?</summary>
+        <p>We ran the same reversal 32 times. Each pair saw identical features and noise. The larger step gives the most recent error more influence. Compare the first 64 labels after the change with the last 64.</p>
+        <label>Compare learning rates
+          <select id="seed"><option value="">Median across seeds</option></select>
+        </label>
+        <table>
+          <caption>Online RMSE · labels needed to recover</caption>
+          <thead><tr><th>Rate</th><th>Before</th><th>Shock</th><th>End</th><th>Labels</th></tr></thead>
+          <tbody id="draws"></tbody>
+        </table>
+        <p id="tradeoff"></p>
+        <p class="note">The final errors are close. A larger step can also make the learner more sensitive to noise. These draws change the sample, not the type of drift. <a href="drift-seeds.json">Inspect all 32 pairs</a>.</p>
+      </details>
+      <details id="batch-panel" hidden>
+        <summary>What if the answers come in batches?</summary>
+        <p>Imagine measuring one item at a time but waiting for the lab to return a whole tray of results. The first forecast in a tray has all previous labels. The last one is missing every earlier result in that tray.</p>
+        <div class="controls">
+          <label>Answers per delivery <select id="batch-size"></select></label>
+          <label>Draw <select id="batch-seed"><option value="">Median across seeds</option></select></label>
+        </div>
+        <p class="key"><b>Delayed</b><i>Immediate</i>RMSE · log scale</p>
+        <svg id="batch-plot" role="img" aria-label="Error for delayed labels and immediate labels across the same 64-row windows"></svg>
+        <table>
+          <caption>RMSE · rows forecast before recovery</caption>
+          <thead><tr><th>Labels</th><th>Before</th><th>Shock</th><th>End</th><th>Rows</th></tr></thead>
+          <tbody id="batch-scores"></tbody>
+        </table>
+        <p id="batch-missing"></p>
+        <p id="batch-result"></p>
+        <p class="note">The models have exactly the same weights after each delivery. Predictions already made cannot benefit from those updates. Try moving the first delivery from 64 to 32: now the rule flips halfway through a tray. Recovery counts predictions since the flip, even if the scores became available later. <a href="drift-batches.json" download>All five schedules ↓</a></p>
+      </details>
+      <details id="alarm-panel" hidden>
+        <summary>Does a big miss mean we should start over?</summary>
+        <p>After warm-up, check every 16 answers. If the last two groups both had RMSE above 0.04, discard the model once. Its replacement starts at zero on the <b>next</b> row. Try a sudden reversal, then a brief burst of noise. Can the alarm tell them apart?</p>
+        <div class="controls">
+          <label>After row 1,024
+            <select id="alarm-case">
+              <option value="abrupt">Sudden reversal</option>
+              <option value="gradual">Gradual reversal</option>
+              <option value="noise">Brief noise spike</option>
+              <option value="stable">No change</option>
+            </select>
+          </label>
+          <label>Same random inputs <select id="alarm-seed"></select></label>
+        </div>
+        <p class="key"><b>Reset once</b><i>Continue</i><span>Threshold</span>RMSE · log scale</p>
+        <svg id="alarm-plot" role="img" aria-label="Prediction errors with and without a reset across 16-answer groups through row 1,280"></svg>
+        <div class="player">
+          <button id="alarm-jump" type="button">To alarm</button>
+          <input id="alarm-block" type="range" aria-label="Last answer in this group" min="1" max="1" value="1">
+          <output id="alarm-row" for="alarm-block"></output>
+        </div>
+        <p id="alarm-current" aria-live="polite"></p>
+        <table>
+          <caption>Selected seed · RMSE across 256 rows</caption>
+          <thead><tr><th>Policy</th><th>1,025–1,280</th><th>1,793–2,048</th></tr></thead>
+          <tbody id="alarm-scores"></tbody>
+        </table>
+        <p id="alarm-outcome"></p>
+        <p id="alarm-total"></p>
+        <p class="note">We counted a signal as false when the slope had not changed. These examples use one rule and one noise distribution. The 32 paired draws include every missed and false alarm. <a href="drift-alarms.json" download>All four experiments ↓</a></p>
+      </details>
+    </section>
+
+    <!-- end offline lesson -->
+    <section id="load" aria-labelledby="load-title">
+      <div class="tag">03 / Synthetic load · no network</div>
+      <h2 id="load-title">Fast calls, <em>late answers?</em></h2>
+      <p>At a fixed pace, time starts when work is due. The process may still be asleep. Compare that delay with the time inside the estimator. Switch to the short unpaced run to see how the same loop behaves without a schedule.</p>
+      <div id="load-example">
+      <div class="panel">
+        <div class="controls">
+          <label>Run
+            <select id="run"><option value="paced">Original · 9 hours</option><option value="optimized">Optimized · 6 hours</option><option value="unpaced">Unpaced · 30 seconds</option></select>
+          </label>
+          <label>By window
+            <select id="metric">
+              <option value="memory">Resident memory · MiB</option>
+              <option value="throughput">Throughput · rows/s</option>
+              <option value="error">Online RMSE</option>
+              <option value="update">Update p99 · µs</option>
+              <option value="predict">Predict p99 · µs</option>
+              <option value="response">Response p99 · ms</option>
+              <option value="misses">Late + dropped · rows</option>
+            </select>
+          </label>
+          <span class="note" id="interval"></span>
+        </div>
+        <svg id="history" role="img" aria-label="Selected metric by measurement window"></svg>
+        <p id="throughput"></p>
+      <p class="note" id="load-error"></p>
+      <p class="note" id="memory"></p>
+      <p class="note" id="memory-quarters"></p>
+      </div>
+      <div class="split">
+        <div>
+          <h3>Count the misses, too.</h3>
+          <p id="deadlines"></p>
+          <p class="note">p99 is the upper edge of the bin containing the 99th percentile, capped at the observed maximum. The maximum is exact. Times include clock overhead. Very short calls approach the timer’s resolution.</p>
+        </div>
+        <div>
+          <table>
+            <caption>Completed rows · pooled latencies</caption>
+            <thead><tr><th>Clock</th><th>p50</th><th>p95</th><th>p99</th><th>Max</th></tr></thead>
+            <tbody id="latencies"></tbody>
+          </table>
+          <p class="note">Prediction and update are in microseconds. Response includes scheduling, waiting behind earlier rows and both calls, in milliseconds.</p>
+        </div>
+      </div>
+      <details>
+        <summary>Inspect every time window</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="Window measurements">
+          <table>
+            <caption>Window ends in seconds · RSS sampled about once per second</caption>
+            <thead><tr><th>End</th><th>Rows/s</th><th>Late</th><th>Dropped</th><th>RMSE</th><th>Predict p99 µs</th><th>Update p99 µs</th><th>Response p99 ms</th><th>Peak MiB</th><th>End MiB</th></tr></thead>
+            <tbody id="windows"></tbody>
+          </table>
+        </div>
+      </details>
+      <p class="note" id="system"></p>
+      </div>
+      <details>
+        <summary>Can we check hours of learning without waiting hours?</summary>
+        <p>The seed fixes the sequence of examples. The log tells us how many the learner processed in each window. Late rows still count. Dropped rows never reach the generator, so replay skips them too.</p>
+        <p>Start with zero weights. Predict <code>a·x + b·y + c</code>, then multiply the error (target minus prediction) by 0.05. Add that step times each input to its weight and the step itself to the intercept. Carry all three numbers into the next window.</p>
+        <pre><code>cargo xtask streams check-load docs/streams/paced</code></pre>
+        <p class="note">Rust recomputes each window’s RMSE using this formula. Matching errors tell us about the model. They cannot tell us how long the machine took to respond.</p>
+      </details>
+      <h3>Did the faster update help?</h3>
+      <div id="load-pairs">
+      <p id="shared"></p>
+      <table>
+        <caption>Median of window p99s · on-time share of all offered rows</caption>
+        <thead><tr><th>Build</th><th>Predict µs</th><th>Update µs</th><th>Response ms</th><th>On time</th></tr></thead>
+        <tbody id="paired"></tbody>
+      </table>
+      <p id="matched-misses"></p>
+      <p class="note">The optimized version skips random shuffling work on ordered updates. Both processes shared a machine with other work. A quicker update can still finish late if the process wakes up late.</p>
+      <details id="match-panel">
+        <summary>Did faster calls and fewer misses happen together?</summary>
+        <p>Suppose three windows take 10, 20 and 30 ns. Now they take 20, 30 and 10 ns. Both medians are 20. Match each window to its partner and the differences are +10, +10 and −20. The median change is <strong>+10 ns</strong>.</p>
+        <div class="controls">
+          <label>Optimized minus original
+            <select id="match-metric">
+              <option value="update">Update p99 · ns</option>
+              <option value="predict">Predict p99 · ns</option>
+              <option value="response">Response p99 · µs</option>
+              <option value="misses">Late + dropped · rows</option>
+            </select>
+          </label>
+          <button id="match-jump" type="button">Biggest gap in misses</button>
+        </div>
+        <p class="key"><b>Paired change</b> <i>No difference</i></p>
+        <svg id="match-plot" role="img" aria-label="Differences in scheduled order, negative favors the optimized build"></svg>
+        <div class="player">
+          <input id="match-index" type="range" aria-label="Overlapping pair of windows" min="1" max="1" value="1">
+          <output id="match-position" for="match-index"></output>
+        </div>
+        <p id="match-summary"></p>
+        <p id="match-bounds" class="note"></p>
+        <table>
+          <caption id="match-caption"></caption>
+          <thead><tr><th>Window</th><th>Original</th><th>Optimized</th></tr></thead>
+          <tbody id="match-values"></tbody>
+        </table>
+        <p id="match-answer" aria-live="polite"></p>
+        <p>Try <strong>Biggest gap in misses</strong>, then move back one pair. Which version missed fewer deadlines? Now select update p99. Did that comparison switch direction too?</p>
+        <p class="note">A miss means a late completion or a dropped row. Dropped rows never enter a latency histogram. A window with no completions still counts toward misses. The ranges cover histogram rounding only. Neighboring windows can share a slowdown and the two schedules overlap only partly.</p>
+        <p class="files"><a href="load-comparison.json" download>All pairs and whole runs ↓</a><a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#faster-updates-and-the-scheduler">How were windows matched? ↗</a></p>
+        <pre><code>cargo xtask streams compare-load docs/streams/paced docs/streams/optimized</code></pre>
+      </details>
+      </div>
+      <details id="together-panel">
+        <summary>How far apart can two copies of the same program be?</summary>
+        <p>Three processes started together. A builds an owned input for every example. B borrows the row. C runs the exact same executable as B. Each gets 20 rows every 20 ms. Count every row that finishes late or gets dropped.</p>
+        <p id="together-result"></p>
+        <div class="controls">
+          <label>Difference per window
+            <select id="together-metric">
+              <option value="misses">Missed offers · rows</option>
+              <option value="predict">Prediction p99 · ns</option>
+              <option value="update">Update p99 · ns</option>
+              <option value="response">Response p99 · µs</option>
+            </select>
+          </label>
+          <button type="button" id="together-jump">Biggest B/C miss gap</button>
+        </div>
+        <p class="key"><b>B − A · new code</b> <i>C − B · same code</i></p>
+        <svg id="together-plot" role="img" aria-label="Change in the selected measurement for different builds and for identical builds"></svg>
+        <div class="player">
+          <input id="together-index" type="range" min="2" max="23" value="2" aria-label="Window of the simultaneous experiment">
+          <output id="together-position" for="together-index"></output>
+        </div>
+        <p id="together-answer" aria-live="polite"></p>
+        <table>
+          <caption id="together-caption"></caption>
+          <thead><tr><th>Worker</th><th>A</th><th>B</th><th>C</th></tr></thead>
+          <tbody id="together-values"></tbody>
+        </table>
+        <p id="together-note" class="note"></p>
+        <p>Try <strong>Biggest B/C miss gap</strong>, then switch to response p99. B dropped 40 more rows than A in that window but its completed rows had a lower p99. Across the 22 windows, B’s update p99 was lower than A’s every time.</p>
+        <p class="note">Both lines use B. If only B misses 20 extra rows, orange goes up by 20 and mint goes down by 20. That does not mean the code caused either change. The scheduler, collection and builds also shared this machine.</p>
+        <p class="files"><a href="together/comparison.json" download>Both comparisons ↓</a> <a href="together/a/windows.jsonl" download>Log A ↓</a> <a href="together/b/windows.jsonl" download>Log B ↓</a> <a href="together/c/windows.jsonl" download>Log C ↓</a> <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/106">Experiment plan ↗</a></p>
+        <pre><code>cargo xtask streams together --read docs/streams/together</code></pre>
+      </details>
+      <details id="wait-panel">
+        <summary>Can we reduce the wait by waking earlier or updating faster?</summary>
+        <p>Keep a 20 ms deadline. Try changing how the process sleeps, both for 20 rows at a time and for bursts 100 times larger. Then try changing just the update code in a separate burst experiment.</p>
+        <div class="controls">
+          <label>Experiment · time per trial
+            <select id="wait-length">
+              <option value="short">Wait · 20 rows · 15 s</option>
+              <option value="long">Wait · 20 rows · 5 min</option>
+              <option value="heavy">Wait · 2,000 rows · 1 min</option>
+              <option value="burst">SGD · 2,000 rows · 1 min</option>
+            </select>
+          </label>
+          <label>Compare
+            <select id="wait-pair">
+              <option value="trial">One sleep vs up to two</option>
+              <option value="control">Same-policy control</option>
+            </select>
+          </label>
+        </div>
+        <p id="wait-method"></p>
+        <p id="wait-result" aria-live="polite"></p>
+        <p id="long-note" hidden>In the five-minute trials, split sleep lowered p99 in every pair. Yet it missed 120 deadlines against 20 with a single sleep. Switch to the same-policy control: both sides missed thousands during stalls. A dropped row never enters the latency histogram.</p>
+        <p id="burst-note" hidden>Look at pair seven. B had its largest improvement in response p99, but dropped an entire 2,000-row group. A dropped row never enters the latency chart. Check the counts below before deciding which build you prefer.</p>
+        <p id="heavy-note" hidden>The split wait lowered p99 in seven pairs. In pair eight, 26,847 rows finished late and 44,000 were dropped on that side. The same-wait controls also stalled. A better median did not mean more rows finished on time.</p>
+        <table>
+          <caption>Scheduled response p99 · one trial per side</caption>
+          <thead><tr><th>Pair</th><th>First</th><th>A ms</th><th>B ms</th><th>B − A ms</th></tr></thead>
+          <tbody id="waits"></tbody>
+        </table>
+        <p class="note">Negative differences favor B. Use the control to see how much the numbers move even when nothing changes in the code. Compare A and B within an experiment. The two 2,000-row experiments used different builds at different times.</p>
+        <details>
+          <summary>Could histogram rounding change the answer?</summary>
+          <p>Each dot is the reported difference for a pair. The bar shows the possible differences before rounding each p99 up to its bin edge. A bar to the left of zero means B was faster at this percentile. A bar touching zero leaves the direction unresolved.</p>
+          <div id="rounding" role="list" aria-label="Possible p99 differences by pair, in nanoseconds"></div>
+          <p id="rounding-result"></p>
+          <p class="note">These ranges cover bin rounding only. They say nothing about run-to-run variation or clock accuracy. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#could-bin-rounding-change-the-answer">Try a case where the sign changes ↗</a></p>
+        </details>
+        <table>
+          <caption>What else changed? · medians of trial p99s and total counts</caption>
+          <thead><tr><th>Measure</th><th>A</th><th>B</th></tr></thead>
+          <tbody id="wait-cost"></tbody>
+        </table>
+        <p class="note">Response includes time waiting for the operating system to wake the process. Counting sleep requests tells us how often we asked, not how much energy we used. A rare stall can cause missed deadlines without changing p99.</p>
+        <p>Each trial starts a fresh learner on the same sequence of examples. We alternated which side ran first. The trials shared this Mac with other work, so the two sides could face different interruptions.</p>
+        <p class="files">Download trials: <a href="waits.json" download>15 seconds ↓</a> <a href="waits-long.json" download>5 minutes ↓</a> <a href="waits-burst.json" download>Wait · bursts ↓</a> <a href="bursts.json" download>SGD · bursts ↓</a></p>
+        <pre><code>cargo xtask streams waits --read docs/streams/waits.json
+cargo xtask streams waits --read docs/streams/waits-long.json
+cargo xtask streams waits --read docs/streams/waits-burst.json
+cargo xtask streams bursts --read docs/streams/bursts.json</code></pre>
+      </details>
+    </section>
+
+    <section id="repeat" aria-labelledby="repeat-title">
+      <div class="tag">04 / Reproduce it</div>
+      <h2 id="repeat-title">Try it in <em>Rust.</em></h2>
+      <p>Want to try your own series? Start with <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/cli/examples/traffic.csv">36 readings from Fintraffic ↗</a>. Ask for the next reading, then add <code>--steps 3</code>. How many forecasts had a frozen prediction when they were made?</p>
+      <pre><code>cargo ml forecast cli/examples/traffic.csv --target vehicles_per_hour --level-scale 6000 --change-scale 120 --time event_s --max-gap 180</code></pre>
+      <p class="note">Steps count rows, not minutes. Add <code>--trace target/answers.csv</code> to see every answer. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#try-your-own-csv">Walk through the CSV ↗</a></p>
+      <p>Try <code>changes</code> in place of <code>forecast</code>. Both the classifier and the running fraction predicted a change every time they were scored. Why did one have a lower Brier score? <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#will-the-next-reading-change">Work through row 13 ↗</a></p>
+      <p>Add <code>--gaussian</code> to <code>changes</code>. At row 15, the model gives a change almost no chance. Check the next line of the input. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#what-does-a-confident-mistake-cost">Inspect the cost of this mistake ↗</a></p>
+      <details>
+        <summary>Can I reproduce the overnight scores from observations alone?</summary>
+        <p>Try <code>cargo xtask streams scorecard</code> in the checkout or <a href="SCORES.md" download>download the scorecard ↓</a>. Compare two forecasts across one row. How many answers did they share? A negative difference favors the first method.</p>
+        <p>To see the individual answers, rebuild the timeline, eight observation studies and the CSVs offline. Choose a fresh output directory.</p>
+        <pre><code>cargo xtask streams reproduce --output target/field-notes</code></pre>
+        <p>Compare the same traffic question in <code>changes.json</code>, <code>recent.json</code> and <code>gaussian.json</code>. Match the <code>issue_minute</code> field. Each study starts scoring at a different time.</p>
+        <p>Download the readings and their clocks. A measurement that arrives after a forecast may have been taken before it. With <code>--issued</code>, the answer must have been measured strictly after the original forecast. Otherwise it counts under <code>nonpositive_lead</code> and the model skips that update.</p>
+        <div class="files">
+          <b>CSV</b>
+          <a href="series/weather.csv" download>Weather ↓</a><a href="series/traffic.csv" download>Traffic ↓</a><a href="series/bikes.csv" download>Bikes ↓</a><a href="series/sources.json" download>Sources and checksums ↓</a>
+        </div>
+        <p>In the checkout, use the same scales and delay as the original model. Weather needs three consecutive six-minute ticks. The other two feeds predict the next reading, provided it is at most three minutes away.</p>
+        <pre><code>cargo ml forecast docs/streams/series/weather.csv --target air_temperature_c --level-scale 50 --change-scale 1 --time measured_ms --issued issued_ms --interval 360000 --steps 3
+cargo ml forecast docs/streams/series/traffic.csv --target vehicles_per_hour --level-scale 6000 --change-scale 120 --time measured_ms --issued issued_ms --max-gap 180000
+cargo ml forecast docs/streams/series/bikes.csv --target available_bikes --level-scale 10000 --change-scale 10 --time measured_ms --issued issued_ms --max-gap 180000</code></pre>
+        <p>Need five minutes of warning? Add <code>--lead 300000 390000 --score-from-row 37 --trace target/warning.csv</code> to the traffic command. Row 37 was answered by row 41, just over 340 seconds after issue. Why is row 38 missing from the trace? <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#ask-for-minutes-of-warning-instead-of-rows">Check the timestamps ↗</a></p>
+        <p class="note">Each file includes all accepted readings and no model outputs. See the <a href="#credits">source credits</a> and <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md#replay-all-three-feeds-from-csv">CSV verification steps ↗</a>.</p>
+      </details>
+      <details>
+        <summary>What happens to unanswered forecasts when I restart?</summary>
+        <p>Two of our three open weather questions had already been measured when we shared them. None of those answers had reached the recorder. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/checkpoints/CLOCKS.md">Compare issue, post, measurement and receipt times ↗</a></p>
+        <p>Four hours in, we saved the learner, scores and open questions. The traffic model had four unanswered forecasts. We <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/64#issuecomment-7719618252">posted its forecast ↗</a> of 31.54 vehicles/hour before the five-minute answer could arrive. Would you count it if the measurement was taken too late?</p>
+        <div class="files">
+          <b>Trained states</b>
+          <a href="checkpoints/weather.json" download>Weather ↓</a><a href="checkpoints/traffic.json" download>Traffic ↓</a><a href="checkpoints/bikes.json" download>Bikes ↓</a>
+        </div>
+        <p>Export only the observations after the pause. A forecast from before the pause can be answered by a row in the second file. The trace keeps the original row numbers.</p>
+        <pre><code>cargo xtask streams series docs/streams/capture --from-minute 241 --output target/next
+cargo ml forecast target/next/traffic.csv --target vehicles_per_hour --level-scale 6000 --change-scale 120 --time measured_ms --issued issued_ms --max-gap 180000 --lead 300000 390000 --score-from-row 161 --resume docs/streams/checkpoints/traffic.json --trace target/later-answers.csv</code></pre>
+        <p>Later, we paused with three weather forecasts in flight. The rolling radii were 0.482001, 0.417231 and 0.346144 °C. Which radius should score the first answer? Its own, even if the newer ones look better. <a href="checkpoints/weather-bands.json" download>Weather with bands ↓</a></p>
+        <p>At minute 360, each change classifier had one open question. Resume with the next reading. The first line of the new trace tells you what the model believed <em>before</em> that reading arrived.</p>
+        <div class="files">
+          <b>Change probabilities</b>
+          <a href="checkpoints/traffic-changes.json" download>Traffic ↓</a><a href="checkpoints/bikes-changes.json" download>Bikes ↓</a>
+        </div>
+        <pre><code>cargo xtask streams series docs/streams/capture --from-minute 361 --output target/after-pause
+cargo ml changes target/after-pause/bikes.csv --target available_bikes --level-scale 10000 --change-scale 10 --time measured_ms --issued issued_ms --max-gap 180000 --score-from-row 301 --resume docs/streams/checkpoints/bikes-changes.json --trace target/bike-changes.csv</code></pre>
+        <p>At minute 480 the last 32 bike readings had changed ten times. We <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/100#issuecomment-7724303448">posted a forecast ↗</a> of 11/34 after smoothing. The count and all 32 answers fit in the checkpoint. Resume with <code>--recent</code> and the observations from minute 481. Did the change count go up?</p>
+        <div class="files">
+          <b>Last 32 answers</b>
+          <a href="checkpoints/traffic-recent.json" download>Traffic ↓</a><a href="checkpoints/bikes-recent.json" download>Bikes ↓</a>
+        </div>
+        <p>At minute 510 we paused GaussianNB. Find <code>gaussian</code> in the pending question. Which squared error would this forecast pay for a repeat? Use <code>--gaussian</code> with the new rows from minute 511 to see the actual answer.</p>
+        <div class="files">
+          <b>GaussianNB</b>
+          <a href="checkpoints/traffic-gaussian.json" download>Traffic ↓</a><a href="checkpoints/bikes-gaussian.json" download>Bikes ↓</a>
+        </div>
+        <p>At minute 570 we <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/121#issuecomment-7726188287">posted the mixing weights ↗</a> for the two open questions. Resume with the rows from minute 571. Does <code>recent_weight</code> in the first trace row match the posted weight or the new one?</p>
+        <div class="files">
+          <b>Learned blend</b>
+          <a href="checkpoints/traffic-blend.json" download>Traffic ↓</a><a href="checkpoints/bikes-blend.json" download>Bikes ↓</a>
+        </div>
+        <p class="note">Use <code>--save</code> on your own stream to pause between files. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/tree/main/docs/streams/checkpoints">Check the saved states and their sources ↗</a></p>
+      </details>
+      <details id="csv-panel">
+        <summary>What happens when the CSV grows 64 times larger?</summary>
+        <p>We repeated the 36 practice levels on an artificial clock with gaps. This tests the cost of reading, learning, scoring and saving. The repeated pattern makes it unsuitable for estimating future accuracy.</p>
+        <p>Choose the level forecast with bands, or the change classifier with both the 32-answer history and GaussianNB.</p>
+        <div class="controls">
+          <label>Command
+            <select id="csv-mode">
+              <option value="forecast">forecast</option>
+              <option value="changes">changes</option>
+            </select>
+          </label>
+          <label>Trim whitespace from
+            <select id="csv-reader">
+              <option value="selected">Only the fields used</option>
+              <option value="original">Every field</option>
+            </select>
+          </label>
+        </div>
+        <table>
+          <caption>Median of three processes · peak sampled memory in a separate run</caption>
+          <thead><tr><th>Rows</th><th>Rows/s</th><th>RSS<br>MiB</th><th>Saved<br>bytes</th></tr></thead>
+          <tbody id="csv-costs"></tbody>
+        </table>
+        <p id="csv-trials"></p>
+        <p id="csv-pause"></p>
+        <p class="note">RSS includes process overhead. Sampling can miss short spikes. The saved state includes the model, scores and unanswered question. Both builds produced identical saved bytes. <a href="csv-selected.json" download>Selected fields ↓</a> · <a href="csv-scale.json" download>All fields ↓</a></p>
+        <p>These are separate runs. For a paired test that also includes 29 unused columns, select <b>CSV trimming</b> in the <a href="#timing-panel">trial comparison</a>. Both readers validate the entire row.</p>
+        <pre><code>cargo xtask streams csv-scale --read docs/streams/csv-selected.json
+cargo xtask streams timings --read docs/streams/timing-fields.txt</code></pre>
+      </details>
+      <p>Want a quick experiment? Save a baseline on the first 54 minutes, then double the learning rate. Does faster recovery also improve traffic and bike forecasts?</p>
+      <pre><code>cargo xtask streams bench --output target/before.json
+cargo xtask streams bench --eta 0.1 --compare target/before.json</code></pre>
+      <details>
+        <summary>What happened when we optimized the update?</summary>
+        <p>Ordered rows never change places, so we skipped preparing the random generator for shuffling. Across 11 trials the sensor loop went from 768,819 to 1,392,114 accepted readings/s. Update p99 fell from 1,567 to 335 ns, while prediction p99 rose from 42 to 125 ns. The forecast scores and drift windows matched exactly.</p>
+        <p>These short trials use fresh model timings and repeat the same data. <a href="before.json">Before</a> · <a href="after.json">After</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/benchmarks/fixtures/README.md">Method and commits ↗</a></p>
+        <p>Does the order of the runs matter? We alternated A then B with B then A. The median sensor throughput ratio was 0.999× with the <a href="control.json">same binary twice</a> and 9.336× in <a href="paired.json">eight pairs of different builds</a>. Both experiments favored the optimization, but the size of the gain varied. These are measurements on a shared host.</p>
+        <pre><code>cargo xtask streams compare docs/streams/before.json docs/streams/after.json --require-equivalent
+cargo xtask streams pairs docs/streams/paired.json</code></pre>
+      </details>
+      <details>
+        <summary>Why return a vector for just one prediction?</summary>
+        <p>We tried returning a single number with <code>predict_one</code>. Skipping one output allocation raised median throughput by 12.7% on the sensor loop and 8.2% on generated rows across <a href="scalar-paired.json">eight paired runs</a>. The <a href="scalar-control.json">same-build control</a> stayed close to 1×. All scores matched.</p>
+        <p>Median paired prediction p99 did not change. Some calls even measured zero nanoseconds: the clock didn’t tick between reads. Throughput over thousands of calls exposed a difference that one timer reading could miss. Both long runs predate this edit.</p>
+        <pre><code>cargo xtask streams pairs docs/streams/scalar-paired.json</code></pre>
+      </details>
+      <details>
+        <summary>What if an event has 65,536 possible features but uses only 16?</summary>
+        <p>Imagine an event that activates a few categories out of thousands. A sparse row stores just the active columns and their values. The original solver still copied and scanned every coefficient for every label.</p>
+        <p>With unpenalized squared loss, a constant step and no averaging, only the stored columns need to change. The solver can check those changes before applying them. On this machine the median active time per event at 65,536 columns fell from 54,552.0 to 57.7 ns across 2,048 updates per trial. At 64 columns it fell from 140.5 to 46.0 ns.</p>
+        <p>Both versions ended with identical coefficients and intercepts. Waiting for batches of 64 also reduced the original cost per event, but the next forecast might then miss an update. These timings exclude the wait for labels. <a href="sparse-before.json">Original trials</a> · <a href="sparse-after.json">Optimized trials</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/benchmarks/fixtures/README.md#third-iteration-update-only-the-stored-entries">Reverse-order repeat and limits ↗</a></p>
+        <pre><code>cargo xtask streams sparse</code></pre>
+      </details>
+      <details>
+        <summary>Can we check an update without copying the model?</summary>
+        <p>Compute the step once from the original model. Check every proposed value before writing any of them. Each column occurs only once, so we can repeat the calculation in place. If a check fails, the original model is still available.</p>
+        <p>On the two-feature workloads, throughput rose 28.4% for the sensor loop and 30.6% for the generated rows across <a href="dense-paired.json">eight pairs</a>. The <a href="dense-control.json">same-build comparison</a> was close to 1×. The forecast errors stayed the same. These short tests measure processing time, not how soon a sensor reports its next reading.</p>
+        <pre><code>cargo xtask streams pairs docs/streams/dense-paired.json</code></pre>
+      </details>
+      <details>
+        <summary>Can a sensor send one row without building a matrix?</summary>
+        <p>Keep the features in a small array. Use <code>model.predict_one(&amp;row)</code> now and <code>model.partial_fit_one(&amp;row, label)</code> when the answer arrives. The fitted model can reuse its weights for this unpenalized, constant-rate update.</p>
+        <p>In <a href="borrowed-paired.json">eight pairs</a> the full processing loop handled 17.9% more readings per second and 13.3% more generated rows. The <a href="borrowed-control.json">same-build control</a> was near 1×. The standalone runs gained only about 1%, and sensor update p99 rose from 83 to 125 ns. Preparing the input counts toward total time but happens before the update timer starts.</p>
+        <pre><code>cargo test --locked --doc partial_fit_one
+cargo xtask streams compare docs/streams/borrowed-before.json docs/streams/borrowed-after.json --require-equivalent</code></pre>
+        <p class="note"><a href="borrowed-before.json" download>Standalone A ↓</a> · <a href="borrowed-after.json" download>Standalone B ↓</a> · <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/benchmarks/fixtures/README.md#fifth-iteration-borrow-the-input-row-too">Rust example and protocol ↗</a></p>
+      </details>
+      <details id="timing-panel">
+        <summary>How much does the order of two runs matter?</summary>
+        <p>Compare two ways to do the same job. In each round we timed A and B, then ran B twice as a control, or did the control first. We also alternated which side went first within each pair.</p>
+        <div class="controls">
+          <label>Experiment<select id="timing-group"></select></label>
+          <label>Pair<select id="timing-kind">
+            <option value="comparison">A vs B</option>
+            <option value="control">Control · B vs B</option>
+          </select></label>
+        </div>
+        <p id="timing-methods"></p>
+        <div class="key"><b>Paired throughput</b><i>Equal speed · 1×</i></div>
+        <svg id="timing-plot" role="img" aria-label="Throughput of the right side relative to the left, by paired round"></svg>
+        <div class="player">
+          <input id="timing-index" type="range" aria-label="Timing round" min="1" max="8" value="1">
+          <output id="timing-position" for="timing-index"></output>
+        </div>
+        <p id="timing-pair"></p>
+        <p id="timing-result"></p>
+        <p class="note">A ratio above 1× means the right side processed more rows per second. We divide times within each pair before taking the median. Dividing two separate medians can put runs from different rounds together.</p>
+        <table>
+          <caption id="timing-caption"></caption>
+          <thead><tr><th>Round</th><th>First</th><th>Left</th><th>Right</th><th>Ratio</th></tr></thead>
+          <tbody id="timing-rows"></tbody>
+        </table>
+        <p id="timing-order"></p>
+        <p class="note">Four pairs per order are a diagnostic. Cache warmth, other work and scheduling vary. Switch to the control: how often does the same method look faster than itself?</p>
+        <p class="files"><a id="timing-source" download>Raw timing log ↓</a><a href="timings.json" download>All checked pairs ↓</a><a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/online.md">What each experiment measures ↗</a></p>
+        <pre><code>cargo xtask streams timings</code></pre>
+      </details>
+      <p>From a checkout, verify the saved experiment, replay every issued prediction or run the seeded reversal. These commands use no live feeds.</p>
+      <pre><code>cargo xtask streams verify
+cargo xtask streams replay docs/streams/capture
+cargo xtask streams view docs/streams/capture --output target/replay.html
+cargo xtask streams holdout
+cargo xtask streams sensitivity
+cargo xtask streams traffic
+cargo xtask streams horizon
+cargo xtask streams intervals
+cargo xtask streams changes
+cargo xtask streams recent
+cargo xtask streams gaussian
+cargo xtask streams blend
+cargo xtask streams compare-load docs/streams/paced docs/streams/optimized
+cargo xtask streams drift
+cargo xtask streams drift --repeat-seeds
+cargo xtask streams drift --batches</code></pre>
+      <p>The <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/benchmarks/tests/stream_reference.rs">reference test</a> uses scikit-learn 1.10.0 through PyO3. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/proofs/Streaming.lean">Lean</a> checks the training prefix and exact error and update identities. The proofs don’t cover Rust code or floating-point rounding.</p>
+      <pre><code>cargo xtask reference stream_reference
+lake build</code></pre>
+      <details>
+        <summary>Collect fresh data or repeat the timed runs</summary>
+        <p>Only <code>capture</code> calls public APIs. Use a new directory for each run. Choose one minute to test the feeds; short captures may have no scores. Each load run uses one Rust processing loop and synthetic data.</p>
+        <pre><code>cargo xtask streams capture --minutes 600 --output target/streams/new
+cargo xtask streams soak --seconds 32400 --rate 1000 --window-seconds 300 --output target/streams/paced
+cargo xtask streams soak --seconds 21600 --rate 1000 --window-seconds 300 --output target/streams/optimized
+cargo xtask streams soak --seconds 30 --rate 0 --window-seconds 5 --output target/streams/unpaced</code></pre>
+      </details>
+      <!-- source credits -->
+      <h3 id="credits">Data and credits</h3>
+      <ul>
+        <li><a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=8518750">NOAA / NOS / CO-OPS</a> · The Battery, station 8518750. We selected six-minute air temperature in °C. Preliminary US public-domain observations, supplied as is. <a href="https://tidesandcurrents.noaa.gov/disclaimers.html">NOAA disclaimer</a>. These forecasts are our own.</li>
+        <li>Source: <a href="https://www.digitraffic.fi/en/terms-of-service/">Fintraffic / digitraffic.fi</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. We sampled <a href="https://tie.digitraffic.fi/api/tms/v1/stations/20002/data">Espoo station 20002</a>, sensor 5116 towards Turku. This is a rolling five-minute flow expressed in vehicles/hour. Overlapping windows share much of their data.</li>
+        <li>Contains data under the <a href="https://data.norge.no/nlod/no/2.0">Norwegian Licence for Open Government Data 2.0</a> distributed by <a href="https://oslobysykkel.no/en/open-data">Oslo City Bike</a>. We summed available bikes at installed stations per GBFS snapshot. The timestamp belongs to the feed; totals do not measure trips or rider demand.</li>
+      </ul>
+      <!-- end source credits -->
+      <p>One overnight sample, one machine. Provider outages, quiet hours and the choice of horizon all affect these results. <a href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/docs/streams/README.md">Read the full method and limitations ↗</a></p>
+      <div class="files">
+        <b>Capture</b>
+        <a href="capture/manifest.json">Manifest</a><a href="capture/events.jsonl" download>Events ↓</a><a href="capture/report.json">Scores</a><a href="timeline.json">Matched targets</a><a href="holdout.json">Later scores</a><a href="drift.json">Synthetic shift</a>
+      </div>
+      <div class="files">
+        <b>Load</b>
+        <a href="paced/report.json">Original</a><a href="paced/windows.jsonl" download>Original windows ↓</a><a href="optimized/report.json">Optimized</a><a href="optimized/windows.jsonl" download>Optimized windows ↓</a><a href="unpaced/report.json">Unpaced</a><a href="unpaced/windows.jsonl" download>Unpaced windows ↓</a>
+      </div>
+    </section>
+    <footer>
+      <p>Experimental, open-source software for scientific learning.<br>Built by the community with AI assistance.</p>
+      <a href="../reliability/">Estimator evidence</a>
+      <a href="https://buy.stripe.com/8x200i8bSgVe3Vl3g8bfO00">Support via Stripe ↗</a>
+    </footer>
+  </main>
+</body>
+</html>

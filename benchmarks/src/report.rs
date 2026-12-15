@@ -503,20 +503,14 @@ pub fn prepare_output(out: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn write(
-    out: &Path,
-    publish: bool,
-    quick: bool,
-    reference: String,
-    experiments: Vec<Experiment>,
-) -> Result<()> {
+pub fn system() -> Result<String> {
     let rustc = Command::new("rustc").arg("--version").output()?;
     ensure!(rustc.status.success(), "could not query rustc");
     let mut host = System::new();
     host.refresh_cpu_list(CpuRefreshKind::default());
     host.refresh_memory();
-    let system = format!(
-        "{} {} · {} · {} available CPUs · {:.1} GiB RAM · {} · release",
+    Ok(format!(
+        "{} {} · {} · {} available CPUs · {:.1} GiB RAM · {} · {}",
         System::long_os_version()
             .as_deref()
             .unwrap_or(env::consts::OS)
@@ -528,10 +522,24 @@ pub fn write(
             .trim(),
         thread::available_parallelism()?,
         host.total_memory() as f64 / 1073741824.,
-        String::from_utf8(rustc.stdout)?.trim()
-    );
+        String::from_utf8(rustc.stdout)?.trim(),
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        }
+    ))
+}
+
+pub fn write(
+    out: &Path,
+    publish: bool,
+    quick: bool,
+    reference: String,
+    experiments: Vec<Experiment>,
+) -> Result<()> {
     let report = Report {
-        system,
+        system: system()?,
         quick,
         reference,
         experiments,

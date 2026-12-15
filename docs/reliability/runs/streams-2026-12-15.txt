@@ -1,0 +1,34 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+docs/streams/capture/events.jsonl • 1,381 polls • SHA-256 890debd35dc68b2148942398a938c01036698e261dc8604df4d1f7d7cbf22d7f
+Scheduled minutes 0–599. No polls in 584–591. See docs/streams/README.md for source credits and timing.
+
+cargo xtask reference stream_reference
+running 4 tests
+test online_and_frozen_forecasts_through_drift ... ok
+test ordered_sgd_forecasts_while_waiting_for_labels ... ok
+test recorded_forecasts_and_delayed_updates ... ok
+test sparse_updates_at_every_batch_boundary ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.57s
+
+cargo xtask streams verify
+Verified three forecast streams, scorecard and CSV exports, rate selection, half-hour omissions, traffic lookback, five-minute warning, bands and endpoint losses, change classification, recent histories, Gaussian likelihoods and Ridge blends, drift by seed, delivery and reset policy, three load reports, matched windows, simultaneous control, wait policies, bursts, dense and sparse optimization studies and online timing pairs
+
+cargo test --locked --offline -q -p sklearn-cli --test stream_series -- --nocapture --test-threads=1
+running 8 tests
+weather: 88 answers, 38 scored bands, all widths and totals matched
+traffic: 387 answers, 188 scored bands, all widths and totals matched
+bikes: 590 answers, 290 scored bands, all widths and totals matched
+.traffic: score from row 201, pause at 241 of 392. 188 scored, 3012-byte final state and all suffix probabilities identical.
+bikes: score from row 301, pause at 361 of 592. 290 scored, 3050-byte final state and all suffix probabilities identical.
+.traffic: score from row 300, pause at 340 of 392. 91 scored, 4178-byte final state and all suffix probabilities identical.
+bikes: score from row 451, pause at 511 of 592. 140 scored, 4303-byte final state and all suffix probabilities identical.
+.traffic: score from row 359, pause at 379 of 392. 32 scored, 5096-byte final state and all suffix probabilities identical.
+bikes: score from row 541, pause at 571 of 592. 50 scored, 5120-byte final state and all suffix probabilities identical.
+.traffic: score from row 280, pause at 320 of 392. 111 scored, 3688-byte final state and all suffix probabilities identical.
+bikes: score from row 421, pause at 481 of 592. 170 scored, 3765-byte final state and all suffix probabilities identical.
+..weather: 40 → 98 rows, 88 updates, 74 scored, 2 pending. Identical 2574-byte final state.
+traffic: 161 → 392 rows, 205 updates, 123 scored, 4 pending. Identical 2867-byte final state.
+bikes: 241 → 592 rows, 580 updates, 340 scored, 6 pending. Identical 3202-byte final state.
+..
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.85s

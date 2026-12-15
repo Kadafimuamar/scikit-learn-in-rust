@@ -14,6 +14,7 @@ mod native;
 mod quality;
 mod real;
 mod report;
+mod streams;
 
 // Publishing is deliberately limited to the original suite. Newly added
 // real-world cases always require an explicit name, even on a warm cache.
@@ -209,6 +210,9 @@ fn worker(request: &Request, reference: Option<&Path>) -> Result<Worker> {
 }
 
 fn main() -> Result<()> {
+    if env::args().nth(1).as_deref() == Some("streams") {
+        return streams::run(env::args().skip(1));
+    }
     if env::args().nth(1).as_deref() == Some("profile-neighbors") {
         cache::MNIST.verify()?;
         environment(true)?;

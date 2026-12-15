@@ -1,0 +1,299 @@
+{
+  "events_sha256": "890debd35dc68b2148942398a938c01036698e261dc8604df4d1f7d7cbf22d7f",
+  "minutes": 600,
+  "prefix_minutes": 54,
+  "cutoff_ms": 1797285796370,
+  "feeds": {
+    "weather": {
+      "unit": "°C",
+      "prefix_targets": 0,
+      "prefix_mae": [
+        null,
+        null
+      ],
+      "rates": [
+        0.05,
+        0.1
+      ],
+      "selected_eta": 0.05,
+      "crossing_targets": 0,
+      "later_targets": 74,
+      "later": {
+        "online": [
+          {
+            "mae": 0.19171780815254028,
+            "rmse": 0.24213197628726182
+          },
+          {
+            "mae": 0.20366790190235315,
+            "rmse": 0.24959139200589592
+          }
+        ],
+        "frozen": [
+          {
+            "mae": 0.21029836786516354,
+            "rmse": 0.25965891347223347
+          },
+          {
+            "mae": 0.25166115615901313,
+            "rmse": 0.3042195045513535
+          }
+        ],
+        "persistence": {
+          "mae": 0.1770270270270273,
+          "rmse": 0.22451148167834417
+        },
+        "unchanged": {
+          "targets": 13,
+          "online": {
+            "mae": 0.055988031419619395,
+            "contribution": 0.009835735249392597
+          },
+          "frozen": {
+            "mae": 0.14610397568033592,
+            "contribution": 0.025666914646545504
+          },
+          "persistence": {
+            "mae": 0.0,
+            "contribution": 0.0
+          }
+        },
+        "changed": {
+          "targets": 61,
+          "online": {
+            "mae": 0.2206438261448021,
+            "contribution": 0.18188207290314767
+          },
+          "frozen": {
+            "mae": 0.2239791399701268,
+            "contribution": 0.18463145321861804
+          },
+          "persistence": {
+            "mae": 0.2147540983606561,
+            "contribution": 0.1770270270270273
+          }
+        },
+        "warning": [
+          {
+            "minimum_s": 300,
+            "targets": 54,
+            "using_receipt": 74,
+            "online_mae": 0.18487630942060262,
+            "frozen_mae": 0.21053682038167001,
+            "persistence_mae": 0.16666666666666685
+          },
+          {
+            "minimum_s": 600,
+            "targets": 54,
+            "using_receipt": 74,
+            "online_mae": 0.18487630942060262,
+            "frozen_mae": 0.21053682038167001,
+            "persistence_mae": 0.16666666666666685
+          },
+          {
+            "minimum_s": 900,
+            "targets": 0,
+            "using_receipt": 74,
+            "online_mae": null,
+            "frozen_mae": null,
+            "persistence_mae": null
+          }
+        ]
+      }
+    },
+    "traffic": {
+      "unit": "vehicles/h",
+      "prefix_targets": 23,
+      "prefix_mae": [
+        18.469445275917888,
+        18.42851699572737
+      ],
+      "rates": [
+        0.05,
+        0.1
+      ],
+      "selected_eta": 0.1,
+      "crossing_targets": 1,
+      "later_targets": 351,
+      "later": {
+        "online": [
+          {
+            "mae": 36.95290500879642,
+            "rmse": 55.92099241250292
+          },
+          {
+            "mae": 37.487992365633154,
+            "rmse": 56.965674174524835
+          }
+        ],
+        "frozen": [
+          {
+            "mae": 36.76688863002511,
+            "rmse": 55.33523573462242
+          },
+          {
+            "mae": 36.89619638359355,
+            "rmse": 55.37432611941668
+          }
+        ],
+        "persistence": {
+          "mae": 36.58119658119658,
+          "rmse": 55.26996680629753
+        },
+        "unchanged": {
+          "targets": 57,
+          "online": {
+            "mae": 3.599604952520723,
+            "contribution": 0.5845512316059294
+          },
+          "frozen": {
+            "mae": 1.4096770605245563,
+            "contribution": 0.2289219158116801
+          },
+          "persistence": {
+            "mae": 0.0,
+            "contribution": 0.0
+          }
+        },
+        "changed": {
+          "targets": 294,
+          "online": {
+            "mae": 44.05818992531821,
+            "contribution": 36.90344113402722
+          },
+          "frozen": {
+            "mae": 43.77623584418857,
+            "contribution": 36.66727446778188
+          },
+          "persistence": {
+            "mae": 43.673469387755105,
+            "contribution": 36.58119658119658
+          }
+        },
+        "warning": [
+          {
+            "minimum_s": 30,
+            "targets": 345,
+            "using_receipt": 351,
+            "online_mae": 37.69159499649613,
+            "frozen_mae": 37.042474748433456,
+            "persistence_mae": 36.7304347826087
+          },
+          {
+            "minimum_s": 45,
+            "targets": 58,
+            "using_receipt": 351,
+            "online_mae": 54.13619591186845,
+            "frozen_mae": 52.82792837846402,
+            "persistence_mae": 52.55172413793103
+          },
+          {
+            "minimum_s": 60,
+            "targets": 8,
+            "using_receipt": 351,
+            "online_mae": 38.317635906175255,
+            "frozen_mae": 45.023013218719015,
+            "persistence_mae": 45.0
+          }
+        ]
+      }
+    },
+    "bikes": {
+      "unit": "bikes",
+      "prefix_targets": 41,
+      "prefix_mae": [
+        0.30866350122338054,
+        0.3398137314513417
+      ],
+      "rates": [
+        0.05,
+        0.1
+      ],
+      "selected_eta": 0.05,
+      "crossing_targets": 1,
+      "later_targets": 536,
+      "later": {
+        "online": [
+          {
+            "mae": 0.43425865007959674,
+            "rmse": 0.8189441602488721
+          },
+          {
+            "mae": 0.4525771166080393,
+            "rmse": 0.8224743947588894
+          }
+        ],
+        "frozen": [
+          {
+            "mae": 0.42335860132928316,
+            "rmse": 0.8341568520453734
+          },
+          {
+            "mae": 0.44406861772127054,
+            "rmse": 0.8370152047823656
+          }
+        ],
+        "persistence": {
+          "mae": 0.39365671641791045,
+          "rmse": 0.8319640491658745
+        },
+        "unchanged": {
+          "targets": 375,
+          "online": {
+            "mae": 0.07103967178410948,
+            "contribution": 0.04970126290865869
+          },
+          "frozen": {
+            "mae": 0.04326124082995072,
+            "contribution": 0.030266726326924474
+          },
+          "persistence": {
+            "mae": 0.0,
+            "contribution": 0.0
+          }
+        },
+        "changed": {
+          "targets": 161,
+          "online": {
+            "mae": 1.2802655871032471,
+            "contribution": 0.384557387170938
+          },
+          "frozen": {
+            "mae": 1.3086785403805234,
+            "contribution": 0.3930918750023587
+          },
+          "persistence": {
+            "mae": 1.31055900621118,
+            "contribution": 0.39365671641791045
+          }
+        },
+        "warning": [
+          {
+            "minimum_s": 30,
+            "targets": 530,
+            "using_receipt": 536,
+            "online_mae": 0.4385871516001417,
+            "frozen_mae": 0.42766138233101536,
+            "persistence_mae": 0.39811320754716983
+          },
+          {
+            "minimum_s": 45,
+            "targets": 54,
+            "using_receipt": 536,
+            "online_mae": 0.4556735557971289,
+            "frozen_mae": 0.44265581617497884,
+            "persistence_mae": 0.4074074074074074
+          },
+          {
+            "minimum_s": 60,
+            "targets": 0,
+            "using_receipt": 349,
+            "online_mae": null,
+            "frozen_mae": null,
+            "persistence_mae": null
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,7 +1,11 @@
 //! One online optimizer per response. Scaling the weight vector and
 //! averaging it both take constant work apart from the current row.
-use super::{LinearModel, SgdLoss, SgdOptions, SgdPenalty, SgdRate, SolverStop};
+use super::{LinearModel, SgdClassWeight, SgdLoss, SgdOptions, SgdPenalty, SgdRate, SolverStop};
 use crate::{Result, Vector, csr::Features, logit::likelihood, mt19937::Mt19937};
+use ndarray::{ArrayView1, Axis};
+
+const SPARSE_BIAS_RATE: f64 = 0.01;
+const GRADIENT_LIMIT: f64 = 1e12;
 
 impl SgdLoss {
     // Return loss and the negative derivative with respect to the prediction.
@@ -33,6 +37,23 @@ impl SgdLoss {
 }
 
 impl SgdOptions {
+    fn unpenalized_rate(&self) -> Option<f64> {
+        match self.learning_rate {
+            SgdRate::Constant(eta)
+                if self.penalty == SgdPenalty::None && self.average.is_none() =>
+            {
+                Some(eta)
+            }
+            _ => None,
+        }
+    }
+
+    // Initializing NumPy's 624-word generator can dominate partial_fit.
+    // With no permutation, there is no dataset seed or index buffer to build.
+    pub(super) fn shuffle_rng(&self, rows: usize) -> Option<Mt19937> {
+        (self.shuffle && rows > 1).then(|| Mt19937::new(self.seed))
+    }
+
     pub(super) fn validate(&self, loss: SgdLoss, classification: bool) -> Result<()> {
         let positive = |v: f64| v.is_finite() && v > 0.;
         let valid_loss = match loss {
@@ -90,10 +111,11 @@ fn shuffle(order: &mut [usize], seed: u32) {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct State {
     last: LinearModel,
     mean: Option<LinearModel>,
-    averaged: usize,
+    pub(super) averaged: usize,
     pub iterations: usize,
     pub stop_reason: SolverStop,
     pub seen: usize,
@@ -102,6 +124,238 @@ pub(super) struct State {
 impl State {
     pub fn model(&self) -> &LinearModel {
         self.mean.as_ref().unwrap_or(&self.last)
+    }
+
+    // Call after validating the options, including the one-based average start.
+    #[cfg(feature = "serde")]
+    pub(super) fn valid_snapshot(&self, cfg: SgdOptions, width: usize) -> bool {
+        let valid = |m: &LinearModel| {
+            m.coef.len() == width
+                && m.coef.iter().all(|v| v.is_finite())
+                && m.intercept.is_finite()
+                && (cfg.fit_intercept || m.intercept == 0.)
+        };
+        let it = self.iterations;
+        let stop_ok = match self.stop_reason {
+            SolverStop::PartialFit => it == 1,
+            SolverStop::FixedEpochs => cfg.tol.is_none() && it == cfg.max_iter,
+            SolverStop::IterationLimit => cfg.tol.is_some() && it == cfg.max_iter,
+            SolverStop::Converged => cfg.tol.is_some() && it > cfg.n_iter_no_change,
+            _ => false,
+        };
+        let limit = cfg
+            .average
+            .map_or(0, |start| self.seen.saturating_sub(start - 1));
+        // PA-I may skip zero-norm rows. They count towards the public sample
+        // clock but do not add an iterate to the running average.
+        width > 0
+            && valid(&self.last)
+            && stop_ok
+            && (1..=cfg.max_iter).contains(&it)
+            && self.seen >= it
+            && self.seen.is_multiple_of(it)
+            && self.averaged <= limit
+            && (matches!(cfg.learning_rate, SgdRate::Pa1(_)) || self.averaged == limit)
+            && (self.averaged > 0) == self.mean.is_some()
+            && self.mean.as_ref().is_none_or(valid)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for super::SgdRegressorFit {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        use serde::de::Error;
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Snapshot {
+            config: super::SGDRegressor,
+            state: State,
+        }
+        let Snapshot { config, state } = Snapshot::deserialize(d)?;
+        let cfg = config.options;
+        cfg.validate(config.loss, false).map_err(D::Error::custom)?;
+        if !state.valid_snapshot(cfg, state.last.coef.len()) {
+            return Err(D::Error::custom("invalid fitted SGD regression state"));
+        }
+        // Recheck the coefficient bound before the first in-place update.
+        Ok(Self {
+            config,
+            state,
+            coefficients_bounded: false,
+        })
+    }
+}
+
+impl super::SgdRegressorFit {
+    fn single_rate(&self, width: usize, target: f64) -> Option<f64> {
+        let eta = self.config.options.unpenalized_rate()?;
+        (self.config.loss == SgdLoss::SquaredError
+            && width == self.state.last.coef.len()
+            && target.is_finite())
+        .then_some(eta)
+    }
+
+    // Return false *before writing anything* to use the general solver,
+    // including its validation and overflow errors.
+    pub(super) fn try_single_row(&mut self, x: Features<'_>, y: &Vector) -> bool {
+        if y.len() != 1 || x.shape().0 != 1 {
+            return false;
+        }
+        match x {
+            Features::Dense(x) => self.try_dense(x.row(0), y[0]),
+            Features::Sparse(x) => self
+                .single_rate(x.shape().1, y[0])
+                .is_some_and(|eta| self.single_step(|| x.row(0), y[0], eta, SPARSE_BIAS_RATE)),
+        }
+    }
+
+    pub(super) fn try_dense(&mut self, row: ArrayView1<'_, f64>, target: f64) -> bool {
+        let Some(eta) = self.single_rate(row.len(), target) else {
+            return false;
+        };
+        row.iter().all(|v| v.is_finite())
+            && self.single_step(|| row.iter().copied().enumerate(), target, eta, 1.)
+    }
+
+    fn single_step<I: Iterator<Item = (usize, f64)>>(
+        &mut self,
+        row: impl Fn() -> I,
+        target: f64,
+        eta: f64,
+        bias_rate: f64,
+    ) -> bool {
+        if !self.coefficients_bounded && !self.state.bounded() {
+            return false;
+        }
+        let rate = if self.config.options.fit_intercept {
+            bias_rate
+        } else {
+            0.
+        };
+        let Some(change) = self
+            .state
+            .checked_step(&row, self.config.loss, target, eta, rate)
+        else {
+            return false;
+        };
+        self.state.commit_step(row(), change);
+        self.coefficients_bounded = true;
+        true
+    }
+}
+
+impl super::SgdClassifierFit {
+    pub(super) fn try_dense(&mut self, row: ArrayView1<'_, f64>, label: usize) -> bool {
+        let cfg = self.config.options;
+        let Some(eta) = cfg.unpenalized_rate() else {
+            return false;
+        };
+        if self.config.loss != SgdLoss::LogLoss
+            || !matches!(self.config.class_weight, SgdClassWeight::Uniform)
+            || row.len() != self.states[0].last.coef.len()
+            || self.classes.binary_search(&label).is_err()
+            || !crate::finite_matrix(row.insert_axis(Axis(0)))
+        {
+            return false;
+        }
+
+        // Stage just the scalar changes, never a copy of the coefficients.
+        // Keep small class sets (including binary) on the stack.
+        let n = self.states.len();
+        let mut local = [Change::default(); 8];
+        let mut large;
+        let changes = if n <= local.len() {
+            &mut local[..n]
+        } else {
+            large = vec![Change::default(); n];
+            large.as_mut_slice()
+        };
+        let values = || row.iter().copied().enumerate();
+        let bias_rate = f64::from(cfg.fit_intercept);
+        for (j, state) in self.states.iter().enumerate() {
+            // A preceding batch may have produced large but finite weights.
+            if !state.bounded() {
+                return false;
+            }
+            let positive = if n == 1 { 1 } else { j };
+            let target = if label == self.classes[positive] {
+                1.
+            } else {
+                -1.
+            };
+            let Some(change) =
+                state.checked_step(&values, self.config.loss, target, eta, bias_rate)
+            else {
+                return false;
+            };
+            changes[j] = change;
+        }
+        for (state, &change) in self.states.iter_mut().zip(changes.iter()) {
+            state.commit_step(values(), change);
+        }
+        true
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Change {
+    step: f64,
+    bias: f64,
+}
+
+impl State {
+    // The solver tracks squared norm even without a penalty. Bounding both
+    // old and proposed slopes keeps even 2^64 terms of size (2e100)^2 finite.
+    // Delegate larger values to the solver for its exact overflow checks.
+    const LIMIT: f64 = 1e100;
+
+    fn bounded(&self) -> bool {
+        self.last.coef.iter().all(|a| a.abs() <= Self::LIMIT)
+    }
+
+    fn checked_step<I: Iterator<Item = (usize, f64)>>(
+        &self,
+        row: &impl Fn() -> I,
+        loss: SgdLoss,
+        target: f64,
+        eta: f64,
+        bias_rate: f64,
+    ) -> Option<Change> {
+        let model = &self.last;
+        // Match the solver's feature order, including for strided inputs.
+        let dot = row().fold(0., |d, (j, v)| d + model.coef[j] * v);
+        let prediction = dot + model.intercept;
+        let (loss, gradient) = loss.step(target, prediction);
+        let step = eta * gradient.clamp(-GRADIENT_LIMIT, GRADIENT_LIMIT);
+        let bias = model.intercept + bias_rate * step;
+        // Dense and CSR rows both visit each column at most once. With a
+        // fixed step, every change depends only on its own old coefficient.
+        if self.seen == usize::MAX
+            || !prediction.is_finite()
+            || !loss.is_finite()
+            || !step.is_finite()
+            || !bias.is_finite()
+            || !row().all(|(j, v)| (model.coef[j] + step * v).abs() <= Self::LIMIT)
+        {
+            return None;
+        }
+        Some(Change { step, bias })
+    }
+
+    fn commit_step(
+        &mut self,
+        row: impl Iterator<Item = (usize, f64)>,
+        Change { step, bias }: Change,
+    ) {
+        if step != 0. {
+            for (j, v) in row {
+                self.last.coef[j] += step * v;
+            }
+        }
+        self.last.intercept = bias;
+        self.seen += 1;
+        self.iterations = 1;
+        self.stop_reason = SolverStop::PartialFit;
     }
 }
 
@@ -181,7 +435,7 @@ impl Solver {
         target: impl Fn(usize) -> (f64, f64),
         previous: Option<&State>,
         partial: bool,
-        seed: u32,
+        shuffle_seed: Option<u32>,
     ) -> Result<State> {
         let (n, p) = x.shape();
         let cfg = self.options;
@@ -220,10 +474,10 @@ impl Solver {
         };
         let bias_rate = match x {
             Features::Dense(_) => 1.,
-            Features::Sparse(_) => 0.01,
+            Features::Sparse(_) => SPARSE_BIAS_RATE,
         };
         let offset_cost = if self.one_class { cfg.alpha } else { 0. };
-        let mut order = cfg.shuffle.then(|| (0..n).collect::<Vec<_>>());
+        let mut order = shuffle_seed.map(|seed| (seed, (0..n).collect::<Vec<_>>()));
         let mut adaptive = if let SgdRate::Adaptive(v) = cfg.learning_rate {
             v
         } else {
@@ -244,12 +498,12 @@ impl Solver {
         };
         let mut t = seen;
         for epoch in 1..=epochs {
-            if let Some(ids) = &mut order {
-                shuffle(ids, seed);
+            if let Some((seed, ids)) = &mut order {
+                shuffle(ids, *seed);
             }
             let mut objective = 0.;
             for row in 0..n {
-                let i = order.as_ref().map_or(row, |ids| ids[row]);
+                let i = order.as_ref().map_or(row, |(_, ids)| ids[row]);
                 let (y, weight) = target(i);
                 let mut dot = 0.;
                 x.visit(i, |j, v| dot += w.raw[j] * v);
@@ -280,7 +534,7 @@ impl Solver {
                             _ => adaptive,
                         };
                         objective += loss + l1 * w.l1 + 0.5 * l2 * w.l2 + offset_cost * bias;
-                        (eta, eta * gradient.clamp(-1e12, 1e12))
+                        (eta, eta * gradient.clamp(-GRADIENT_LIMIT, GRADIENT_LIMIT))
                     }
                 };
                 let step = step * weight;

@@ -14,5 +14,6 @@ clap = { version = "4", default-features = false, features = ["std", "derive", "
 csv = "1.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
 sklearn_rust = { package = "scikit-learn-in-rust", path = "..", features = ["serde"] }
 tempfile = "3"

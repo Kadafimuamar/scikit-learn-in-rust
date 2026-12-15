@@ -8,6 +8,7 @@ use sklearn_rust::metrics::native::{RegressionMetric, RegressionStats};
 use std::{io, path::PathBuf};
 
 mod data;
+mod forecast;
 mod model;
 
 #[derive(Parser)]
@@ -64,6 +65,10 @@ enum Action {
     },
     /// Evaluate CSV rows and write metrics as JSON. Clustering needs no labels.
     Score { checkpoint: PathBuf, input: PathBuf },
+    /// Forecast a series in CSV order, scoring each answer before learning it.
+    Forecast(forecast::Settings),
+    /// Predict the probability that the next numeric reading will change.
+    Changes(forecast::ChangeSettings),
     /// Show fitted feature order, target, row count and model settings.
     Inspect { checkpoint: PathBuf },
 }
@@ -218,6 +223,8 @@ fn main() -> Result<()> {
             proba,
         } => run(checkpoint, input, size, false, proba),
         Action::Score { checkpoint, input } => run(checkpoint, input, size, true, false),
+        Action::Forecast(settings) => forecast::run(settings),
+        Action::Changes(settings) => forecast::changes(settings),
         Action::Inspect { checkpoint } => {
             println!("{}", Checkpoint::load(&checkpoint)?.summary());
             Ok(())

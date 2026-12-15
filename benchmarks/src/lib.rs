@@ -12,6 +12,7 @@ use std::{
 
 pub mod criteo;
 mod data;
+pub mod online;
 pub mod sparse;
 pub use data::{Case, Job, Request};
 mod stream;

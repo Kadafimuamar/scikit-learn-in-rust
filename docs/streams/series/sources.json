@@ -1,0 +1,36 @@
+{
+  "events_sha256": "890debd35dc68b2148942398a938c01036698e261dc8604df4d1f7d7cbf22d7f",
+  "files": {
+    "bikes.csv": {
+      "column": "available_bikes",
+      "credit": "Oslo City Bike. Sum across installed stations. Norwegian Licence for Open Government Data 2.0 https://data.norge.no/nlod/no/2.0",
+      "earlier_observations": 0,
+      "observations": 592,
+      "sha256": "5426f2d886e460e0e3930925ae017176d68284f3da460093af7df8f8c2d8fe4f",
+      "source": "https://gbfs.urbansharing.com/oslobysykkel.no/station_status.json",
+      "unit": "bikes"
+    },
+    "traffic.csv": {
+      "column": "vehicles_per_hour",
+      "credit": "Fintraffic / digitraffic.fi, Espoo 20002 sensor 5116. Rolling five-minute flow. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "earlier_observations": 0,
+      "observations": 392,
+      "sha256": "76d1882c0cb0713b246051972ba1e010de733081b850d59901f8fa1c0310f72e",
+      "source": "https://tie.digitraffic.fi/api/tms/v1/stations/20002/data",
+      "unit": "vehicles/h"
+    },
+    "weather.csv": {
+      "column": "air_temperature_c",
+      "credit": "NOAA / NOS / CO-OPS, The Battery 8518750. Preliminary US public domain observations, supplied as is. https://tidesandcurrents.noaa.gov/disclaimers.html",
+      "earlier_observations": 0,
+      "observations": 98,
+      "sha256": "5ac1fd71d9eee91e31b5a1f61bb1299826b129e6dd6a9693cb2463c595d287e1",
+      "source": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?date=latest&station=8518750&product=air_temperature&units=metric&time_zone=gmt&format=json&application=sklearn_rust",
+      "unit": "°C"
+    }
+  },
+  "from_minute": 0,
+  "minutes": 600,
+  "partial": false,
+  "selection": "Accepted observations from the indicated zero-based scheduled minute onward. Measurement, receipt and issue times are Unix milliseconds. Receipt and issue clocks are our own."
+}

@@ -1,0 +1,100 @@
+{
+  "events_sha256": "890debd35dc68b2148942398a938c01036698e261dc8604df4d1f7d7cbf22d7f",
+  "from_minute": 300,
+  "minutes": 600,
+  "feeds": {
+    "weather": {
+      "questions": 38,
+      "online": {
+        "fixed": {
+          "below": 0,
+          "above": 3,
+          "lower_pinball": 0.0247359802631579,
+          "upper_pinball": 0.025054798684210546
+        },
+        "rolling": {
+          "below": 2,
+          "above": 3,
+          "lower_pinball": 0.025240431578947377,
+          "upper_pinball": 0.03391301315789476
+        }
+      },
+      "persistence": {
+        "fixed": {
+          "below": 0,
+          "above": 3,
+          "lower_pinball": 0.023289473684210533,
+          "upper_pinball": 0.02460526315789475
+        },
+        "rolling": {
+          "below": 1,
+          "above": 3,
+          "lower_pinball": 0.026578947368421053,
+          "upper_pinball": 0.03315789473684212
+        }
+      }
+    },
+    "traffic": {
+      "questions": 188,
+      "online": {
+        "fixed": {
+          "below": 35,
+          "above": 45,
+          "lower_pinball": 13.59930128005319,
+          "upper_pinball": 12.318993913563837
+        },
+        "rolling": {
+          "below": 12,
+          "above": 9,
+          "lower_pinball": 9.044109349468085,
+          "upper_pinball": 7.210590110638304
+        }
+      },
+      "persistence": {
+        "fixed": {
+          "below": 29,
+          "above": 41,
+          "lower_pinball": 12.884042553191488,
+          "upper_pinball": 12.979787234042554
+        },
+        "rolling": {
+          "below": 9,
+          "above": 8,
+          "lower_pinball": 8.974468085106384,
+          "upper_pinball": 7.4744680851063885
+        }
+      }
+    },
+    "bikes": {
+      "questions": 290,
+      "online": {
+        "fixed": {
+          "below": 38,
+          "above": 15,
+          "lower_pinball": 0.14416356827586205,
+          "upper_pinball": 0.11844097655172418
+        },
+        "rolling": {
+          "below": 22,
+          "above": 15,
+          "lower_pinball": 0.12231013413793104,
+          "upper_pinball": 0.11010424241379321
+        }
+      },
+      "persistence": {
+        "fixed": {
+          "below": 20,
+          "above": 9,
+          "lower_pinball": 0.16344827586206895,
+          "upper_pinball": 0.10206896551724143
+        },
+        "rolling": {
+          "below": 10,
+          "above": 7,
+          "lower_pinball": 0.1193103448275862,
+          "upper_pinball": 0.10965517241379316
+        }
+      }
+    }
+  }
+}

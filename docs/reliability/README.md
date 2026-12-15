@@ -43,3 +43,23 @@ fixtures at that date; regenerating the index does not rerun them.
 Record a fresh dated log and update the associated mappings to publish
 new outcomes. See [coverage](../coverage.md) for option boundaries and
 [scaling](../scaling.md) for how to read the memory measurements.
+
+For the streaming experiments, start with the [one-row checks](runs/online-2026-12-15.txt)
+and the [benchmark notes](../streams/online.md). Some checks cover metrics
+or order statistics rather than an estimator, so they appear in the log
+without adding an import to the dashboard. The [field guide](../streams/README.md#which-readings-count)
+explains when the different forecast comparisons start.
+
+The [overnight reference and restart log](runs/streams-2026-12-15.txt)
+uses the [completed recording](../streams/capture/manifest.json), including
+the eight-minute gap. Here a training row is an eligible answered question:
+88 for weather, 387 for traffic and 590 for bikes. The two classification
+models use only the 977 transport answers. Each model sees a separate
+history per feed. The [scorecard](../streams/SCORES.md) uses smaller counts
+because warm-up and earlier issues train without contributing to the score.
+
+The [traffic exercise](../streams/README.md#five-frozen-models-on-one-road)
+uses the first 12 and 24 answered questions from the same small CSV.
+The [five checks](runs/sensor-2026-12-15.txt) report 24 training rows:
+the shorter prefix is contained in the longer one. Agreement with a
+reference and lower prediction error are two different questions.

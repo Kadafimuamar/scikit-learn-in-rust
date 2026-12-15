@@ -1,0 +1,153 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+
+cargo xtask reference online_classifier_reference
+running 1 test
+test averaged_binary_and_multiclass_predictions_before_each_update ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.77s
+
+cargo xtask reference online_scaler_reference
+running 1 test
+test transform_before_each_update_through_a_level_shift ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+
+cargo xtask reference online_scores_reference
+running 1 test
+test imbalanced_stream_with_changing_sparse_labels ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.20s
+
+cargo xtask reference online_class_updates_reference
+running 1 test
+test borrowed_updates_around_a_weighted_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
+
+cargo xtask reference online_rebase_reference
+running 1 test
+test rebased_snapshots_match_frozen_raw_predictions_through_drift ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+
+cargo xtask reference online_probability_reference
+running 1 test
+test skewed_forecasts_and_uniform_edge_ties_at_every_shard_boundary ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+
+cargo xtask reference online_classifier_restart_reference
+running 1 test
+test ordered_predictions_after_each_classifier_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+
+cargo xtask reference online_probability_reference
+running 1 test
+test skewed_forecasts_and_uniform_edge_ties_after_restarts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.14s
+
+With caller-supplied probability output and rolling order statistics:
+cargo xtask reference online_classifier_reference
+running 1 test
+test averaged_binary_and_multiclass_predictions_before_each_update ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.99s
+
+cargo xtask reference online_rank_reference
+running 1 test
+test every_full_window_matches_numpy_including_after_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+cargo xtask reference online_ap_reference
+running 1 test
+test imbalanced_rankings_exact_ties_and_single_classes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.02s
+
+cargo xtask reference online_log_loss_reference
+running 1 test
+test single_class_prefixes_confident_errors_and_imbalanced_shards ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s
+
+target/release/sklearn-bench reference online_summary_reference
+running 1 test
+test traffic_transitions_after_scalar_and_weighted_restarts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.87s
+
+target/release/sklearn-bench reference online_levels_reference
+running 1 test
+test tied_and_skewed_prefixes_after_restarts_and_merges ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+After the direct scalar update (#99):
+target/release/sklearn-bench reference online_summary_reference
+running 1 test
+test traffic_transitions_after_scalar_and_weighted_restarts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+
+With mixed GaussianNB updates and fresh full-prefix smoothing (#101):
+target/release/sklearn-bench reference online_gaussian_reference
+running 1 test
+test gaussian_probabilities_after_mixed_updates_and_restarts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+
+After staging small GaussianNB score sets on the stack (#103):
+target/release/sklearn-bench reference online_gaussian_reference
+running 1 test
+test gaussian_probabilities_after_mixed_updates_and_restarts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
+
+After removing common constant-sensor likelihoods before summation (#105):
+target/release/sklearn-bench reference online_gaussian_reference
+running 2 tests
+test gaussian_probabilities_after_mixed_updates_and_restarts ... ok
+test moving_a_constant_sensor_preserves_the_reduced_posterior ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+
+After choosing the Gaussian likelihood loop once per row (#107):
+target/release/sklearn-bench reference online_gaussian_reference
+running 2 tests
+test gaussian_probabilities_after_mixed_updates_and_restarts ... ok
+test moving_a_constant_sensor_preserves_the_reduced_posterior ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+After decomposing Brier scores at the same 15 restored prefixes (#112):
+target/release/sklearn-bench reference online_probability_reference
+running 1 test
+test skewed_forecasts_and_uniform_edge_ties_after_restarts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+
+After rescaling extreme batch errors and checking the upper boundary (#115):
+target/release/sklearn-bench reference batch_errors_reference
+running 2 tests
+test ordinary_prefixes_match_sklearn ... ok
+test roots_and_means_are_rounded_after_the_reduction ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
+
+After switching to indexed heaps above 8,192 errors (#118):
+target/release/sklearn-bench reference online_rank_reference
+running 2 tests
+test every_full_window_matches_numpy_including_after_restart ... ok
+test large_ranks_match_raw_sorted_slices_across_wrap_and_restart ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+With descending tied confusion matrices at all observed levels (#124):
+target/release/sklearn-bench reference online_levels_reference
+running 1 test
+test tied_and_skewed_prefixes_after_restarts_and_merges ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.19s

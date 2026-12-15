@@ -5,7 +5,8 @@
 [Interactive charts](https://dmoliveira.github.io/scikit-learn-in-rust/benchmarks/) ·
 [All scores and ratios](docs/benchmarks/README.md) ·
 [CSV](docs/benchmarks/report.csv) · [Raw trials and environment](docs/benchmarks/report.json) ·
-[Learner evidence dashboard](https://dmoliveira.github.io/scikit-learn-in-rust/reliability/) · [Scaling lessons](#scaling-lessons)
+[Learner evidence dashboard](https://dmoliveira.github.io/scikit-learn-in-rust/reliability/) · [Scaling lessons](#scaling-lessons) ·
+[Streaming lesson](https://dmoliveira.github.io/scikit-learn-in-rust/streams/)
 
 From a checkout with stable Rust and [uv](https://docs.astral.sh/uv/), run:
 
@@ -40,6 +41,71 @@ linkable shared library. Only the
 upstream scikit-learn directly. The [native worker](benchmarks/src/native.rs)
 calls this crate with its default features. Both executables are built in
 release mode. No Python setup is needed for `cargo xtask benchmark` alone.
+
+### Continuous learning
+
+For a short edit–measure cycle, save a baseline, change the implementation,
+then measure the same ordered inputs. No live feed, Python or external
+dataset is needed. Use new filenames for each iteration.
+
+```sh
+cargo xtask streams bench --output target/before.json
+cargo xtask streams bench --compare target/before.json --require-equivalent --output target/after.json
+cargo xtask streams bench --compare target/before.json --eta 0.1
+cargo xtask streams drift --repeat-seeds
+cargo xtask streams drift --batches
+cargo xtask streams drift --alarms
+cargo xtask streams sparse
+```
+
+`--require-equivalent` checks for identical scores and drift windows. Omit
+it when intentionally changing the model. See the [development sample and
+measured optimizations](benchmarks/fixtures/README.md). `sparse`
+compares immediate and batched CSR updates with 16 stored features per
+event at three different model widths. To experiment
+on more data, use `--capture docs/streams/capture` for both runs.
+`cargo xtask streams holdout` chooses a rate on the development prefix and
+checks it on later forecasts. `cargo xtask streams traffic` compares
+a five-minute lookback with the original features on the same later traffic
+targets from minute 180. `cargo xtask streams horizon` tests a different
+target: traffic and bike readings measured 300–390 seconds after issuance,
+scoring issues from minute 240. `cargo xtask streams intervals` and
+`cargo xtask streams changes` evaluate forecast bands and change
+probabilities from minute 300. `cargo xtask streams drift --alarms`
+tests the cost of starting over after two high-error windows, including
+false alarms. `cargo xtask streams paired` runs a
+same-build control; pass `--baseline` with the path to an earlier
+`sklearn-bench` release executable to alternate two builds.
+
+For a small batch exercise, run `cargo run --locked -p sklearn-bench --example traffic`.
+Fit five models on two prefixes and [compare their forecasts on the same 11 issues](docs/streams/README.md#five-frozen-models-on-one-road).
+The optional `cargo xtask reference sensor_reference` checks both fits against scikit-learn.
+
+Read the [overnight scorecard](docs/streams/SCORES.md) or regenerate
+it with `cargo xtask streams scorecard`. Each follow-up row
+compares two methods on the same answers. The last-32 frequency, GaussianNB
+and learned blend start scoring at different times. Use the
+[cutoff guide](docs/streams/README.md#which-readings-count) before comparing
+scores. To inspect each answer, [rebuild the observation studies](docs/streams/README.md#reproduce-the-evidence).
+For the [workflow timing](docs/streams/README.md#how-much-time-does-one-command-save),
+we compared ten fresh processes with one on the same checked input.
+
+Run `cargo xtask streams verify` to check the archived NYC air temperatures,
+Espoo traffic and Oslo bike totals, reproduce a known change in distribution,
+and check the load measurements offline. `cargo xtask streams --help` lists
+the opt-in experiments. Only `capture` calls the public feeds.
+For a local HTML file, use `cargo xtask streams view docs/streams/capture
+--output target/replay.html`. The command also accepts an immutable
+`streams preview` directory while longer experiments are running.
+See [sources, settings and limitations](docs/streams/README.md) or
+[step through a forecast](https://dmoliveira.github.io/scikit-learn-in-rust/streams/).
+
+### Bounded ensemble fitting
+
+`cargo run --release --locked -p sklearn-bench --example voting_regressor`
+compares widths 1, 2 and 4 in fresh processes. The thread pool stays at
+four workers. Check both fit time and [peak memory by phase](docs/bounded-folds.md#does-fitting-more-members-at-once-help)
+before deciding how many fits to run together.
 
 ### Opt-in public datasets
 

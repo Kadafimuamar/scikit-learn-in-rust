@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 53,
-  "unknown_count": 154,
-  "untested_count": 5,
-  "passed_count": 48,
+  "imported_count": 55,
+  "unknown_count": 152,
+  "untested_count": 0,
+  "passed_count": 55,
   "failed_count": 0,
   "estimators": [
     {
@@ -144,16 +144,34 @@
       "name": "KMeans",
       "implementation": "core",
       "python": true,
-      "status": "untested",
+      "status": "passed",
       "imported": true,
       "source": [
         "src/cluster/centroid.rs"
       ],
       "tests": [
-        "tests/cluster.rs"
+        "tests/cluster.rs",
+        "benchmarks/tests/sensor_reference.rs"
       ],
-      "theorems": [],
-      "checks": [],
+      "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "centroid_step",
+          "scope": "For fixed assignments, replacing a coordinate of a center by its exact mean cannot increase the sum of squared distances."
+        }
+      ],
+      "checks": [
+        {
+          "test": "frozen_lloyd_centers_and_later_distances",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 24,
+          "options": "Fintraffic prefixes of 12 and 24 rows. One Lloyd fit per prefix, initialized at rows 9, 1 and 2, tolerance zero. Check centers, assignments, inertia, later labels, distances and score on 23 and 11 queries.",
+          "command": "cargo xtask reference sensor_reference",
+          "report": "docs/reliability/runs/sensor-2026-12-15.txt"
+        }
+      ],
       "benchmarks": [
         {
           "case": "kmeans",
@@ -1269,13 +1287,14 @@
       "name": "RandomForestRegressor",
       "implementation": "core",
       "python": true,
-      "status": "untested",
+      "status": "passed",
       "imported": true,
       "source": [
         "src/tree/forest.rs"
       ],
       "tests": [
-        "tests/forest.rs"
+        "tests/forest.rs",
+        "benchmarks/tests/sensor_reference.rs"
       ],
       "theorems": [
         {
@@ -1284,7 +1303,18 @@
           "scope": "Squared error of an average is bounded by average squared error."
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "test": "later_flow_from_a_nonbootstrap_forest",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 24,
+          "options": "Fintraffic prefixes of 12 and 24 answered questions. Five depth-two trees using the level alone and no bootstrapping. Check every leaf index and next-level prediction for the 23 and 11 later issues. No random sampling comparison.",
+          "command": "cargo xtask reference sensor_reference",
+          "report": "docs/reliability/runs/sensor-2026-12-15.txt"
+        }
+      ],
       "benchmarks": [
         {
           "case": "forest",
@@ -3115,13 +3145,72 @@
         "src/linear_model/stochastic.rs"
       ],
       "tests": [
-        "benchmarks/tests/solver_reference.rs"
+        "benchmarks/tests/solver_reference.rs",
+        "benchmarks/tests/stream_reference.rs",
+        "benchmarks/tests/stream_reference/changes.rs",
+        "benchmarks/tests/stream_reference/changes/compare.rs",
+        "benchmarks/tests/online_classifier_reference.rs",
+        "benchmarks/tests/online_class_updates_reference.rs",
+        "benchmarks/tests/online_classifier_restart_reference.rs",
+        "tests/online_classifier.rs",
+        "tests/online_class_updates.rs",
+        "tests/online_classifier_restart.rs"
       ],
       "theorems": [
         {
           "path": "proofs/Coordinate.lean",
           "name": "signed_bucket",
           "scope": "Colliding signed feature contributions combine linearly in a hash bucket."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "change_answer_partition",
+          "scope": "One open change question, pre-cutoff questions, skips, later warm-up and scored answers account for all input rows."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "recent_change_update",
+          "scope": "Removing the oldest answer and adding the newest preserves the exact sum over the latest 32 answers."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "fraction_level_lt",
+          "scope": "Two strictly ordered smoothed frequencies keep their order after integer scaling when the scale is at least the product of their denominators."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "fraction_level_tie",
+          "scope": "Equal smoothed frequencies map to the same integer level, even when one forecast had fewer earlier answers."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "threshold_step",
+          "scope": "Lowering an inclusive discrete threshold by one admits exactly that tied group, separately for each actual label."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "alert_cost",
+          "scope": "Given a forecast probability, compare the expected cost of a false alarm with the cost of missing a change. A tie stays silent."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "brier_group",
+          "scope": "After replacing each forecast with its bin mean, squared loss equals uncertainty minus resolution plus reliability."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "brier_within",
+          "scope": "The difference between original and grouped squared loss is the within-bin forecast variance minus twice its covariance with the outcome."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "csv_tick",
+          "scope": "In the CSV scaling workload, a gap and a measurement at the previous issue time occur at distinct positions in each 4,096-row cycle."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "csv_eligibility",
+          "scope": "For complete cycles, the accounting leaves 4,094 updates per cycle and excludes the first 32 updates from scoring."
         }
       ],
       "checks": [
@@ -3134,6 +3223,56 @@
           "options": "Unpenalized log loss, no intercept, rate 2, one ordered epoch.",
           "command": "cargo xtask reference solver_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "sgd_mixed_singletons_and_shuffled_batches",
+          "status": "passed",
+          "date": "2026-12-14",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8,
+          "options": "Binary and three-class log loss; 1/6/1-row batches, shuffled and ordered, seed 173. Check margins and learning clock after each batch.",
+          "command": "cargo xtask reference solver_reference",
+          "report": "docs/reliability/runs/sgd-2026-12-14.txt"
+        },
+        {
+          "test": "averaged_binary_and_multiclass_predictions_before_each_update",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 28,
+          "options": "28 borrowed-row predictions: two and three classes, log loss and modified Huber, average from sample two. Compare labels, margins, owned and caller-buffer probabilities against a fresh ordered scikit-learn prefix before each update.",
+          "command": "cargo xtask reference online_classifier_reference",
+          "report": "docs/reliability/runs/online-2026-12-15.txt"
+        },
+        {
+          "test": "borrowed_updates_around_a_weighted_batch",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 54,
+          "options": "Six nine-row streams, two and three classes. Six strided singleton updates around a weighted three-row batch. Compare class order, clocks, coefficients and intercepts at 42 boundaries for log loss with and without intercept, plus modified Huber with intercept.",
+          "command": "cargo xtask reference online_class_updates_reference",
+          "report": "docs/reliability/runs/online-2026-12-15.txt"
+        },
+        {
+          "test": "ordered_predictions_after_each_classifier_restart",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16,
+          "options": "Two eight-row streams with two and three classes, fixed class weights, log loss and inverse scaling. Reload after each update. Compare class order, learning clock, predicted label, margins and probabilities with uninterrupted scikit-learn.",
+          "command": "cargo xtask reference online_classifier_restart_reference",
+          "report": "docs/reliability/runs/online-2026-12-15.txt"
+        },
+        {
+          "test": "recorded_forecasts_and_delayed_updates",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 977,
+          "options": "Separate Espoo and Oslo histories, 387 and 590 answers. Compare ordered binary logistic SGD at constant rate 0.05, change decisions, probabilities, calibration and Brier decomposition. Score from issue minute 300 on 188 and 290 answers.",
+          "command": "cargo xtask reference stream_reference",
+          "report": "docs/reliability/runs/streams-2026-12-15.txt"
         }
       ],
       "benchmarks": [
@@ -4869,14 +5008,27 @@
       "name": "SGDOneClassSVM",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/linear_model/stochastic.rs"
       ],
-      "tests": [],
+      "tests": [
+        "benchmarks/tests/solver_reference.rs"
+      ],
       "theorems": [],
-      "checks": [],
+      "checks": [
+        {
+          "test": "sgd_mixed_singletons_and_shuffled_batches",
+          "status": "passed",
+          "date": "2026-12-14",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8,
+          "options": "Novelty detection, nu 0.5; 1/6/1-row batches, shuffled and ordered, seed 173. Check decision scores and learning clock after each batch.",
+          "command": "cargo xtask reference solver_reference",
+          "report": "docs/reliability/runs/sgd-2026-12-14.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -4890,13 +5042,198 @@
         "src/linear_model/stochastic.rs"
       ],
       "tests": [
-        "benchmarks/tests/solver_reference.rs"
+        "benchmarks/tests/alarm_replay.rs",
+        "benchmarks/tests/solver_reference.rs",
+        "benchmarks/tests/stream_reference.rs",
+        "benchmarks/tests/stream_reference/delivery.rs",
+        "benchmarks/tests/stream_reference/horizon.rs",
+        "benchmarks/tests/stream_reference/intervals.rs",
+        "benchmarks/tests/stream_reference/sensitivity.rs",
+        "benchmarks/tests/stream_reference/sparse.rs",
+        "benchmarks/tests/stream_reference/traffic.rs",
+        "tests/checkpoints.rs",
+        "tests/stochastic.rs"
       ],
       "theorems": [
         {
           "path": "proofs/Baselines.lean",
           "name": "rating_residual",
           "scope": "Restoring the training mean preserves the signed rating error."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "forecast_prefix",
+          "scope": "Changing the future suffix leaves a prediction computed from the training prefix unchanged."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "forecast_excess",
+          "scope": "Exact squared-error difference between a change forecast and the last reading."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "online_sgd_response",
+          "scope": "An unpenalized squared-loss step with intercept and rate 1/20 changes another prediction by a scaled augmented dot product."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "forecast_partition",
+          "scope": "A forecast belongs to exactly one group: answered early, pending at the cutoff, or issued later."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "prefix_selection",
+          "scope": "On equally many early targets, choosing the smaller absolute error sum minimizes early MAE. This makes no guarantee about later errors."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "forecast_group_cost",
+          "scope": "Errors on unchanged and changed readings together account for the full absolute error."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "omission_total",
+          "scope": "With forecasts fixed, omitting a block of issues subtracts exactly its paired loss sum from the total."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "omission_reversal",
+          "scope": "For positive denominators, omitting a block strictly reverses the score ordering only if its margin exceeds the total in the same direction."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "warning_counts",
+          "scope": "Requiring more warning cannot increase the number of qualifying forecasts. Using a later arrival time instead of measurement can overstate that count."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "future_flow_window",
+          "scope": "For a measurement 300–390 seconds after issue, the five-minute flow window starts between zero and 90 seconds after the forecast."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "ordered_issue_queue",
+          "scope": "A measurement too early for the oldest pending forecast is too early for every later one. A forecast past its deadline cannot qualify later."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "horizon_warmup",
+          "scope": "With a fixed delay and no gaps, the comparable issue interval, answered warm-up forecasts and pending tail partition the input rows."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "averaging_clock",
+          "scope": "For one iterate per row, adding eligible iterates in the next batch to a saved count gives the same averaging clock as processing the stream uninterrupted."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "forecast_restart",
+          "scope": "Given a lossless round trip of the complete state, restarting at any row boundary and processing the suffix in order gives the uninterrupted result."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "rolling_retention",
+          "scope": "Appending new errors to the retained history and trimming again yields the same suffix as processing the entire error history."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "rolling_at_issue",
+          "scope": "Any rank computed from the retained suffix of answers available at issuance is independent of future labels."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "partition_rank",
+          "scope": "A retained item with k−1 items on its lower side and all others on its upper side has rank k, allowing ties."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "band_history_bounds",
+          "scope": "With fewer than h earlier questions outstanding, the first 19 comparable forecasts lack calibration history and forecast 19+h has enough."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "band_rank_optimal",
+          "scope": "The second-largest of 19 absolute errors minimizes the 90% interval score on those calibration errors, including ties. This does not imply future coverage."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "band_endpoint_losses",
+          "scope": "A 90% interval score equals 20 times the sum of the two endpoint pinball losses, including ties and zero width."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "batch_missing_labels",
+          "scope": "When n labels arrive together, the predictions in that group lack a total of n(n−1)/2 previous labels relative to immediate feedback."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "alarm_prefix",
+          "scope": "Once two consecutive completed windows have crossed the error threshold, later windows cannot move the first alarm."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "post_alarm_labels",
+          "scope": "After a reset at the end of a monitoring window, the first new prediction has no post-alarm labels; each later prediction has one more."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "lookback_pruning",
+          "scope": "Removing traffic readings older than 390 seconds preserves the ordered list of candidates for each later five-minute lookback."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "scheduled_accounting",
+          "scope": "When completed plus dropped rows account for the offer, each completed row counts once as on time or late."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "load_window_folding",
+          "scope": "Passing state between ordered windows yields the same final state as processing the rows uninterrupted."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "p99_difference",
+          "scope": "Given two duration intervals, subtracting opposite endpoints bounds the measured difference and certifies its sign when the bounds exclude zero."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "paired_middle_bound",
+          "scope": "Pointwise bounds on paired differences also bound the sum of the middle two ranks, even if the rankings differ or include ties."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "pooled_rank_bounds",
+          "scope": "Adding window bounds on counts below and through a pooled percentile must bracket its one-based rank, even for unequal or empty windows."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "common_window_span",
+          "scope": "Equal-length windows whose starts differ by at most half a window overlap for at least half their length."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "paired_deadline_delta",
+          "scope": "With equal offers the difference in missed deadlines is the negative of the difference in on-time completions."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "three_way_overlap",
+          "scope": "For three simultaneous schedules, each shared window has duration equal to one full window minus the spread between starts, provided the spread is shorter than a window."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "shared_candidate_totals",
+          "scope": "When comparison and control share worker B on the same windows, B cancels from the sum of the two signed totals."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "sparse_untouched",
+          "scope": "A step applied only at stored columns of a sparse row leaves all other coordinates unchanged."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "row_step_at",
+          "scope": "With a fixed step and unique column indices, updating coordinates in order gives the same values as reading each original coefficient."
         }
       ],
       "checks": [
@@ -4909,6 +5246,46 @@
           "options": "Sample weight 1.5, alpha 1, rate 0.125, no intercept; fixed epochs and patience.",
           "command": "cargo xtask reference solver_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "sgd_mixed_singletons_and_shuffled_batches",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8,
+          "options": "Squared error; two borrowed single-row updates around a six-row batch, shuffled and ordered, seed 173. Compare predictions and sample clocks at each boundary.",
+          "command": "cargo xtask reference solver_reference",
+          "report": "docs/reliability/runs/sgd-2026-12-15.txt"
+        },
+        {
+          "test": "averaged_regression_after_each_snapshot",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16,
+          "options": "Ordered, inverse scaling, average from sample three. Reload the Rust fitted state between 16 singleton updates and compare four predictions and the clock after each update.",
+          "command": "cargo xtask reference solver_reference",
+          "report": "docs/reliability/runs/sgd-resume-2026-12-15.txt"
+        },
+        {
+          "test": "sgd_before_and_after_reset_at_each_window_boundary",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16384,
+          "options": "Two seeds × four streams of 2,048 rows. Check sample clocks and next predictions at 16-row boundaries, including a fresh fit strictly after the first alarm.",
+          "command": "cargo xtask reference alarm_replay",
+          "report": "docs/reliability/runs/sgd-alarms-2026-12-15.txt"
+        },
+        {
+          "test": "recorded_forecasts_and_delayed_updates",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 1065,
+          "options": "Three feeds with 88, 387 and 590 delayed updates. Reconstruct accepted inputs and check online and frozen predictions at issue, gaps, held-out rate choice, traffic lookback, 300–390 s warning, half-hour omissions and interval scores.",
+          "command": "cargo xtask reference stream_reference",
+          "report": "docs/reliability/runs/streams-2026-12-15.txt"
         }
       ],
       "benchmarks": [
@@ -5520,14 +5897,82 @@
       "name": "GaussianNB",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/naive_bayes.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/online_gaussian.rs",
+        "benchmarks/tests/online_gaussian_reference.rs",
+        "benchmarks/tests/stream_reference.rs",
+        "benchmarks/tests/stream_reference/changes/blend.rs",
+        "benchmarks/tests/stream_reference/changes/compare.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "gaussian_append",
+          "scope": "One observation adds a scaled squared deviation to the centered sum of squares, for either the whole stream or one class."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "duplicate_likelihood",
+          "scope": "With equal prior odds, counting a likelihood ratio above one twice increases the probability of the favored class."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "common_sensor_likelihood",
+          "scope": "Multiplying both class weights by the same positive likelihood preserves their ordering and normalized probabilities."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "equal_blend",
+          "scope": "Averaging the Gaussian and frequency probabilities before scoring saves one quarter of their squared disagreement compared with averaging their Brier losses."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "blend_minimum",
+          "scope": "For the Gaussian and frequency mixture, the clipped coefficient minimizes the regularized quadratic on past answers within the allowed range."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "blend_resume",
+          "scope": "Two ordered segments of the mixture training data contribute the same sums as one segment, with the penalty included only once."
+        }
+      ],
+      "checks": [
+        {
+          "test": "gaussian_probabilities_after_mixed_updates_and_restarts",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 12,
+          "options": "Six training prefixes (4, 5, 7, 8, 11 and 12 rows); mixed batch and strided row updates, new class, JSON reload and four probability probes per prefix. Compare against fresh fits for full-history variance smoothing, absolute tolerance 1e-12.",
+          "command": "cargo xtask reference online_gaussian_reference",
+          "report": "docs/reliability/runs/online-2026-12-15.txt"
+        },
+        {
+          "test": "moving_a_constant_sensor_preserves_the_reduced_posterior",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8,
+          "options": "Reload three prefixes with two constant sensors and one varying feature. Compare both Rust prediction paths on four probes at five offsets against fresh scikit-learn fits on the varying feature alone, tolerance 1e-12. Also check the all-constant case against class counts.",
+          "command": "cargo xtask reference online_gaussian_reference",
+          "report": "docs/reliability/runs/online-2026-12-15.txt"
+        },
+        {
+          "test": "recorded_forecasts_and_delayed_updates",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 977,
+          "options": "Espoo and Oslo, 387 and 590 earlier answers in separate histories. Refit scikit-learn on each training prefix for global variance smoothing. Check probabilities, log loss, Brier and confident errors on 91 and 140 answers from issue minute 450.",
+          "command": "cargo xtask reference stream_reference",
+          "report": "docs/reliability/runs/streams-2026-12-15.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -5550,13 +5995,14 @@
       "name": "KNeighborsClassifier",
       "implementation": "core",
       "python": true,
-      "status": "untested",
+      "status": "passed",
       "imported": true,
       "source": [
         "src/neighbors/exact.rs"
       ],
       "tests": [
-        "tests/neighbors.rs"
+        "tests/neighbors.rs",
+        "benchmarks/tests/sensor_reference.rs"
       ],
       "theorems": [
         {
@@ -5570,7 +6016,18 @@
           "scope": "A common pixel unit multiplies all squared distances by its square."
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "test": "later_direction_votes_at_three_neighbors",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 24,
+          "options": "Fintraffic prefixes of 12 and 24 answered questions. Three Euclidean neighbors, uniform and inverse-distance votes. Check the third-to-fourth distance gap, class order, direction and probabilities at all 23 and 11 later issues.",
+          "command": "cargo xtask reference sensor_reference",
+          "report": "docs/reliability/runs/sensor-2026-12-15.txt"
+        }
+      ],
       "benchmarks": [
         {
           "case": "digits",
@@ -6249,16 +6706,28 @@
       "name": "KernelDensity",
       "implementation": "core",
       "python": true,
-      "status": "untested",
+      "status": "passed",
       "imported": true,
       "source": [
         "src/neighbors.rs"
       ],
       "tests": [
-        "tests/neighbors.rs"
+        "tests/neighbors.rs",
+        "benchmarks/tests/sensor_reference.rs"
       ],
       "theorems": [],
-      "checks": [],
+      "checks": [
+        {
+          "test": "gaussian_log_densities_of_later_readings",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 24,
+          "options": "Fintraffic prefixes of 12 and 24 rows. Gaussian log densities at bandwidths 1 and 2 using level, last change and elapsed time. Compare all 23 and 11 later queries to absolute tolerance 1e-9.",
+          "command": "cargo xtask reference sensor_reference",
+          "report": "docs/reliability/runs/sensor-2026-12-15.txt"
+        }
+      ],
       "benchmarks": [
         {
           "case": "kde",
@@ -7408,6 +7877,10 @@
       ],
       "tests": [
         "tests/checkpoints.rs",
+        "tests/online_scaler.rs",
+        "tests/online_rebase.rs",
+        "benchmarks/tests/online_scaler_reference.rs",
+        "benchmarks/tests/online_rebase_reference.rs",
         "benchmarks/tests/preprocessing_reference.rs"
       ],
       "theorems": [
@@ -7415,18 +7888,53 @@
           "path": "proofs/Streaming.lean",
           "name": "centered_split",
           "scope": "Centered cross-products decompose across a split with fixed centers."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "rebase_coordinate",
+          "scope": "A change in a feature’s center and scale preserves its linear prediction with the corresponding coefficient and intercept change, after clearing denominators."
         }
       ],
       "checks": [
         {
+          "test": "transform_before_each_update_through_a_level_shift",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 11,
+          "options": "Two warm-up rows and nine subsequent three-feature observations through a level shift. Compare the transform before every update, then the new count, mean, variance and scale. Nonconstant features only.",
+          "command": "cargo xtask reference online_scaler_reference",
+          "report": "docs/reliability/runs/online-2026-12-15.txt"
+        },
+        {
+          "test": "rebased_snapshots_match_frozen_raw_predictions_through_drift",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32,
+          "options": "Six training rows, three features. At each of eight scaler updates, compare four probes against a frozen linear fit, using both Rust and scikit-learn standardized inputs. Prediction snapshots only.",
+          "command": "cargo xtask reference online_rebase_reference",
+          "report": "docs/reliability/runs/online-2026-12-15.txt"
+        },
+        {
           "test": "standard_scaler_constant_column_matches_sklearn",
           "status": "passed",
           "date": "2026-12-15",
-          "version": "scikit-learn 1.10.0",
+          "version": "Rust 1.100.0 · scikit-learn 1.10.0 · CPython 3.12.16",
           "samples": 4,
-          "options": "Default centering and scaling; four training rows, three features with one constant column, two held-out rows; means, scales and transforms within 1e-12.",
+          "options": "Tiny 4x3 matrix with one constant column, default scaling, two held-out rows.",
           "command": "cargo xtask reference preprocessing_reference",
           "report": "docs/reliability/runs/preprocessing-reference-2026-12-15.txt"
+        },
+        {
+          "test": "standard_scaler_constant_to_varying_partial_fit_matches_sklearn",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.3",
+          "samples": 8,
+          "options": "Four initial rows plus two two-row batches, four features. One constant feature begins varying in the last batch; another stays constant. Compare count, means, population variances, scales and two fixed probes at each boundary, absolute tolerance 1e-12.",
+          "command": "cargo xtask reference preprocessing_reference",
+          "report": "docs/reliability/runs/preprocessing-partial-fit-reference-2026-12-15.txt"
         }
       ],
       "benchmarks": [
@@ -7843,13 +8351,14 @@
       "name": "DecisionTreeClassifier",
       "implementation": "core",
       "python": true,
-      "status": "untested",
+      "status": "passed",
       "imported": true,
       "source": [
         "src/tree.rs"
       ],
       "tests": [
-        "tests/tree.rs"
+        "tests/tree.rs",
+        "benchmarks/tests/sensor_reference.rs"
       ],
       "theorems": [
         {
@@ -7858,7 +8367,18 @@
           "scope": "The cleared Gini gain is a sum of nonnegative squares."
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "test": "depth_two_direction_tree_on_repeated_levels",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 24,
+          "options": "Fintraffic prefixes of 12 and 24 answered questions. Depth-two Gini tree, level alone. Check leaves, sorted classes, direction and all three probabilities for the 23 and 11 later issues.",
+          "command": "cargo xtask reference sensor_reference",
+          "report": "docs/reliability/runs/sensor-2026-12-15.txt"
+        }
+      ],
       "benchmarks": [
         {
           "case": "poker",

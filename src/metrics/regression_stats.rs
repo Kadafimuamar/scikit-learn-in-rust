@@ -15,9 +15,15 @@ pub enum RegressionMetric {
     ExplainedVariance,
 }
 
+// Use `&` so independent summary checks can run together on the common valid path.
+fn finite_nonnegative(v: f64) -> bool {
+    v.is_finite() & (v >= 0.)
+}
+
 // Keep the mean relative to the first nonzero-weight value. A large
 // constant offset then cancels before any small increments are added.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Moments {
     base: f64,
     offset: f64,
@@ -25,6 +31,10 @@ struct Moments {
 }
 
 impl Moments {
+    fn is_valid(&self) -> bool {
+        self.base.is_finite() & self.offset.is_finite() & finite_nonnegative(self.scatter)
+    }
+
     fn merge(&mut self, other: Self, fraction: f64, correction: f64) {
         let d = (other.base - self.base) + (other.offset - self.offset);
         self.offset += fraction * d;
@@ -32,7 +42,8 @@ impl Moments {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Output {
     truth: Moments,
     error: Moments,
@@ -45,6 +56,20 @@ struct Output {
 }
 
 impl Output {
+    #[inline]
+    fn validate(&self) -> Result<()> {
+        let valid = self.truth.is_valid()
+            & self.error.is_valid()
+            & finite_nonnegative(self.under)
+            & finite_nonnegative(self.over)
+            & finite_nonnegative(self.squared)
+            & finite_nonnegative(self.relative);
+        if !valid {
+            return Err("regression summary overflow; rescale targets or weights");
+        }
+        Ok(())
+    }
+
     fn observation(y: f64, p: f64, w: f64) -> Self {
         let d = y - p;
         Self {
@@ -70,15 +95,60 @@ impl Output {
         self.squared += other.squared;
         self.relative += other.relative;
     }
+
+    #[inline]
+    fn try_merge(&mut self, other: Self, fraction: f64, correction: f64) -> Result<()> {
+        let mut next = *self;
+        next.merge(other, fraction, correction);
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
 }
 
 /// Weighted per-target metrics for dense regression batches. Clone or merge
 /// this state rather than concatenating predictions. A default state is empty.
+/// The `serde` feature supports resuming finite summaries, including
+/// all-zero-weight batches, without saving the individual samples.
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct RegressionStats {
     rows: usize,
     mass: f64,
     outputs: Vec<Output>,
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for RegressionStats {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        struct Snapshot {
+            rows: usize,
+            mass: f64,
+            outputs: Vec<Output>,
+        }
+        let Snapshot {
+            rows,
+            mass,
+            outputs,
+        } = Snapshot::deserialize(d)?;
+        if !finite_nonnegative(mass)
+            || (rows == 0) != outputs.is_empty()
+            || (rows == 0 && mass != 0.)
+            || outputs
+                .iter()
+                .any(|o| o.validate().is_err() || (mass == 0. && *o != Output::default()))
+        {
+            return Err(serde::de::Error::custom(
+                "invalid regression metric summary",
+            ));
+        }
+        Ok(Self {
+            rows,
+            mass,
+            outputs,
+        })
+    }
 }
 
 impl RegressionStats {
@@ -137,6 +207,8 @@ impl RegressionStats {
         if !state.mass.is_finite() {
             return Err("sample weight overflow");
         }
+        // The batch is still private. Check its summaries once, outside the row loop.
+        state.outputs.iter().try_for_each(Output::validate)?;
         Ok(state)
     }
 
@@ -151,6 +223,24 @@ impl RegressionStats {
         self.merge(&Self::from_batch(y, predicted)?)
     }
 
+    /// Accumulate a single observed value and its prediction with unit weight.
+    /// After the first sample this reuses the single-output summary.
+    pub fn partial_fit_one(&mut self, y: f64, predicted: f64) -> Result<()> {
+        if !y.is_finite() || !predicted.is_finite() {
+            return Err("expected finite observations and predictions");
+        }
+        let row = Output::observation(y, predicted, 1.);
+        if self.mass == 0. || self.outputs.len() != 1 {
+            return self.merge_outputs(1, 1., &[row]);
+        }
+        let (rows, mass) = self.checked_totals(1, 1.)?;
+        let fraction = 1. / mass;
+        self.outputs[0].try_merge(row, fraction, self.mass * fraction)?;
+        self.rows = rows;
+        self.mass = mass;
+        Ok(())
+    }
+
     /// A batch with zero weight contributes to the row count but not the
     /// scores. The combined state must have positive mass before scoring.
     pub fn partial_fit_with_sample_weight(
@@ -163,26 +253,48 @@ impl RegressionStats {
     }
 
     pub fn merge(&mut self, other: &Self) -> Result<()> {
-        if other.rows == 0 {
-            return Ok(());
-        }
-        if self.rows != 0 && other.outputs.len() != self.outputs.len() {
-            return Err("inconsistent target count");
-        }
+        self.merge_outputs(other.rows, other.mass, &other.outputs)
+    }
+
+    fn checked_totals(&self, count: usize, weight: f64) -> Result<(usize, f64)> {
         let rows = self
             .rows
-            .checked_add(other.rows)
+            .checked_add(count)
             .ok_or("sample count overflow")?;
-        let mass = self.mass + other.mass;
+        let mass = self.mass + weight;
         if !mass.is_finite() {
             return Err("sample weight overflow");
         }
+        Ok((rows, mass))
+    }
+
+    fn merge_outputs(&mut self, count: usize, weight: f64, outputs: &[Output]) -> Result<()> {
+        if count == 0 {
+            return Ok(());
+        }
+        if self.rows != 0 && outputs.len() != self.outputs.len() {
+            return Err("inconsistent target count");
+        }
+        let (rows, mass) = self.checked_totals(count, weight)?;
         if self.mass == 0. {
-            self.outputs.clone_from(&other.outputs);
-        } else if other.mass > 0. {
-            let fraction = other.mass / mass;
-            for (a, &b) in self.outputs.iter_mut().zip(&other.outputs) {
-                a.merge(b, fraction, self.mass * fraction);
+            // The incoming output may be a fresh observation from partial_fit_one.
+            outputs.iter().try_for_each(Output::validate)?;
+            self.outputs.clear();
+            self.outputs.extend_from_slice(outputs);
+        } else if weight > 0. {
+            let fraction = weight / mass;
+            let correction = self.mass * fraction;
+            if let ([a], [b]) = (self.outputs.as_mut_slice(), outputs) {
+                a.try_merge(*b, fraction, correction)?;
+            } else {
+                // Preflight every column before writing any, without a scratch vector.
+                for (mut next, &b) in self.outputs.iter().copied().zip(outputs) {
+                    next.merge(b, fraction, correction);
+                    next.validate()?;
+                }
+                for (a, &b) in self.outputs.iter_mut().zip(outputs) {
+                    a.merge(b, fraction, correction);
+                }
             }
         }
         self.rows = rows;

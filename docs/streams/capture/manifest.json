@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "minutes": 600,
+  "start_ms": 1797282614445,
+  "end_ms": 1797318556389,
+  "polls": 1381,
+  "sha256": "890debd35dc68b2148942398a938c01036698e261dc8604df4d1f7d7cbf22d7f",
+  "resumed": {
+    "through_minute": 583,
+    "prefix_polls": 1363,
+    "prefix_sha256": "13f9d774c73a95841dd098719d19c18d156bd18f7888739e71b0077ca3767660",
+    "resumed_ms": 1797318117880,
+    "start_estimated_from_first_fetch": true
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "start_ms": 1797306835287,
+  "end_ms": 1797314035301,
+  "seed": 42,
+  "learning_rate": 0.05,
+  "flip_every": 1024,
+  "warmup": 512,
+  "target_rows_per_second": 1000,
+  "period_ms": 20,
+  "window_seconds": 300,
+  "baseline_bytes": 8077312,
+  "windows_sha256": "1bd9d259d25d990e450321cf2e2f4b31a34a6b6bcb95f077903966d6c79121fd",
+  "total": {
+    "until_s": 7200,
+    "elapsed_ns": 7200003981291,
+    "completed": 7199600,
+    "rows_per_second": 999.9438915183867,
+    "dropped": 400,
+    "late": 19,
+    "predict_ns": {
+      "p50": 41,
+      "p95": 83,
+      "p99": 503,
+      "max": 3944500
+    },
+    "update_ns": {
+      "p50": 41,
+      "p95": 211,
+      "p99": 1279,
+      "max": 2292916
+    },
+    "response_ns": {
+      "p50": 3670015,
+      "p95": 4718591,
+      "p99": 4980735,
+      "max": 21896000
+    },
+    "rss_samples": 7152,
+    "peak_bytes": 8142848,
+    "end_bytes": 6602752,
+    "online_rmse": 0.40534221527637565
+  }
+}

@@ -1,0 +1,33 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+Fintraffic / digitraffic.fi • CC BY 4.0 • transformations in cli/examples/README.md
+
+cargo xtask reference sensor_reference
+running 5 tests
+test depth_two_direction_tree_on_repeated_levels ... ok
+test frozen_lloyd_centers_and_later_distances ... ok
+test gaussian_log_densities_of_later_readings ... ok
+test later_direction_votes_at_three_neighbors ... ok
+test later_flow_from_a_nonbootstrap_forest ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.54s
+
+cargo run --offline --locked --quiet -p sklearn-bench --example traffic
+Fintraffic · Espoo · frozen models · direction: down / unchanged / up
+
+12 earlier answers · 23 later questions · first issue row 13: 180 → 132 vehicles/h
+KMeans: first cluster 1 · training inertia 106.262776 · later mean squared distance 19.536432
+Gaussian KDE h=1: first log density -7.999061 · later mean -11.407228
+Gaussian KDE h=2: first log density -7.103148 · later mean -8.305611
+3-NN Uniform: first probabilities 0.333333 / 0.333333 / 0.333333 · later accuracy 34.78% · rows 25–35 27.27%
+3-NN Distance: first probabilities 0.349735 / 0.243148 / 0.407117 · later accuracy 8.70% · rows 25–35 9.09%
+Tree: first probabilities 0.000000 / 0.000000 / 1.000000 · later accuracy 56.52% · rows 25–35 54.55%
+Forest: first 198.000 · later MAE 50.869565 vs last reading 18.782609 · forest on rows 25–35 54.000000 vehicles/h
+
+24 earlier answers · 11 later questions · first issue row 25: 84 → 72 vehicles/h
+KMeans: first cluster 0 · training inertia 188.693850 · later mean squared distance 11.561422
+Gaussian KDE h=1: first log density -5.343992 · later mean -6.191121
+Gaussian KDE h=2: first log density -6.467698 · later mean -6.702404
+3-NN Uniform: first probabilities 0.333333 / 0.000000 / 0.666667 · later accuracy 72.73% · rows 25–35 72.73%
+3-NN Distance: first probabilities 0.321690 / 0.000000 / 0.678310 · later accuracy 72.73% · rows 25–35 72.73%
+Tree: first probabilities 0.000000 / 0.000000 / 1.000000 · later accuracy 54.55% · rows 25–35 54.55%
+Forest: first 102.000 · later MAE 14.727273 vs last reading 19.636364 · forest on rows 25–35 14.727273 vehicles/h

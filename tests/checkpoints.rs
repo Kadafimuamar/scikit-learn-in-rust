@@ -3,10 +3,151 @@ use serde_json::{from_slice, from_value, json, to_value, to_vec};
 use sklearn_rust::{
     array,
     cluster::{CentroidInit, MiniBatchClusters, MiniBatchKMeans},
-    linear_model::RidgeStats,
+    csr::Features,
+    linear_model::{
+        RidgeStats, SGDRegressor, SgdLoss, SgdOptions, SgdPenalty, SgdRate, SgdRegressorFit,
+    },
+    metrics::native::{RegressionMetric, RegressionStats},
     naive_bayes::GaussianNB,
     preprocessing::StandardScaler,
 };
+
+#[test]
+fn continue_sgd_from_the_last_iterate_while_predicting_with_the_average()
+-> Result<(), Box<dyn std::error::Error>> {
+    let rows = array![[1., 2.], [0., -0.5], [0.5, 0.]];
+    let sparse = Features::from(&rows).to_csr()?;
+    let y = array![-1., 1., 0.25];
+    for options in [
+        SgdOptions {
+            average: Some(4),
+            shuffle: false,
+            ..SGDRegressor::default().options
+        },
+        SgdOptions {
+            penalty: SgdPenalty::None,
+            learning_rate: SgdRate::Constant(0.05),
+            ..Default::default()
+        },
+    ] {
+        let cfg = SGDRegressor {
+            options,
+            ..Default::default()
+        };
+        let mut control = cfg.partial_fit_one(rows.row(0), y[0])?;
+        let mut restored = control.clone();
+        for i in 0..6 {
+            // Reload before the threshold, exactly on it and after averaging
+            // has made the visible and most recent iterates different.
+            let bytes = to_vec(&restored)?;
+            restored = from_slice(&bytes)?;
+            assert_eq!(restored.config(), &cfg);
+            for m in [&mut control, &mut restored] {
+                if i % 2 == 0 {
+                    m.partial_fit(&sparse, &y, Some(&array![1., 0.25, 2.]))?;
+                } else {
+                    m.partial_fit_one(rows.row(1), y[1])?;
+                }
+            }
+            assert_eq!(restored.predict(&rows)?, control.predict(&rows)?);
+            assert_eq!(to_vec(&restored)?, to_vec(&control)?);
+        }
+        assert_eq!(restored.samples_seen(), 13);
+    }
+    Ok(())
+}
+
+#[test]
+fn reject_inconsistent_sgd_state_without_relying_on_a_saved_fast_path_flag()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cfg = SGDRegressor {
+        options: SgdOptions {
+            average: Some(2),
+            max_iter: 3,
+            tol: None,
+            shuffle: false,
+            ..SGDRegressor::default().options
+        },
+        ..Default::default()
+    };
+    let model = cfg.fit(&array![[1., 0.], [0., 1.]], &array![2., 3.])?;
+    let saved = to_value(&model)?;
+    assert!(saved.get("coefficients_bounded").is_none());
+    assert_eq!(from_value::<SgdRegressorFit>(saved.clone())?.n_iter(), 3);
+    for (path, bad) in [
+        ("/config/loss", json!("Hinge")),
+        ("/config/options/learning_rate", json!({"Constant":-0.1})),
+        ("/config/options/average", json!(0)),
+        ("/config/options/fit_intercept", json!(false)),
+        ("/state/mean/coef", to_value(array![0.])?),
+        ("/state/mean", json!(null)),
+        ("/state/averaged", json!(4)),
+        ("/state/iterations", json!(0)),
+        ("/state/stop_reason", json!("PartialFit")),
+        ("/state/seen", json!(0)),
+    ] {
+        let mut edited = saved.clone();
+        *edited.pointer_mut(path).unwrap() = bad;
+        assert!(from_value::<SgdRegressorFit>(edited).is_err(), "{path}");
+    }
+    let mut edited = saved;
+    edited["coefficients_bounded"] = json!(true);
+    assert!(from_value::<SgdRegressorFit>(edited).is_err());
+
+    // PA-I can see samples without accumulating an iterate on zero-norm rows.
+    let mut pa = cfg;
+    pa.loss = SgdLoss::EpsilonInsensitive(0.1);
+    pa.options.learning_rate = SgdRate::Pa1(0.2);
+    let fit = pa.partial_fit(&array![[0.], [0.], [1.]], &array![1., 2., 3.], None)?;
+    let mut resumed: SgdRegressorFit = from_slice(&to_vec(&fit)?)?;
+    resumed.partial_fit_one(&[1.], 0.5)?;
+    assert_eq!(resumed.samples_seen(), 4);
+    Ok(())
+}
+
+#[test]
+fn weighted_regression_scores_continue_across_empty_and_nonempty_snapshots()
+-> Result<(), Box<dyn std::error::Error>> {
+    let y = array![[1e12, -1.], [1e12 + 1., 3.]];
+    let p = array![[1e12 - 0.5, 2.], [1e12 + 2., -1.]];
+    let mut original = RegressionStats::default();
+    let mut loaded = RegressionStats::default();
+    for weights in [array![0., 0.], array![0.5, 1.], array![2., 3.]] {
+        loaded = from_slice(&to_vec(&loaded)?)?;
+        for stats in [&mut original, &mut loaded] {
+            stats.partial_fit_with_sample_weight(&y, &p, &weights)?;
+        }
+    }
+    let extreme = array![[0., 1e200]];
+    assert!(loaded.partial_fit(&extreme, &extreme).is_err());
+    assert_eq!(to_vec(&loaded)?, to_vec(&original)?);
+    loaded = from_slice(&to_vec(&loaded)?)?;
+    for metric in [
+        RegressionMetric::Mae,
+        RegressionMetric::Rmse,
+        RegressionMetric::R2,
+        RegressionMetric::ExplainedVariance,
+        RegressionMetric::Pinball(0.1),
+    ] {
+        assert_eq!(
+            loaded.raw_values(metric, true)?,
+            original.raw_values(metric, true)?
+        );
+    }
+    assert_eq!(loaded.count(), 6);
+    for (path, bad) in [
+        ("/rows", json!(0)),
+        ("/mass", json!(0.)),
+        ("/outputs", json!([])),
+        ("/outputs/1/squared", json!(-1.)),
+        ("/outputs/0/truth/scatter", json!(-2.)),
+    ] {
+        let mut saved = to_value(&loaded)?;
+        *saved.pointer_mut(path).unwrap() = bad;
+        assert!(from_value::<RegressionStats>(saved).is_err(), "{path}");
+    }
+    Ok(())
+}
 
 #[test]
 fn checkpoints_resume_training_and_accept_new_classes() -> Result<(), Box<dyn std::error::Error>> {

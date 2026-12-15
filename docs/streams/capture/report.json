@@ -1,0 +1,205 @@
+[
+  {
+    "feed": "weather",
+    "source": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?date=latest&station=8518750&product=air_temperature&units=metric&time_zone=gmt&format=json&application=sklearn_rust",
+    "unit": "°C",
+    "scheduled": 200,
+    "skipped": 3,
+    "outcomes": {
+      "accepted": 98,
+      "duplicate": 99
+    },
+    "accepted": 98,
+    "reset_gaps": 3,
+    "late_targets": 0,
+    "horizon_readings": 3,
+    "warmup_updates": 12,
+    "updates": 88,
+    "scored": 74,
+    "errors": {
+      "frozen": {
+        "mae": 0.21029836786516354,
+        "rmse": 0.25965891347223347
+      },
+      "online": {
+        "mae": 0.19171780815254028,
+        "rmse": 0.24213197628726182
+      },
+      "persistence": {
+        "mae": 0.1770270270270273,
+        "rmse": 0.22451148167834417
+      }
+    },
+    "lead_ms": {
+      "samples": 74,
+      "p50": 644477,
+      "p95": 644872,
+      "p99": 644884,
+      "max": 644884
+    },
+    "source_age_ms": {
+      "samples": 98,
+      "p50": 435465,
+      "p95": 795567,
+      "p99": 795851,
+      "max": 795851
+    },
+    "fetch_us": {
+      "samples": 197,
+      "p50": 815770,
+      "p95": 1357803,
+      "p99": 2594132,
+      "max": 2904408
+    },
+    "predict_ns": {
+      "samples": 95,
+      "p50": 1458,
+      "p95": 6834,
+      "p99": 89625,
+      "max": 89625
+    },
+    "update_ns": {
+      "samples": 88,
+      "p50": 5375,
+      "p95": 18625,
+      "p99": 1128125,
+      "max": 1128125
+    },
+    "process_peak_bytes_at_polls": 15073280
+  },
+  {
+    "feed": "traffic",
+    "source": "https://tie.digitraffic.fi/api/tms/v1/stations/20002/data",
+    "unit": "vehicles/h",
+    "scheduled": 600,
+    "skipped": 8,
+    "outcomes": {
+      "accepted": 392,
+      "duplicate": 200
+    },
+    "accepted": 392,
+    "reset_gaps": 2,
+    "late_targets": 2,
+    "horizon_readings": 1,
+    "warmup_updates": 12,
+    "updates": 387,
+    "scored": 375,
+    "errors": {
+      "frozen": {
+        "mae": 35.590284269705194,
+        "rmse": 53.83049167065777
+      },
+      "online": {
+        "mae": 35.75547894609679,
+        "rmse": 54.40583925359957
+      },
+      "persistence": {
+        "mae": 35.424,
+        "rmse": 53.76928491248512
+      }
+    },
+    "lead_ms": {
+      "samples": 375,
+      "p50": 42787,
+      "p95": 45901,
+      "p99": 102755,
+      "max": 164163
+    },
+    "source_age_ms": {
+      "samples": 392,
+      "p50": 35404,
+      "p95": 82264,
+      "p99": 84217,
+      "max": 84339
+    },
+    "fetch_us": {
+      "samples": 592,
+      "p50": 664682,
+      "p95": 908026,
+      "p99": 1140678,
+      "max": 1356434
+    },
+    "predict_ns": {
+      "samples": 391,
+      "p50": 1250,
+      "p95": 5875,
+      "p99": 9917,
+      "max": 22208
+    },
+    "update_ns": {
+      "samples": 387,
+      "p50": 5000,
+      "p95": 20667,
+      "p99": 33625,
+      "max": 95333
+    },
+    "process_peak_bytes_at_polls": 15155200
+  },
+  {
+    "feed": "bikes",
+    "source": "https://gbfs.urbansharing.com/oslobysykkel.no/station_status.json",
+    "unit": "bikes",
+    "scheduled": 600,
+    "skipped": 8,
+    "outcomes": {
+      "accepted": 592
+    },
+    "accepted": 592,
+    "reset_gaps": 1,
+    "late_targets": 0,
+    "horizon_readings": 1,
+    "warmup_updates": 12,
+    "updates": 590,
+    "scored": 578,
+    "errors": {
+      "frozen": {
+        "mae": 0.4141714163479146,
+        "rmse": 0.8175163013176906
+      },
+      "online": {
+        "mae": 0.4247721142433683,
+        "rmse": 0.8031538536287279
+      },
+      "persistence": {
+        "mae": 0.38408304498269896,
+        "rmse": 0.8150827329735892
+      }
+    },
+    "lead_ms": {
+      "samples": 578,
+      "p50": 43573,
+      "p95": 58549,
+      "p99": 59116,
+      "max": 59202
+    },
+    "source_age_ms": {
+      "samples": 592,
+      "p50": 16389,
+      "p95": 17756,
+      "p99": 30868,
+      "max": 31375
+    },
+    "fetch_us": {
+      "samples": 592,
+      "p50": 1288259,
+      "p95": 1556904,
+      "p99": 1994200,
+      "max": 3734676
+    },
+    "predict_ns": {
+      "samples": 591,
+      "p50": 1209,
+      "p95": 3417,
+      "p99": 13208,
+      "max": 65167
+    },
+    "update_ns": {
+      "samples": 590,
+      "p50": 4625,
+      "p95": 13750,
+      "p99": 45084,
+      "max": 1070625
+    },
+    "process_peak_bytes_at_polls": 15155200
+  }
+]

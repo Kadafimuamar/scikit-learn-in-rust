@@ -12,13 +12,27 @@ links individual checks to the exact fixtures and recorded outcomes.
 Run `cargo xtask reference NAME` with the last column below, or omit `NAME`
 to run the full independent comparison suite. These are Rust integration
 tests using a pinned scikit-learn interpreter. Inputs are dense `f64` unless
-specified. **Persistence:** none of the generic wrappers or new solvers in
-this table promises a reloadable model. The [versioned workflow](native-workflow.md)
-is a separate, narrower route that saves fitted mixed preprocessing and
-Ridge together. A warm start or incremental update is in-memory state.
+specified. **Persistence:** support for incremental updates alone does
+not imply a reloadable model. With `serde`, [SGD regression](streams/README.md#resume-an-online-model)
+and [SGD classification](streams/online.md#7-what-survives-a-restart)
+can resume from a checked fitted state, including the averaging counters.
+The [ordered CSV commands](streams/checkpoints/) also save outstanding
+questions, their original predictions and the score summaries. The separate
+[versioned workflow](native-workflow.md) saves fitted mixed preprocessing
+and Ridge together. The other wrappers and solvers below have no such guarantee.
+
+For `VotingRegressor`, the [bounded fit experiment](bounded-folds.md#does-fitting-more-members-at-once-help)
+checks serial agreement and measures the cost of concurrent fits on a dense
+matrix. The reference suites below compare against scikit-learn.
 
 | Paths | Options and limits | Sparse behavior | Reference test |
 |---|---|---|---|
+| SGDRegressor | Single target, weighted updates, optional averaging; opt-in Serde for `SgdRegressorFit` | Dense and CSR; sparse intercept step is 0.01× the dense step | `solver_reference`, `stream_reference` |
+| SGDClassifier | Declare all classes before the first online update. Sorted probability columns for log loss and modified Huber; opt-in Serde for `SgdClassifierFit` | Dense and CSR batches; borrowed single rows are dense | `online_classifier_reference`, `online_class_updates_reference`, `online_classifier_restart_reference`, `stream_reference` |
+| GaussianNB | Empirical class priors, new classes during updates, opt-in Serde. Smoothing uses **all** rows seen, so compare with fresh prefix fits rather than scikit-learn’s last-batch smoothing | Dense | `online_gaussian_reference`, `stream_reference` |
+| KMeans, KernelDensity, KNeighborsClassifier | [Frozen traffic prefixes](streams/README.md#five-frozen-models-on-one-road): explicit Lloyd centers, Gaussian density, uniform and inverse-distance three-neighbor votes without a tie at the cutoff | Dense comparison; KMeans also accepts CSR | `sensor_reference` |
+| DecisionTreeClassifier, RandomForestRegressor | Depth-two splits on one column; five trees with no bootstrap to check deterministic leaf routing and averaging | Dense | `sensor_reference` |
+| StandardScaler | Population variance, scale one for a constant column, opt-in Serde. [Rebasing](streams/online.md#5-keep-the-same-prediction-when-units-change) preserves a linear prediction snapshot, not the optimizer’s training path | Dense | `online_scaler_reference`, `online_rebase_reference` |
 | ColumnTransformer, Pipeline, GridSearchCV | Ordered typed branches, explicit splits, fresh preprocessing per fold and refit; no dynamic parameter names | Dense mixed input, optional CSR output to compatible estimators | `selection_reference` |
 | FeatureUnion, TransformedTargetRegressor | Two branches per union; one target with a supplied inverse | Union densifies branch outputs | `composition_reference` |
 | RandomizedSearchCV, FixedThresholdClassifier, TunedThresholdClassifierCV, CalibratedClassifierCV | Finite draws without replacement; binary cutoffs; sigmoid or isotonic on out-of-fold scores | Search delegates row selection; dense classifiers | `calibration_reference` |

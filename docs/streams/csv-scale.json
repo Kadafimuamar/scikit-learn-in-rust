@@ -1,0 +1,938 @@
+{
+  "version": 1,
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "source_sha256": "62acd11f8d01020a7887d3f76da67c112103354b0cb7a558cb0485bec4e28cb0",
+  "cli_sha256": "adc9fbfe75790f8fb29e3d03ca131ddd22193b681d3e21936e75fc2a378bd8c0",
+  "trials": [
+    {
+      "rows": 32768,
+      "pause": 16385,
+      "csv_bytes": 492994,
+      "csv_sha256": "41f3dc1988837d4683bb48fbdd8bb24f7f4e5ecae7f76c1c9757de7c152abb74",
+      "forecast": {
+        "wall_ns": [
+          16233958,
+          14656459,
+          13805250
+        ],
+        "rss_samples": 3,
+        "peak_bytes": 3080192,
+        "checkpoint_bytes": 3291,
+        "checkpoint_sha256": "3858de96c9c5d08a724a534e2a4e0692a858099448223fa03fafd99ece4e5ca8",
+        "resumed_sha256": "3858de96c9c5d08a724a534e2a4e0692a858099448223fa03fafd99ece4e5ca8",
+        "summary": {
+          "bands": {
+            "history": 19,
+            "insufficient_history": 0,
+            "nominal_percent": 90,
+            "online": {
+              "fixed": {
+                "covered": 28158,
+                "mean_score": 133.64238677017116,
+                "mean_width": 94.253526
+              },
+              "mean_score_delta": 12.017411365892421,
+              "rolling": {
+                "covered": 29991,
+                "mean_score": 145.65979813606356,
+                "mean_width": 108.6144409294621
+              }
+            },
+            "persistence": {
+              "fixed": {
+                "covered": 29991,
+                "mean_score": 136.02689486552566,
+                "mean_width": 96.0
+              },
+              "mean_score_delta": 27.946943765281173,
+              "rolling": {
+                "covered": 30000,
+                "mean_score": 163.97383863080685,
+                "mean_width": 117.33814180929096
+              }
+            },
+            "rank": 18,
+            "scored": 32720,
+            "shared": 32720
+          },
+          "change_scale": 120.0,
+          "discarded": 7,
+          "distinct_answers": 32720,
+          "eta": 0.05,
+          "expired": 0,
+          "interval": null,
+          "issued": "issued",
+          "latest": {
+            "bands": {
+              "available": 32740,
+              "online": {
+                "fixed_width": 94.253526,
+                "rolling_width": 123.756636
+              },
+              "persistence": {
+                "fixed_width": 96.0,
+                "rolling_width": 144.0
+              }
+            },
+            "frozen": 143.00171632950392,
+            "issue_row": 32768,
+            "issued": 32788,
+            "online": 136.5643540632174,
+            "persistence": 144.0,
+            "target_row": 32769
+          },
+          "lead": null,
+          "level_scale": 6000.0,
+          "max_gap": 2,
+          "nonpositive_lead": 8,
+          "pending": 1,
+          "rows": 32768,
+          "score_from_row": 33,
+          "scored": 32720,
+          "scores": {
+            "frozen": {
+              "mae": 23.921754001387654,
+              "rmse": 30.98626138074506
+            },
+            "online": {
+              "mae": 24.512642262766935,
+              "rmse": 31.25778124446901
+            },
+            "persistence": {
+              "mae": 24.00476772616137,
+              "rmse": 30.990234284801637
+            }
+          },
+          "steps": 1,
+          "target": "flow",
+          "time": "t",
+          "training_only": 20,
+          "updates": 32752,
+          "warmup": 12,
+          "warmup_updates": 12
+        }
+      },
+      "changes": {
+        "wall_ns": [
+          17220333,
+          18683959,
+          17781917
+        ],
+        "rss_samples": 3,
+        "peak_bytes": 3358720,
+        "checkpoint_bytes": 4983,
+        "checkpoint_sha256": "6b80621e604a74a57bea0925aef1564a10127ac0aff3e8b56a4ee737991be20a",
+        "resumed_sha256": "6b80621e604a74a57bea0925aef1564a10127ac0aff3e8b56a4ee737991be20a",
+        "summary": {
+          "change_scale": 120.0,
+          "discarded": 7,
+          "eta": 0.05,
+          "gaussian": {
+            "scores": {
+              "changes": 29992,
+              "frequency": {
+                "brier": 0.07644034534008184,
+                "confident_errors": 0,
+                "log_loss": 0.2870417936433017
+              },
+              "gaussian": {
+                "brier": 0.38198847076868414,
+                "confident_errors": 12722,
+                "log_loss": 4.212646233241954
+              },
+              "mean_brier_delta": 0.3055481254286037,
+              "online": {
+                "brier": 0.07287545863492445,
+                "confident_errors": 2,
+                "log_loss": 0.2596564648847479
+              }
+            }
+          },
+          "interval": null,
+          "issued": "issued",
+          "later": {
+            "gap": 7,
+            "issued": 32736,
+            "nonpositive_lead": 8,
+            "pending": 1,
+            "scored": 32720,
+            "warmup": 0
+          },
+          "latest": {
+            "answers": 32752,
+            "changes": 30021,
+            "current": 144.0,
+            "frequency": 0.9165903401111315,
+            "gaussian": 1.0,
+            "issue_row": 32768,
+            "issued": 32788,
+            "online": 0.991333627853603,
+            "recent": 0.9117647058823529,
+            "recent_answers": 32,
+            "recent_bits": 4227858427,
+            "recent_changes": 30
+          },
+          "level_scale": 6000.0,
+          "max_gap": 2,
+          "nonpositive_lead": 8,
+          "pending": 1,
+          "recent": {
+            "scores": {
+              "frequency": {
+                "brier": 0.07644034534008184,
+                "log_loss": 0.2870417936433017
+              },
+              "mean_brier_delta": 0.004050011128983552,
+              "online": {
+                "brier": 0.07287545863492445,
+                "log_loss": 0.2596564648847479
+              },
+              "recent": {
+                "average_precision": 0.8711286690396883,
+                "brier": 0.0804903564690654,
+                "log_loss": 0.30898069142851053
+              }
+            },
+            "window": 32
+          },
+          "rows": 32768,
+          "score_from_row": 33,
+          "scored": 32720,
+          "scores": {
+            "changes": 29992,
+            "frequency": {
+              "accuracy": 0.9166259168704156,
+              "bins": [
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 32720,
+                  "observed": 0.9166259168704156,
+                  "predicted": 0.9163160835070967
+                }
+              ],
+              "brier": 0.07644034534008184,
+              "f1": 0.9564995535144789,
+              "predicted_changes": 32720,
+              "true_positives": 29992
+            },
+            "mean_brier_delta": -0.003564886705157394,
+            "no_change": {
+              "accuracy": 0.08337408312958436,
+              "bins": [
+                {
+                  "count": 32720,
+                  "observed": 0.9166259168704156,
+                  "predicted": 0.0
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                }
+              ],
+              "brier": 0.9166259168704156,
+              "f1": 0.0,
+              "predicted_changes": 0,
+              "true_positives": 0
+            },
+            "online": {
+              "accuracy": 0.9166259168704156,
+              "bins": [
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 66,
+                  "observed": 0.9545454545454546,
+                  "predicted": 0.756936842716472
+                },
+                {
+                  "count": 32654,
+                  "observed": 0.9165492742083665,
+                  "predicted": 0.914786221398226
+                }
+              ],
+              "brier": 0.07287545863492445,
+              "f1": 0.9564995535144789,
+              "predicted_changes": 32720,
+              "true_positives": 29992
+            },
+            "prevalence": 0.9166259168704156
+          },
+          "target": "flow",
+          "time": "t",
+          "training_only": 20,
+          "updates": 32752,
+          "warmup": 12,
+          "warmup_updates": 12
+        }
+      }
+    },
+    {
+      "rows": 262144,
+      "pause": 131073,
+      "csv_bytes": 4423725,
+      "csv_sha256": "1fa327b196dee1aabdb410a5c74d19bd04fa527130db50d5ece154950c69fa59",
+      "forecast": {
+        "wall_ns": [
+          67740459,
+          69031000,
+          70627292
+        ],
+        "rss_samples": 11,
+        "peak_bytes": 2965504,
+        "checkpoint_bytes": 3314,
+        "checkpoint_sha256": "9f3f80a5f2ba4302767c778faf82fbd7fa5041bfe9a07fc298fde5c61b9d4416",
+        "resumed_sha256": "9f3f80a5f2ba4302767c778faf82fbd7fa5041bfe9a07fc298fde5c61b9d4416",
+        "summary": {
+          "bands": {
+            "history": 19,
+            "insufficient_history": 0,
+            "nominal_percent": 90,
+            "online": {
+              "fixed": {
+                "covered": 237352,
+                "mean_score": 127.11504684379199,
+                "mean_width": 94.253526
+              },
+              "mean_score_delta": 19.05308610629657,
+              "rolling": {
+                "covered": 240142,
+                "mean_score": 146.16813295008856,
+                "mean_width": 105.86769350615305
+              }
+            },
+            "persistence": {
+              "fixed": {
+                "covered": 240155,
+                "mean_score": 135.98167827042872,
+                "mean_width": 96.0
+              },
+              "mean_score_delta": 27.944943202638328,
+              "rolling": {
+                "covered": 240211,
+                "mean_score": 163.92662147306706,
+                "mean_width": 117.32621839501648
+              }
+            },
+            "rank": 18,
+            "scored": 261984,
+            "shared": 261984
+          },
+          "change_scale": 120.0,
+          "discarded": 63,
+          "distinct_answers": 261984,
+          "eta": 0.05,
+          "expired": 0,
+          "interval": null,
+          "issued": "issued",
+          "latest": {
+            "bands": {
+              "available": 262004,
+              "online": {
+                "fixed_width": 94.253526,
+                "rolling_width": 80.647606
+              },
+              "persistence": {
+                "fixed_width": 96.0,
+                "rolling_width": 96.0
+              }
+            },
+            "frozen": 107.37932037500902,
+            "issue_row": 262144,
+            "issued": 262332,
+            "online": 119.89975867571823,
+            "persistence": 108.0,
+            "target_row": 262145
+          },
+          "lead": null,
+          "level_scale": 6000.0,
+          "max_gap": 2,
+          "nonpositive_lead": 64,
+          "pending": 1,
+          "rows": 262144,
+          "score_from_row": 33,
+          "scored": 261984,
+          "scores": {
+            "frozen": {
+              "mae": 23.917682494096198,
+              "rmse": 30.97963015720024
+            },
+            "online": {
+              "mae": 24.16285634121539,
+              "rmse": 30.36936303037821
+            },
+            "persistence": {
+              "mae": 24.00073286918285,
+              "rmse": 30.98365388966751
+            }
+          },
+          "steps": 1,
+          "target": "flow",
+          "time": "t",
+          "training_only": 20,
+          "updates": 262016,
+          "warmup": 12,
+          "warmup_updates": 12
+        }
+      },
+      "changes": {
+        "wall_ns": [
+          94031042,
+          90740208,
+          92982875
+        ],
+        "rss_samples": 16,
+        "peak_bytes": 3358720,
+        "checkpoint_bytes": 5019,
+        "checkpoint_sha256": "8e1159281bb9eb56c3580f6cab1928ef44eed248b5785ac93febc17cea7b8916",
+        "resumed_sha256": "8e1159281bb9eb56c3580f6cab1928ef44eed248b5785ac93febc17cea7b8916",
+        "summary": {
+          "change_scale": 120.0,
+          "discarded": 63,
+          "eta": 0.05,
+          "gaussian": {
+            "scores": {
+              "changes": 240141,
+              "frequency": {
+                "brier": 0.07642666889868927,
+                "confident_errors": 0,
+                "log_loss": 0.2869541234240171
+              },
+              "gaussian": {
+                "brier": 0.3701787181587091,
+                "confident_errors": 101876,
+                "log_loss": 1.7678407093467665
+              },
+              "mean_brier_delta": 0.293752049260018,
+              "online": {
+                "brier": 0.0694963324886692,
+                "confident_errors": 21,
+                "log_loss": 0.23319018014051934
+              }
+            }
+          },
+          "interval": null,
+          "issued": "issued",
+          "later": {
+            "gap": 63,
+            "issued": 262112,
+            "nonpositive_lead": 64,
+            "pending": 1,
+            "scored": 261984,
+            "warmup": 0
+          },
+          "latest": {
+            "answers": 262016,
+            "changes": 240170,
+            "current": 108.0,
+            "frequency": 0.916620232197788,
+            "gaussian": 1.0,
+            "issue_row": 262144,
+            "issued": 262332,
+            "online": 0.999386033478746,
+            "recent": 0.8823529411764706,
+            "recent_answers": 32,
+            "recent_bits": 4290509823,
+            "recent_changes": 29
+          },
+          "level_scale": 6000.0,
+          "max_gap": 2,
+          "nonpositive_lead": 64,
+          "pending": 1,
+          "recent": {
+            "scores": {
+              "frequency": {
+                "brier": 0.07642666889868927,
+                "log_loss": 0.2869541234240171
+              },
+              "mean_brier_delta": 0.004065525109407789,
+              "online": {
+                "brier": 0.0694963324886692,
+                "log_loss": 0.23319018014051934
+              },
+              "recent": {
+                "average_precision": 0.8711239201555092,
+                "brier": 0.08049219400809705,
+                "log_loss": 0.30898801320942904
+              }
+            },
+            "window": 32
+          },
+          "rows": 262144,
+          "score_from_row": 33,
+          "scored": 261984,
+          "scores": {
+            "changes": 240141,
+            "frequency": {
+              "accuracy": 0.9166246793697325,
+              "bins": [
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 261984,
+                  "observed": 0.9166246793697325,
+                  "predicted": 0.9165755687168597
+                }
+              ],
+              "brier": 0.07642666889868927,
+              "f1": 0.9564988797610157,
+              "predicted_changes": 261984,
+              "true_positives": 240141
+            },
+            "mean_brier_delta": -0.006930336410020069,
+            "no_change": {
+              "accuracy": 0.0833753206302675,
+              "bins": [
+                {
+                  "count": 261984,
+                  "observed": 0.9166246793697325,
+                  "predicted": 0.0
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                }
+              ],
+              "brier": 0.9166246793697325,
+              "f1": 0.0,
+              "predicted_changes": 0,
+              "true_positives": 0
+            },
+            "online": {
+              "accuracy": 0.9166246793697325,
+              "bins": [
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 66,
+                  "observed": 0.9545454545454546,
+                  "predicted": 0.756936842716472
+                },
+                {
+                  "count": 261918,
+                  "observed": 0.916615123817378,
+                  "predicted": 0.9162453198365366
+                }
+              ],
+              "brier": 0.0694963324886692,
+              "f1": 0.9564988797610157,
+              "predicted_changes": 261984,
+              "true_positives": 240141
+            },
+            "prevalence": 0.9166246793697325
+          },
+          "target": "flow",
+          "time": "t",
+          "training_only": 20,
+          "updates": 262016,
+          "warmup": 12,
+          "warmup_updates": 12
+        }
+      }
+    },
+    {
+      "rows": 2097152,
+      "pause": 1048577,
+      "csv_bytes": 39139908,
+      "csv_sha256": "6bb756d1bbabda3705f4949f1a165455ce6d60ec8dfdf252dc3d5d5c9c82e5b4",
+      "forecast": {
+        "wall_ns": [
+          506201291,
+          508306333,
+          510422250
+        ],
+        "rss_samples": 84,
+        "peak_bytes": 3162112,
+        "checkpoint_bytes": 3358,
+        "checkpoint_sha256": "1dc2a393175865014606bbb415e29bdbb109b6d03bf420638dbe908640a8453c",
+        "resumed_sha256": "1dc2a393175865014606bbb415e29bdbb109b6d03bf420638dbe908640a8453c",
+        "summary": {
+          "bands": {
+            "history": 19,
+            "insufficient_history": 0,
+            "nominal_percent": 90,
+            "online": {
+              "fixed": {
+                "covered": 1925277,
+                "mean_score": 126.9566569472944,
+                "mean_width": 94.253526
+              },
+              "mean_score_delta": 21.566984363194244,
+              "rolling": {
+                "covered": 1870756,
+                "mean_score": 148.52364131048864,
+                "mean_width": 104.39047649297075
+              }
+            },
+            "persistence": {
+              "fixed": {
+                "covered": 1921447,
+                "mean_score": 135.98118406790528,
+                "mean_width": 96.0
+              },
+              "mean_score_delta": 27.943388089095155,
+              "rolling": {
+                "covered": 1921904,
+                "mean_score": 163.92457215700045,
+                "mean_width": 117.32571408943102
+              }
+            },
+            "rank": 18,
+            "scored": 2096096,
+            "shared": 2096096
+          },
+          "change_scale": 120.0,
+          "discarded": 511,
+          "distinct_answers": 2096096,
+          "eta": 0.05,
+          "expired": 0,
+          "interval": null,
+          "issued": "issued",
+          "latest": {
+            "bands": {
+              "available": 2096116,
+              "online": {
+                "fixed_width": 94.253526,
+                "rolling_width": 131.2048
+              },
+              "persistence": {
+                "fixed_width": 96.0,
+                "rolling_width": 144.0
+              }
+            },
+            "frozen": 143.00171632950392,
+            "issue_row": 2097152,
+            "issued": 2098684,
+            "online": 130.49237347740242,
+            "persistence": 144.0,
+            "target_row": 2097153
+          },
+          "lead": null,
+          "level_scale": 6000.0,
+          "max_gap": 2,
+          "nonpositive_lead": 512,
+          "pending": 1,
+          "rows": 2097152,
+          "score_from_row": 33,
+          "scored": 2096096,
+          "scores": {
+            "frozen": {
+              "mae": 23.917665274354203,
+              "rmse": 30.979569860668466
+            },
+            "online": {
+              "mae": 24.12653980805798,
+              "rmse": 29.943211777629774
+            },
+            "persistence": {
+              "mae": 24.000715616078654,
+              "rmse": 30.98359367650841
+            }
+          },
+          "steps": 1,
+          "target": "flow",
+          "time": "t",
+          "training_only": 20,
+          "updates": 2096128,
+          "warmup": 12,
+          "warmup_updates": 12
+        }
+      },
+      "changes": {
+        "wall_ns": [
+          679174959,
+          676335833,
+          688896125
+        ],
+        "rss_samples": 111,
+        "peak_bytes": 3375104,
+        "checkpoint_bytes": 5118,
+        "checkpoint_sha256": "4b2c6b0896646a6413f215a7308655ede191a04f7d8cc79b06eff19e2c1170ea",
+        "resumed_sha256": "4b2c6b0896646a6413f215a7308655ede191a04f7d8cc79b06eff19e2c1170ea",
+        "summary": {
+          "change_scale": 120.0,
+          "discarded": 511,
+          "eta": 0.05,
+          "gaussian": {
+            "scores": {
+              "changes": 1921336,
+              "frequency": {
+                "brier": 0.07642323756094799,
+                "confident_errors": 0,
+                "log_loss": 0.28693627162298346
+              },
+              "gaussian": {
+                "brier": 0.3677043161472729,
+                "confident_errors": 815090,
+                "log_loss": 1.4430417786922454
+              },
+              "mean_brier_delta": 0.2912810785863308,
+              "online": {
+                "brier": 0.06111161678766473,
+                "confident_errors": 170,
+                "log_loss": 0.2013263223640838
+              }
+            }
+          },
+          "interval": null,
+          "issued": "issued",
+          "later": {
+            "gap": 511,
+            "issued": 2097120,
+            "nonpositive_lead": 512,
+            "pending": 1,
+            "scored": 2096096,
+            "warmup": 0
+          },
+          "latest": {
+            "answers": 2096128,
+            "changes": 1921365,
+            "current": 144.0,
+            "frequency": 0.9166254001421668,
+            "gaussian": 1.0,
+            "issue_row": 2097152,
+            "issued": 2098684,
+            "online": 0.9999999655604651,
+            "recent": 0.9117647058823529,
+            "recent_answers": 32,
+            "recent_bits": 4227858427,
+            "recent_changes": 30
+          },
+          "level_scale": 6000.0,
+          "max_gap": 2,
+          "nonpositive_lead": 512,
+          "pending": 1,
+          "recent": {
+            "scores": {
+              "frequency": {
+                "brier": 0.07642323756094799,
+                "log_loss": 0.28693627162298346
+              },
+              "mean_brier_delta": 0.0040679899235746275,
+              "online": {
+                "brier": 0.06111161678766473,
+                "log_loss": 0.2013263223640838
+              },
+              "recent": {
+                "average_precision": 0.8711254125804018,
+                "brier": 0.08049122748452261,
+                "log_loss": 0.30898549122841706
+              }
+            },
+            "window": 32
+          },
+          "rows": 2097152,
+          "score_from_row": 33,
+          "scored": 2096096,
+          "scores": {
+            "changes": 1921336,
+            "frequency": {
+              "accuracy": 0.9166259560630811,
+              "bins": [
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 2096096,
+                  "observed": 0.9166259560630811,
+                  "predicted": 0.9166181983670251
+                }
+              ],
+              "brier": 0.07642323756094799,
+              "f1": 0.9564995748527916,
+              "predicted_changes": 2096096,
+              "true_positives": 1921336
+            },
+            "mean_brier_delta": -0.015311620773283255,
+            "no_change": {
+              "accuracy": 0.08337404393691893,
+              "bins": [
+                {
+                  "count": 2096096,
+                  "observed": 0.9166259560630811,
+                  "predicted": 0.0
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                }
+              ],
+              "brier": 0.9166259560630811,
+              "f1": 0.0,
+              "predicted_changes": 0,
+              "true_positives": 0
+            },
+            "online": {
+              "accuracy": 0.9166259560630811,
+              "bins": [
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 0,
+                  "observed": null,
+                  "predicted": null
+                },
+                {
+                  "count": 13367,
+                  "observed": 0.0,
+                  "predicted": 0.5617335990334114
+                },
+                {
+                  "count": 34209,
+                  "observed": 0.001841620626151013,
+                  "predicted": 0.7010208036311112
+                },
+                {
+                  "count": 2048520,
+                  "observed": 0.9378834475621424,
+                  "predicted": 0.9224621882645717
+                }
+              ],
+              "brier": 0.06111161678766473,
+              "f1": 0.9564995748527916,
+              "predicted_changes": 2096096,
+              "true_positives": 1921336
+            },
+            "prevalence": 0.9166259560630811
+          },
+          "target": "flow",
+          "time": "t",
+          "training_only": 20,
+          "updates": 2096128,
+          "warmup": 12,
+          "warmup_updates": 12
+        }
+      }
+    }
+  ]
+}

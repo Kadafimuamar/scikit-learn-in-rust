@@ -1,0 +1,294 @@
+{
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "start_ms": 1797293139731,
+  "seed": 42,
+  "rate": 0.05,
+  "warmup": 64,
+  "rows": 2048,
+  "batch": 64,
+  "stored_per_row": 16,
+  "cases": [
+    {
+      "width": 64,
+      "state_sha256": "1f67bb307c316188161cc11b173b63dce7a0dfad200d5d6f4f89122670d8c6c1",
+      "pairs": [
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 97042,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 104792,
+            "call_p99_ns": 3459
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 95708,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 105000,
+            "call_p99_ns": 3666
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 95625,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 102792,
+            "call_p99_ns": 3333
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 96375,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 121208,
+            "call_p99_ns": 9292
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 97500,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 109459,
+            "call_p99_ns": 8375
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 96125,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 104041,
+            "call_p99_ns": 3334
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 95125,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 103500,
+            "call_p99_ns": 3708
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 94959,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 102833,
+            "call_p99_ns": 3292
+          }
+        }
+      ]
+    },
+    {
+      "width": 4096,
+      "state_sha256": "ee3b410bdb8eda2244c657e60107873086dca55e9f70226eb03c4addde4d8d09",
+      "pairs": [
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 100166,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 205792,
+            "call_p99_ns": 6750
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 101917,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 208334,
+            "call_p99_ns": 7084
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 103500,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 203458,
+            "call_p99_ns": 6500
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 101000,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 204708,
+            "call_p99_ns": 7042
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 102375,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 214000,
+            "call_p99_ns": 7000
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 104625,
+            "call_p99_ns": 83
+          },
+          "batch": {
+            "elapsed_ns": 214458,
+            "call_p99_ns": 15250
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 106416,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 213625,
+            "call_p99_ns": 7125
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 101500,
+            "call_p99_ns": 42
+          },
+          "batch": {
+            "elapsed_ns": 202625,
+            "call_p99_ns": 6500
+          }
+        }
+      ]
+    },
+    {
+      "width": 65536,
+      "state_sha256": "d10079bb7a1b4005bb32a41357fc90e1e017dcb87a4718d5185ae6ce1e639d9a",
+      "pairs": [
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 123000,
+            "call_p99_ns": 83
+          },
+          "batch": {
+            "elapsed_ns": 1856667,
+            "call_p99_ns": 77333
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 124750,
+            "call_p99_ns": 125
+          },
+          "batch": {
+            "elapsed_ns": 1823458,
+            "call_p99_ns": 57750
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 120542,
+            "call_p99_ns": 83
+          },
+          "batch": {
+            "elapsed_ns": 1806833,
+            "call_p99_ns": 57917
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 123625,
+            "call_p99_ns": 85
+          },
+          "batch": {
+            "elapsed_ns": 1824084,
+            "call_p99_ns": 58959
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 120041,
+            "call_p99_ns": 83
+          },
+          "batch": {
+            "elapsed_ns": 1828292,
+            "call_p99_ns": 66791
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 125542,
+            "call_p99_ns": 85
+          },
+          "batch": {
+            "elapsed_ns": 1804666,
+            "call_p99_ns": 59000
+          }
+        },
+        {
+          "single_first": true,
+          "single": {
+            "elapsed_ns": 123500,
+            "call_p99_ns": 83
+          },
+          "batch": {
+            "elapsed_ns": 1816750,
+            "call_p99_ns": 61959
+          }
+        },
+        {
+          "single_first": false,
+          "single": {
+            "elapsed_ns": 120750,
+            "call_p99_ns": 83
+          },
+          "batch": {
+            "elapsed_ns": 1810417,
+            "call_p99_ns": 59500
+          }
+        }
+      ]
+    }
+  ]
+}

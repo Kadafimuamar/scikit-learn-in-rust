@@ -50,6 +50,7 @@ pub use ferrolearn_linear::sgd;
 
 /// Why an iterative solver returned a model. Invalid inputs return `Err`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum SolverStop {
     /// The solver's stopping test passed, possibly on the last allowed step.
@@ -67,12 +68,35 @@ pub enum SolverStop {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LinearModel {
     pub coef: Vector,
     pub intercept: f64,
 }
 
 impl LinearModel {
+    /// Predict one dense observation without allocating an output vector.
+    /// Accepts a borrowed slice or an ndarray row, including strided views.
+    ///
+    /// ```
+    /// use sklearn_rust::{array, linear_model::SGDRegressor};
+    /// let x = array![[1., 0.], [0., 1.]];
+    /// let fit = SGDRegressor::default().partial_fit(&x, &array![3., 2.], None)?;
+    /// let next = fit.predict_one(&[1., 0.])?;
+    /// assert_eq!(next, fit.predict_one(x.row(0))?);
+    /// # Ok::<(), &'static str>(())
+    /// ```
+    pub fn predict_one<'a>(&self, row: impl Into<ArrayView1<'a, f64>>) -> Result<f64> {
+        let row = row.into();
+        if row.is_empty() || row.len() != self.coef.len() {
+            return Err("expected non-empty row with matching feature count");
+        }
+        if row.iter().any(|v| !v.is_finite()) {
+            return Err("X must be finite");
+        }
+        Ok(row.dot(&self.coef) + self.intercept)
+    }
+
     pub fn predict<'a>(&self, x: impl Into<Features<'a>>) -> Result<Vector> {
         Ok(self.raw_scores(x)? + self.intercept)
     }

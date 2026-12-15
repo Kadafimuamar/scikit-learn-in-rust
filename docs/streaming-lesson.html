@@ -59,6 +59,7 @@ cargo test --locked --example prequential_lesson</code></pre>
   <p>In a separate 30-second unpaced trial, the maintainer reported 19,019,478 rows, about 633,982 rows/s. The update p99 histogram bin ended at 1.759 µs and the maximum update took 59.68 ms. These numbers include instrumentation and are specific to that run. A short trial cannot establish multi-hour stability. See <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/42">the load benchmark report</a>.</p>
   <h2>4. Interpret live observations carefully</h2>
   <p>The <a href="https://github.com/dmoliveira/scikit-learn-in-rust/issues/43">capture report</a> identifies NOAA CO-OPS, Fintraffic and Oslo City Bike as public sources. Source timestamps and arrival times can differ. Gaps, duplicates and stale readings affect which targets can be scored. Offline replay should retain units, timestamps and source credits.</p>
-  <p class="note">A controlled coefficient change demonstrates one kind of drift. It does not establish that a live feed drifted or that an online model beats persistence on every feed. Live capture results were still being collected in the source report.</p>
+  <p class="note">A controlled coefficient change demonstrates one kind of drift. It does not establish that a live feed drifted or that an online model beats persistence on every feed.</p>
+  <p><a href="streams/">Replay an archived sensor forecast →</a> Check when the prediction was issued, when the target was measured and when the answer arrived. Can you explain which readings the model could learn from?</p>
 </body>
 </html>

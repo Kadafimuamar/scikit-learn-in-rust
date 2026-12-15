@@ -1,0 +1,911 @@
+{
+  "events_sha256": "890debd35dc68b2148942398a938c01036698e261dc8604df4d1f7d7cbf22d7f",
+  "minutes": 600,
+  "eta": 0.05,
+  "block_minutes": 30,
+  "feeds": {
+    "weather": {
+      "all": {
+        "targets": 74,
+        "online": 0.01469078112551297,
+        "frozen": 0.03327134083813624
+      },
+      "blocks": [
+        {
+          "from_minute": 0,
+          "until_minute": 30,
+          "alone": {
+            "targets": 0,
+            "online": null,
+            "frozen": null
+          },
+          "without": {
+            "targets": 74,
+            "online": 0.01469078112551297,
+            "frozen": 0.03327134083813624
+          }
+        },
+        {
+          "from_minute": 30,
+          "until_minute": 60,
+          "alone": {
+            "targets": 0,
+            "online": null,
+            "frozen": null
+          },
+          "without": {
+            "targets": 74,
+            "online": 0.01469078112551297,
+            "frozen": 0.03327134083813624
+          }
+        },
+        {
+          "from_minute": 60,
+          "until_minute": 90,
+          "alone": {
+            "targets": 2,
+            "online": 0.14177780307274812,
+            "frozen": 0.14574954269873164
+          },
+          "without": {
+            "targets": 72,
+            "online": 0.011160586071423105,
+            "frozen": 0.03014694634200859
+          }
+        },
+        {
+          "from_minute": 90,
+          "until_minute": 120,
+          "alone": {
+            "targets": 5,
+            "online": 0.0391634555703483,
+            "frozen": 0.06563024867973759
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.012917398919365483,
+            "frozen": 0.030926492443817302
+          }
+        },
+        {
+          "from_minute": 120,
+          "until_minute": 150,
+          "alone": {
+            "targets": 5,
+            "online": -0.03030269674337731,
+            "frozen": -0.0690326477740367
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.017951178072534005,
+            "frozen": 0.040684673346264716
+          }
+        },
+        {
+          "from_minute": 150,
+          "until_minute": 180,
+          "alone": {
+            "targets": 5,
+            "online": 0.08736938095672961,
+            "frozen": 0.14582030580881486
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.009424215920352344,
+            "frozen": 0.025115618738811702
+          }
+        },
+        {
+          "from_minute": 180,
+          "until_minute": 210,
+          "alone": {
+            "targets": 5,
+            "online": 0.02305966350676414,
+            "frozen": 0.1453165366778702
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.014084340373248393,
+            "frozen": 0.025152123748300448
+          }
+        },
+        {
+          "from_minute": 210,
+          "until_minute": 240,
+          "alone": {
+            "targets": 4,
+            "online": 0.03200708432036459,
+            "frozen": -0.027324475610059462
+          },
+          "without": {
+            "targets": 70,
+            "online": 0.013701278085807164,
+            "frozen": 0.03673395892089028
+          }
+        },
+        {
+          "from_minute": 240,
+          "until_minute": 270,
+          "alone": {
+            "targets": 5,
+            "online": 0.005285486518205573,
+            "frozen": 0.10550049404709157
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.015372324212999014,
+            "frozen": 0.02803734422879165
+          }
+        },
+        {
+          "from_minute": 270,
+          "until_minute": 300,
+          "alone": {
+            "targets": 5,
+            "online": 0.01149625074698335,
+            "frozen": 0.029418433859856208
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.014922268834102073,
+            "frozen": 0.03355053699598262
+          }
+        },
+        {
+          "from_minute": 300,
+          "until_minute": 330,
+          "alone": {
+            "targets": 5,
+            "online": 0.0032252551457837343,
+            "frozen": -0.08711276478955839
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.015521616341435378,
+            "frozen": 0.041994826753186575
+          }
+        },
+        {
+          "from_minute": 330,
+          "until_minute": 360,
+          "alone": {
+            "targets": 3,
+            "online": -0.01792185812669504,
+            "frozen": -0.04864663139167824
+          },
+          "without": {
+            "targets": 71,
+            "online": 0.016068779967155562,
+            "frozen": 0.03673266360841009
+          }
+        },
+        {
+          "from_minute": 360,
+          "until_minute": 390,
+          "alone": {
+            "targets": 1,
+            "online": -0.09513820116620408,
+            "frozen": -0.05365907033951345
+          },
+          "without": {
+            "targets": 73,
+            "online": 0.01619528773224882,
+            "frozen": 0.034462168388515
+          }
+        },
+        {
+          "from_minute": 390,
+          "until_minute": 420,
+          "alone": {
+            "targets": 5,
+            "online": -0.019814834473103816,
+            "frozen": 0.007959888857264018
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.017191188052948968,
+            "frozen": 0.03510550402515596
+          }
+        },
+        {
+          "from_minute": 420,
+          "until_minute": 450,
+          "alone": {
+            "targets": 5,
+            "online": -0.011331053821495374,
+            "frozen": -0.02912767633857527
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.0165764213390643,
+            "frozen": 0.037793008749492145
+          }
+        },
+        {
+          "from_minute": 450,
+          "until_minute": 480,
+          "alone": {
+            "targets": 5,
+            "online": 0.0555604853789788,
+            "frozen": 0.08810243170407332
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.011729208353522693,
+            "frozen": 0.02929807338408283
+          }
+        },
+        {
+          "from_minute": 480,
+          "until_minute": 510,
+          "alone": {
+            "targets": 5,
+            "online": -0.021271522155779366,
+            "frozen": 0.008133091265607817
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.01729674513140372,
+            "frozen": 0.035092953126000616
+          }
+        },
+        {
+          "from_minute": 510,
+          "until_minute": 540,
+          "alone": {
+            "targets": 5,
+            "online": 0.006976775489270182,
+            "frozen": 0.06656367960439055
+          },
+          "without": {
+            "targets": 69,
+            "online": 0.015249767041182739,
+            "frozen": 0.030858852521741
+          }
+        },
+        {
+          "from_minute": 540,
+          "until_minute": 570,
+          "alone": {
+            "targets": 4,
+            "online": 0.01933860120268882,
+            "frozen": 0.023404223891681397
+          },
+          "without": {
+            "targets": 70,
+            "online": 0.014425191406817207,
+            "frozen": 0.03383517609221937
+          }
+        },
+        {
+          "from_minute": 570,
+          "until_minute": 600,
+          "alone": {
+            "targets": 0,
+            "online": null,
+            "frozen": null
+          },
+          "without": {
+            "targets": 74,
+            "online": 0.01469078112551297,
+            "frozen": 0.03327134083813624
+          }
+        }
+      ],
+      "online": {
+        "omissions": 17,
+        "min": 0.009424215920352344,
+        "max": 0.017951178072534005,
+        "reversals": 0
+      },
+      "frozen": {
+        "omissions": 17,
+        "min": 0.025115618738811702,
+        "max": 0.041994826753186575,
+        "reversals": 0
+      }
+    },
+    "traffic": {
+      "all": {
+        "targets": 375,
+        "online": 0.3314789460967798,
+        "frozen": 0.16628426970517585
+      },
+      "blocks": [
+        {
+          "from_minute": 0,
+          "until_minute": 30,
+          "alone": {
+            "targets": 8,
+            "online": -0.4517791159859339,
+            "frozen": -0.2392016268987156
+          },
+          "without": {
+            "targets": 367,
+            "online": 0.34855269131929134,
+            "frozen": 0.17512319933141873
+          }
+        },
+        {
+          "from_minute": 30,
+          "until_minute": 60,
+          "alone": {
+            "targets": 20,
+            "online": -0.14407750632804017,
+            "frozen": -0.12423853403138593
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.35827085890944577,
+            "frozen": 0.18265175160582725
+          }
+        },
+        {
+          "from_minute": 60,
+          "until_minute": 90,
+          "alone": {
+            "targets": 20,
+            "online": 0.564624773701469,
+            "frozen": 0.2132563915129726
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.31834396989369873,
+            "frozen": 0.16363795298360986
+          }
+        },
+        {
+          "from_minute": 90,
+          "until_minute": 120,
+          "alone": {
+            "targets": 20,
+            "online": 0.38085695128674646,
+            "frozen": 0.08917177103137205
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.32869708664945774,
+            "frozen": 0.1706286358276437
+          }
+        },
+        {
+          "from_minute": 120,
+          "until_minute": 150,
+          "alone": {
+            "targets": 20,
+            "online": 0.5144316884105858,
+            "frozen": 0.0619550925625898
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.3211717493467063,
+            "frozen": 0.17216196982588494
+          }
+        },
+        {
+          "from_minute": 150,
+          "until_minute": 180,
+          "alone": {
+            "targets": 20,
+            "online": 0.7894927170892332,
+            "frozen": 0.24658177448042906
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.30567535336481066,
+            "frozen": 0.16176046661924612
+          }
+        },
+        {
+          "from_minute": 180,
+          "until_minute": 210,
+          "alone": {
+            "targets": 20,
+            "online": 0.7513660191466023,
+            "frozen": 0.18242969293295133
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.3078233363474941,
+            "frozen": 0.1653746683965688
+          }
+        },
+        {
+          "from_minute": 210,
+          "until_minute": 240,
+          "alone": {
+            "targets": 20,
+            "online": 0.18706909736559094,
+            "frozen": 0.11625505775700429
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.33961471222248063,
+            "frozen": 0.16910281685718553
+          }
+        },
+        {
+          "from_minute": 240,
+          "until_minute": 270,
+          "alone": {
+            "targets": 20,
+            "online": 0.6819581761648994,
+            "frozen": 0.07228333967462656
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.31173363736054777,
+            "frozen": 0.17158009674915048
+          }
+        },
+        {
+          "from_minute": 270,
+          "until_minute": 300,
+          "alone": {
+            "targets": 19,
+            "online": 0.4323220594900012,
+            "frozen": 0.22023537869737342
+          },
+          "without": {
+            "targets": 356,
+            "online": 0.32609686982017533,
+            "frozen": 0.16340485658480577
+          }
+        },
+        {
+          "from_minute": 300,
+          "until_minute": 330,
+          "alone": {
+            "targets": 20,
+            "online": 0.6364383378023113,
+            "frozen": 0.5385585590729098
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.3142981352964682,
+            "frozen": 0.14531107030417675
+          }
+        },
+        {
+          "from_minute": 330,
+          "until_minute": 360,
+          "alone": {
+            "targets": 20,
+            "online": 0.3811381552814893,
+            "frozen": 0.38125116465703995
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.32868124417088074,
+            "frozen": 0.15417345872197222
+          }
+        },
+        {
+          "from_minute": 360,
+          "until_minute": 390,
+          "alone": {
+            "targets": 18,
+            "online": 1.7755232354120933,
+            "frozen": 0.10129282438875167
+          },
+          "without": {
+            "targets": 357,
+            "online": 0.25866999033298255,
+            "frozen": 0.16956114930096194
+          }
+        },
+        {
+          "from_minute": 390,
+          "until_minute": 420,
+          "alone": {
+            "targets": 19,
+            "online": -4.510426778175213,
+            "frozen": 0.3040093602657222
+          },
+          "without": {
+            "targets": 356,
+            "online": 0.5898952628416334,
+            "frozen": 0.15893377329885455
+          }
+        },
+        {
+          "from_minute": 420,
+          "until_minute": 450,
+          "alone": {
+            "targets": 20,
+            "online": 0.47570484246198247,
+            "frozen": 0.046226143280881614
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.3233535434846557,
+            "frozen": 0.1730481078135868
+          }
+        },
+        {
+          "from_minute": 450,
+          "until_minute": 480,
+          "alone": {
+            "targets": 20,
+            "online": 0.5602493341717321,
+            "frozen": 0.07024439344582448
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.31859047352917685,
+            "frozen": 0.17169496695922382
+          }
+        },
+        {
+          "from_minute": 480,
+          "until_minute": 510,
+          "alone": {
+            "targets": 20,
+            "online": -2.9920552707681507,
+            "frozen": 0.45375859503774335
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.5187203104271985,
+            "frozen": 0.15008853306672132
+          }
+        },
+        {
+          "from_minute": 510,
+          "until_minute": 540,
+          "alone": {
+            "targets": 19,
+            "online": 1.471971460431794,
+            "frozen": 0.0640935447851653
+          },
+          "without": {
+            "targets": 356,
+            "online": 0.2706099635901358,
+            "frozen": 0.17173826906888426
+          }
+        },
+        {
+          "from_minute": 540,
+          "until_minute": 570,
+          "alone": {
+            "targets": 20,
+            "online": 4.208470511699505,
+            "frozen": 0.0903004703964541
+          },
+          "without": {
+            "targets": 355,
+            "online": 0.11305688606282345,
+            "frozen": 0.17056504713101933
+          }
+        },
+        {
+          "from_minute": 570,
+          "until_minute": 600,
+          "alone": {
+            "targets": 12,
+            "online": 0.4635495694881702,
+            "frozen": 0.20898647401565995
+          },
+          "without": {
+            "targets": 363,
+            "online": 0.32711297507557685,
+            "frozen": 0.1648726265874739
+          }
+        }
+      ],
+      "online": {
+        "omissions": 20,
+        "min": 0.11305688606282345,
+        "max": 0.5898952628416334,
+        "reversals": 0
+      },
+      "frozen": {
+        "omissions": 20,
+        "min": 0.14531107030417675,
+        "max": 0.18265175160582725,
+        "reversals": 0
+      }
+    },
+    "bikes": {
+      "all": {
+        "targets": 578,
+        "online": 0.040689069260669355,
+        "frozen": 0.030088371365215662
+      },
+      "blocks": [
+        {
+          "from_minute": 0,
+          "until_minute": 30,
+          "alone": {
+            "targets": 18,
+            "online": 0.026830962456225887,
+            "frozen": 0.028839173816322727
+          },
+          "without": {
+            "targets": 560,
+            "online": 0.04113450840795504,
+            "frozen": 0.030128524143572935
+          }
+        },
+        {
+          "from_minute": 30,
+          "until_minute": 60,
+          "alone": {
+            "targets": 30,
+            "online": 0.051420146046029916,
+            "frozen": 0.03460934281176833
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04010160155344159,
+            "frozen": 0.029840872928360587
+          }
+        },
+        {
+          "from_minute": 60,
+          "until_minute": 90,
+          "alone": {
+            "targets": 30,
+            "online": 0.027476842886759792,
+            "frozen": 0.025948398925046
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04141236632493448,
+            "frozen": 0.03031501219223225
+          }
+        },
+        {
+          "from_minute": 90,
+          "until_minute": 120,
+          "alone": {
+            "targets": 30,
+            "online": 0.03268241472525612,
+            "frozen": 0.03749272619176433
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04112738976443286,
+            "frozen": 0.02968302347325132
+          }
+        },
+        {
+          "from_minute": 120,
+          "until_minute": 150,
+          "alone": {
+            "targets": 30,
+            "online": 0.06585073749830977,
+            "frozen": 0.03172156650732631
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.03931160567101751,
+            "frozen": 0.02999896287203442
+          }
+        },
+        {
+          "from_minute": 150,
+          "until_minute": 180,
+          "alone": {
+            "targets": 30,
+            "online": 0.03927836536243679,
+            "frozen": 0.02306805863200528
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04076629757626603,
+            "frozen": 0.03047269505498995
+          }
+        },
+        {
+          "from_minute": 180,
+          "until_minute": 210,
+          "alone": {
+            "targets": 30,
+            "online": 0.07165498217441382,
+            "frozen": 0.03460550501669483
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.038993855050062906,
+            "frozen": 0.029841083026631035
+          }
+        },
+        {
+          "from_minute": 210,
+          "until_minute": 240,
+          "alone": {
+            "targets": 30,
+            "online": 0.08627296738422198,
+            "frozen": 0.028839432278088377
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.03819360038529239,
+            "frozen": 0.030156743942978105
+          }
+        },
+        {
+          "from_minute": 240,
+          "until_minute": 270,
+          "alone": {
+            "targets": 30,
+            "online": 0.03736600589280291,
+            "frozen": 0.03749606370155713
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.040870988788107306,
+            "frozen": 0.0296828407628612
+          }
+        },
+        {
+          "from_minute": 270,
+          "until_minute": 300,
+          "alone": {
+            "targets": 30,
+            "online": 0.034259452273022364,
+            "frozen": 0.03172296713906538
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04104105559210989,
+            "frozen": 0.0299988861951144
+          }
+        },
+        {
+          "from_minute": 300,
+          "until_minute": 330,
+          "alone": {
+            "targets": 30,
+            "online": 0.0362272675946997,
+            "frozen": 0.037493435949090784
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.040933328475959666,
+            "frozen": 0.02968298461792323
+          }
+        },
+        {
+          "from_minute": 330,
+          "until_minute": 360,
+          "alone": {
+            "targets": 30,
+            "online": 0.038655412179188414,
+            "frozen": 0.0317230296197143
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.040800400852721234,
+            "frozen": 0.02999888277464092
+          }
+        },
+        {
+          "from_minute": 360,
+          "until_minute": 390,
+          "alone": {
+            "targets": 30,
+            "online": 0.05283351618245433,
+            "frozen": 0.025953480479051903
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04002422727590011,
+            "frozen": 0.030314734004969153
+          }
+        },
+        {
+          "from_minute": 390,
+          "until_minute": 420,
+          "alone": {
+            "targets": 30,
+            "online": 0.04856616014974406,
+            "frozen": 0.03749713799901049
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04025784165725286,
+            "frozen": 0.02968278195095682
+          }
+        },
+        {
+          "from_minute": 420,
+          "until_minute": 450,
+          "alone": {
+            "targets": 30,
+            "online": 0.03165045048362269,
+            "frozen": 0.03172698068985937
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04118388415722301,
+            "frozen": 0.02999866647518042
+          }
+        },
+        {
+          "from_minute": 450,
+          "until_minute": 480,
+          "alone": {
+            "targets": 30,
+            "online": 0.04377820515894655,
+            "frozen": 0.025960430136107486
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.040519955981566595,
+            "frozen": 0.030314353549290927
+          }
+        },
+        {
+          "from_minute": 480,
+          "until_minute": 510,
+          "alone": {
+            "targets": 30,
+            "online": 0.04897712669270125,
+            "frozen": 0.023074089522121238
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04023534348884279,
+            "frozen": 0.030472364896771926
+          }
+        },
+        {
+          "from_minute": 510,
+          "until_minute": 540,
+          "alone": {
+            "targets": 30,
+            "online": 0.07236005142907895,
+            "frozen": 0.028841645598337587
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.03895525636823818,
+            "frozen": 0.030156622775811177
+          }
+        },
+        {
+          "from_minute": 540,
+          "until_minute": 570,
+          "alone": {
+            "targets": 30,
+            "online": 0.03641647561216814,
+            "frozen": 0.017311276076914812
+          },
+          "without": {
+            "targets": 548,
+            "online": 0.04092297037281359,
+            "frozen": 0.03078784738464819
+          }
+        },
+        {
+          "from_minute": 570,
+          "until_minute": 600,
+          "alone": {
+            "targets": 20,
+            "online": -0.13182363416604517,
+            "frozen": 0.02597032510975623
+          },
+          "without": {
+            "targets": 558,
+            "online": 0.04687232027954801,
+            "frozen": 0.030235971589425675
+          }
+        }
+      ],
+      "online": {
+        "omissions": 20,
+        "min": 0.03819360038529239,
+        "max": 0.04687232027954801,
+        "reversals": 0
+      },
+      "frozen": {
+        "omissions": 20,
+        "min": 0.02968278195095682,
+        "max": 0.03078784738464819,
+        "reversals": 0
+      }
+    }
+  }
+}

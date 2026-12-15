@@ -1,0 +1,3 @@
+# Preserve the exact bytes covered by the streaming SHA-256 manifests.
+docs/streams/**/*.jsonl text eol=lf
+benchmarks/fixtures/streams.jsonl text eol=lf

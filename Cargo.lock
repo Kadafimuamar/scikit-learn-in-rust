@@ -2588,6 +2588,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bytemuck",
+ "chrono",
  "clap",
  "csv",
  "flate2",
@@ -2617,6 +2618,7 @@ dependencies = [
  "scikit-learn-in-rust",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 

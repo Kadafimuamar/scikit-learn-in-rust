@@ -1,0 +1,14 @@
+cargo xtask reference solver_reference
+Rust 1.100.1 • scikit-learn 1.10.0 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+
+running 8 tests
+test logistic_stationarity_and_extreme_multinomial_tails ... ok
+test lsqr_extreme_target_scales_match_svd_predictions ... ok
+test nonfinite_weights_fail_instead_of_returning_an_iterate ... ok
+test ridge_duplicate_columns_at_a_large_offset ... ok
+test sgd_binary_probabilities_and_extreme_margins ... ok
+test sgd_mixed_singletons_and_shuffled_batches ... ok
+test weighted_lsqr_residuals_before_and_at_convergence ... ok
+test weighted_sgd_epochs_and_patience ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s

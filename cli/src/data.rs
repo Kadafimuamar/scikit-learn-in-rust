@@ -18,8 +18,26 @@ impl Batch {
     }
 }
 
-fn number(s: &str) -> Option<f64> {
+pub fn number(s: &str) -> Option<f64> {
     s.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+pub fn reader(path: &Path, trim: Trim) -> Result<Reader<File>> {
+    ReaderBuilder::new()
+        .trim(trim)
+        .from_path(path)
+        .with_context(|| format!("opening {}", path.display()))
+}
+
+pub fn columns(header: &StringRecord) -> Result<HashMap<&str, usize>> {
+    let mut names = HashMap::new();
+    for (i, name) in header.iter().enumerate() {
+        ensure!(
+            !name.is_empty() && names.insert(name, i).is_none(),
+            "CSV headers must be nonempty and unique"
+        );
+    }
+    Ok(names)
 }
 
 pub struct Data {
@@ -39,18 +57,9 @@ impl Data {
         labeled: bool,
         batch_size: usize,
     ) -> Result<Self> {
-        let mut reader = ReaderBuilder::new()
-            .trim(Trim::All)
-            .from_path(path)
-            .with_context(|| format!("opening {}", path.display()))?;
+        let mut reader = reader(path, Trim::All)?;
         let header = reader.headers()?;
-        let mut names = HashMap::new();
-        for (i, name) in header.iter().enumerate() {
-            ensure!(
-                !name.is_empty() && names.insert(name, i).is_none(),
-                "CSV headers must be nonempty and unique"
-            );
-        }
+        let mut names = columns(header)?;
         let label = target.and_then(|s| names.remove(s));
         if let Some(name) = target {
             ensure!(

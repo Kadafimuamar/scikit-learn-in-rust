@@ -204,50 +204,15 @@ impl Poly {
             .into_pyarray(py))
     }
 
-    fn transform<'py>(
-        &self,
-        py: Python<'py>,
-        x: &Input,
-        sparse: bool,
-    ) -> PyResult<Bound<'py, PyAny>> {
+    fn transform<'py>(&self, py: Python<'py>, x: &Input) -> PyResult<Bound<'py, PyAny>> {
         match x.view() {
             Features::Sparse(s) => {
                 let z = py.detach(|| self.0.transform_sparse(s)).map_err(invalid)?;
-                output(py, z, sparse)
+                output(py, z, true)
             }
             Features::Dense(d) => {
-                if sparse {
-                    let (rows, cols) = d.dim();
-                    let mut offsets = Vec::with_capacity(rows + 1);
-                    let mut indices = Vec::new();
-                    let mut values = Vec::new();
-                    offsets.push(0);
-                    for i in 0..rows {
-                        for j in 0..cols {
-                            let v = d[[i, j]];
-                            if v != 0. {
-                                indices.push(j);
-                                values.push(v);
-                            }
-                        }
-                        offsets.push(indices.len());
-                    }
-                    let s = py
-                        .detach(|| {
-                            sklearn_rust::csr::CsrMatrix::new(
-                                (rows, cols),
-                                offsets,
-                                indices,
-                                values,
-                            )
-                        })
-                        .map_err(invalid)?;
-                    let z = py.detach(|| self.0.transform_sparse(&s)).map_err(invalid)?;
-                    output(py, z, true)
-                } else {
-                    let z = py.detach(|| self.0.transform(d)).map_err(invalid)?;
-                    Ok(z.into_pyarray(py).into_any())
-                }
+                let z = py.detach(|| self.0.transform(d)).map_err(invalid)?;
+                Ok(z.into_pyarray(py).into_any())
             }
         }
     }

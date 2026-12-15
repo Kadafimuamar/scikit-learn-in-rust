@@ -295,7 +295,7 @@ class TargetEncoder(_Transformer):
 
 
 class PolynomialFeatures(_Transformer):
-    """Generate polynomial and interaction features."""
+    """Expand monomials into a NumPy array, or CSR for sparse inputs."""
     _sparse_input = True
     _params = ("degree", "interaction_only", "include_bias")
 
@@ -316,9 +316,7 @@ class PolynomialFeatures(_Transformer):
         return self._store(model, x)
 
     def transform(self, X):
-        from scipy.sparse import issparse
-        sparse = issparse(X)
-        return _unpack(self._fitted().transform(_features(X), sparse))
+        return _unpack(self._fitted().transform(_features(X)))
 
 
 def _to_seq_list(y):

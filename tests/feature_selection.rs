@@ -255,3 +255,25 @@ fn narrow_top_k_keeps_late_ties_and_replaces_a_full_shortlist() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn wide_top_k_recovers_ties_in_input_order_across_blocks() -> Result<()> {
+    let n = 163_841;
+    let k = 16_384;
+    // With 65,536 slots and 16,384 retained, the fourth block is one
+    // reading long. Padding and the physical order must be irrelevant.
+    let mut scores = Vector::from_elem(2 * n, f64::INFINITY).slice_move(s![..;-2]);
+    scores.fill(-0.);
+    scores[0] = 2.;
+    scores[49_152] = 1.;
+    scores[n - 2] = f64::NAN;
+    scores[n - 1] = 3.;
+    let fit = GenericUnivariateSelect::KBest(k).select(scores, Vector::ones(n))?;
+    let expected: Vec<_> = [0, 49_152]
+        .into_iter()
+        .chain(n - k + 1..n - 2)
+        .chain([n - 1])
+        .collect();
+    assert_eq!(fit.indices, expected);
+    Ok(())
+}

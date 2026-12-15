@@ -1,6 +1,7 @@
 //! Turn a fitted vector of scores or p-values into ordered feature indices.
 use super::GenericUnivariateSelect;
 use crate::{Result, Vector};
+use std::cmp::Ordering;
 
 pub(super) fn support(
     rule: GenericUnivariateSelect,
@@ -40,6 +41,11 @@ fn clean(value: f64) -> f64 {
     if value.is_nan() { f64::MIN } else { value }
 }
 
+// NaNs have already been replaced; ordinary comparison ties both zeros.
+fn by_score(a: &f64, b: &f64) -> Ordering {
+    a.partial_cmp(b).unwrap_or(Ordering::Equal)
+}
+
 fn k_best(scores: &Vector, k: usize) -> Vec<usize> {
     if k == 0 {
         return Vec::new();
@@ -50,25 +56,39 @@ fn k_best(scores: &Vector, k: usize) -> Vec<usize> {
     if k <= scores.len() / 64 {
         return shortlist(scores, k);
     }
-    // Count how many tied features are on the retained side of the
-    // partition. Scan from the end to prefer the later columns.
-    let (cutoff, mut remaining) = {
-        let mut values: Vec<_> = scores.iter().copied().map(clean).collect();
-        let (_, cutoff, upper) = values.select_nth_unstable_by(scores.len() - k, f64::total_cmp);
-        (*cutoff, 1 + upper.iter().filter(|&&v| v == *cutoff).count())
-    };
-    let mut indices = Vec::with_capacity(k);
+    let (cutoff, mut ties) = top_boundary(scores, k);
+    // Fill the output backwards so later columns win ties. Each rejected
+    // index is overwritten in the same slot on the next iteration.
+    let mut indices = vec![0; k];
+    let mut slots = k;
     for (i, &value) in scores.iter().enumerate().rev() {
         let v = clean(value);
-        if v > cutoff {
-            indices.push(i);
-        } else if v == cutoff && remaining > 0 {
-            indices.push(i);
-            remaining -= 1;
+        indices[slots - 1] = i;
+        let take_tie = (v == cutoff) & (ties > 0);
+        ties -= usize::from(take_tie);
+        slots -= usize::from((v > cutoff) | take_tie);
+        if slots == 0 {
+            break;
         }
     }
-    indices.reverse();
     indices
+}
+
+// Discard everything below the top k of each prefix before reading
+// another block. Only the scores matter here; recover the actual tied
+// indices from the original order once the final boundary is known.
+fn top_boundary(scores: &Vector, k: usize) -> (f64, usize) {
+    let capacity = scores.len().min((4 * k).max(65_536));
+    let mut values = Vec::with_capacity(capacity);
+    let mut input = scores.iter().copied().map(clean);
+    while input.len() > 0 {
+        let space = capacity - values.len();
+        values.extend(input.by_ref().take(space));
+        values.select_nth_unstable_by(k - 1, |a, b| by_score(b, a));
+        values.truncate(k);
+    }
+    let cutoff = values[k - 1];
+    (cutoff, values.iter().filter(|&&v| v == cutoff).count())
 }
 
 // For a narrow selection, keep at most 2k candidates. After each
@@ -77,10 +97,7 @@ fn k_best(scores: &Vector, k: usize) -> Vec<usize> {
 fn shortlist(scores: &Vector, k: usize) -> Vec<usize> {
     let trim = |ids: &mut Vec<usize>| {
         let (_, &mut last, _) = ids.select_nth_unstable_by(k - 1, |&i, &j| {
-            clean(scores[j])
-                .partial_cmp(&clean(scores[i]))
-                .unwrap()
-                .then(j.cmp(&i))
+            by_score(&clean(scores[j]), &clean(scores[i])).then(j.cmp(&i))
         });
         ids.truncate(k);
         clean(scores[last])
@@ -144,7 +161,7 @@ fn percentile_cutoff(values: &mut [f64], q: f64) -> f64 {
     // NumPy's linear percentile interpolates from the nearer endpoint.
     // Even between distinct scores the result can round onto a tie.
     let pos = (values.len() - 1) as f64 * ((100. - q) / 100.);
-    let (_, lower, tail) = values.select_nth_unstable_by(pos as usize, f64::total_cmp);
+    let (_, lower, tail) = values.select_nth_unstable_by(pos as usize, by_score);
     let a = *lower;
     let b = tail.iter().copied().reduce(f64::min).unwrap_or(a);
     let t = pos.fract();

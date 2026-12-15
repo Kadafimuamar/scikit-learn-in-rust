@@ -120,6 +120,22 @@ fn stable_top_k_on_repeated_and_nonfinite_scores() -> Result<()> {
 
 #[test]
 #[ignore = "requires the pinned scikit-learn reference environment"]
+fn top_k_ties_cross_blocks_and_a_short_tail() -> Result<()> {
+    // The last value replaces one earlier member of a large tied group.
+    // The same data exercise the short list and the blocked score path.
+    let scores = Vector::from_shape_fn(163_841, |i| match i {
+        163_840 => f64::INFINITY,
+        _ if i % 113 == 0 => f64::NAN,
+        _ => ((i * 73) % 59) as f64,
+    });
+    for k in [10, 2560, 2561, 16_384, 80_000] {
+        compare(scores.clone(), GenericUnivariateSelect::KBest(k))?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
 fn interpolated_percentiles_on_repeated_and_nonfinite_scores() -> Result<()> {
     for scores in families() {
         for q in [

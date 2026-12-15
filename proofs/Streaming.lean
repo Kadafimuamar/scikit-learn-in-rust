@@ -524,6 +524,63 @@ theorem ordered_row_groups {α σ : Type} (groups : List (List α))
     simp only [List.foldl_cons, List.flatten_cons, List.foldl_append]
     exact ih (group.foldl step start)
 
+-- In an MLP epoch the parameters can change between batches. Each pair
+-- contains the row losses at that step and its own regularization cost.
+-- Use common exact units and clear the denominator of each batch mean.
+theorem mlp_epoch_weighting (batches : List (List Int × Int))
+    (mean : List Int × Int → Int)
+    (measured : ∀ b ∈ batches, (b.1.length : Int) * mean b = b.1.sum + b.2) :
+    (batches.map (fun b => (b.1.length : Int) * mean b)).sum =
+      (batches.map Prod.fst).flatten.sum + (batches.map Prod.snd).sum := by
+  induction batches with
+  | nil => simp
+  | cons b bs ih =>
+    have first := measured b (by simp)
+    have rest := ih (fun c hc => measured c (by simp [hc]))
+    simp only [List.map_cons, List.sum_cons, List.flatten_cons, List.sum_append]
+    grind
+
+-- Start just after an improvement. The next k observations all equal
+-- the best loss. At zero tolerance each tie resets the counter.
+theorem mlp_plateau (best tol : Int) (k patience : Nat) :
+    let observe := fun (stale : Nat) (loss : Int) =>
+      if loss > best - tol then stale + 1 else 0
+    patience < (List.replicate k best).foldl observe 0 ↔ 0 < tol ∧ patience < k := by
+  dsimp
+  by_cases h : 0 < tol
+  · have stall : best - tol < best := by omega
+    have count : ∀ start : Nat,
+        (List.replicate k best).foldl
+          (fun n loss => if best - tol < loss then n + 1 else 0) start = start + k := by
+      induction k with
+      | zero => simp
+      | succ k ih =>
+        intro start
+        rw [List.replicate_succ, List.foldl_cons, ih, ite_eq_left stall]
+        omega
+    simp [h, count]
+  · have reset : ¬best - tol < best := by omega
+    simp [h]
+    induction k with
+    | zero => simp
+    | succ k ih => simpa [List.replicate_succ, reset] using ih
+
+-- Composing the shuffles preserves every row, including duplicates.
+-- Resuming with the previous order gives the uninterrupted order.
+theorem mlp_shuffle_resume {α : Type} (rows : List α)
+    (before after : List (List α → List α))
+    (valid : ∀ f ∈ before ++ after, ∀ xs, (f xs).Perm xs) :
+    let apply := fun xs (f : List α → List α) => f xs
+    after.foldl apply (before.foldl apply rows) = (before ++ after).foldl apply rows ∧
+      ((before ++ after).foldl apply rows).Perm rows := by
+  refine ⟨(List.foldl_append ..).symm, ?_⟩
+  generalize before ++ after = steps at *
+  induction steps generalizing rows with
+  | nil => exact List.Perm.refl _
+  | cons f fs ih =>
+    have rest := ih (f rows) (fun g hg => valid g (by simp [hg]))
+    exact rest.trans (valid f (by simp) rows)
+
 -- CSR stores only xs. Each of z implicit zeros contributes -m to
 -- the residual sum and m² to the sum of squares. Include them without
 -- materializing the column. Multiplication by n clears the denominator.

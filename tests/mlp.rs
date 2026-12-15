@@ -170,3 +170,37 @@ fn short_last_batch_counts_once_and_uses_its_own_starting_bias() {
     assert_eq!(fit.layers()[0].biases[0], 5.);
     assert_eq!(fit.loss_curve()[1], (4. * 4. + 2. * 2. + 3. * 3.) / 6.);
 }
+
+#[test]
+fn rejected_epoch_preserves_the_shuffle_and_new_row_counts_reset_it() {
+    let x = array![[0.], [1.], [2.], [3.], [4.]];
+    let y = array![0., 2., -1., 3., 1.];
+    let mut fit = MLPRegressor {
+        options: MlpOptions {
+            hidden_layer_sizes: vec![],
+            max_iter: 3,
+            learning_rate: 0.05,
+            batch_size: 2,
+            tol: None,
+            seed: 7,
+            ..Default::default()
+        },
+    }
+    .fit(&x, &y)
+    .unwrap();
+    let mut control = fit.clone();
+    // This reaches backpropagation after shuffling; validation alone
+    // cannot detect the overflow in the squared residual.
+    assert!(
+        fit.warm_start(&x, &array![0., 1., f64::MAX, 2., 3.])
+            .is_err()
+    );
+    fit.warm_start(&x, &y).unwrap();
+    control.warm_start(&x, &y).unwrap();
+    assert_eq!(fit.loss_curve(), control.loss_curve());
+    assert_eq!(fit.predict(&x).unwrap(), control.predict(&x).unwrap());
+    fit.warm_start(&array![[1.], [2.]], &array![2., -1.])
+        .unwrap();
+    fit.warm_start(&x, &y).unwrap();
+    assert_eq!(fit.loss_curve().len(), 12);
+}

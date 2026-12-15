@@ -386,6 +386,15 @@ fn mlp_uneven_batches_use_pre_update_losses() -> PyResult<()> {
 
 #[test]
 #[ignore]
+fn mlp_shuffled_epochs_keep_the_previous_permutation() -> PyResult<()> {
+    for epochs in [1, 2, 5] {
+        minibatches(131, 16, epochs, true)?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore]
 fn mlp_saturated_classes_clip_only_the_reported_loss() -> PyResult<()> {
     Python::initialize();
     Python::attach(|py| {

@@ -32,10 +32,14 @@ epoch resets the count, so a tie with `tol=0` is not a stall. As in
 scikit-learn, training stops once more than `n_iter_no_change` consecutive
 epochs stall. Set `tol=None` for exactly `max_iter` epochs.
 
-`fit` starts from scratch. Calling `warm_start` on a fitted model runs up to
-another `max_iter` epochs with the original options, retaining parameters,
-random state, best loss and stopping counter. With stopping disabled, two
-continuations reproduce one uninterrupted run. Classifier continuation permits
+`fit` starts from scratch. With `shuffle=true`, the first epoch shuffles
+`0..n` and each later epoch shuffles the previous order. The fit keeps
+one index per row for continuation. Ordered training needs no index buffer.
+Calling `warm_start` runs up to another `max_iter` epochs with the original
+options, retaining parameters, random state, row order, best loss and stopping
+counter. Changing the row count restarts the index list at `0..n`. With
+stopping disabled and the same inputs, a fit and a continuation reproduce
+one uninterrupted run. Classifier continuation permits
 subsets of the original classes but rejects new classes; feature width must
 remain unchanged. Failed continuation does not modify the fit.
 

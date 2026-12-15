@@ -90,6 +90,9 @@ pub struct Layer {
 struct Network {
     layers: Vec<Layer>,
     rng: Mt19937,
+    // The next random permutation acts on the previous epoch's order.
+    // Keep it alongside the random state for uninterrupted continuation.
+    order: Vec<usize>,
     options: MlpOptions,
     loss_curve: Vec<f64>,
     patience: Option<Patience>,
@@ -119,6 +122,7 @@ impl Network {
         Self {
             layers,
             rng,
+            order: Vec::new(),
             options: options.clone(),
             loss_curve: Vec::new(),
             patience: options.tol.map(Patience::new),
@@ -208,20 +212,19 @@ impl Network {
     }
 
     fn train(&mut self, x: &Matrix, y: &Matrix, classification: bool) -> Result<()> {
-        let mut ids = Vec::new();
+        if self.options.shuffle && self.order.len() != x.nrows() {
+            self.order = (0..x.nrows()).collect();
+        }
         for _ in 0..self.options.max_iter {
             let mut total = 0.;
             if self.options.shuffle {
-                // Start each epoch from canonical row order, including after continuation.
-                ids.clear();
-                ids.extend(0..x.nrows());
-                self.rng.shuffle(&mut ids);
+                self.rng.shuffle(&mut self.order);
             }
             for start in (0..x.nrows()).step_by(self.options.batch_size) {
                 let rows = start..start.saturating_add(self.options.batch_size).min(x.nrows());
                 let count = rows.len();
                 let (loss, gradients) = if self.options.shuffle {
-                    let batch = &ids[rows];
+                    let batch = &self.order[rows];
                     self.backprop(
                         x.select(Axis(0), batch).view(),
                         y.select(Axis(0), batch).view(),

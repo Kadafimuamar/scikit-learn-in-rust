@@ -106,7 +106,43 @@ def test_logistic_invalid_refit_and_iteration_limit():
     assert not model.converged_ and model.n_iter_[0] == 1
     before = model.predict_proba(x)
     with pytest.raises(ValueError):
-        model.fit(x, y, sample_weight=[0., 0., 1., 1.])
+        model.fit(x, y, sample_weight=[0., 0., 0., 0.])
     with pytest.raises(ValueError):
         model.fit(x, ["same"] * 4)
     assert_allclose(model.predict_proba(x), before)
+
+
+@pytest.mark.parametrize("n_classes", [2, 3])
+@pytest.mark.parametrize("intercept", [False, True])
+@pytest.mark.parametrize("compressed", [False, True])
+def test_logistic_retains_zero_weight_class(n_classes, intercept, compressed):
+    rng = np.random.default_rng(154)
+    codes = np.repeat(np.arange(n_classes), 10)
+    labels = np.array([7, 29, 103])[codes]
+    x = rng.normal(size=(len(labels), 4))
+    x[:, 0] += 2 * codes
+    w = rng.uniform(.2, 2., len(labels))
+    w[labels == 29] = 0
+    query = rng.normal(size=(9, 4))
+    query[:, 0] += np.linspace(-1, 5, len(query))
+    params = dict(alpha=.7, fit_intercept=intercept, tol=1e-10, max_iter=1000)
+    expected = linear_model.LogisticRegression(**params).fit(x, labels, sample_weight=w)
+    data = sparse.csr_matrix(x) if compressed else x
+    model = rust.LogisticRegression(**params).fit(data, labels, sample_weight=w)
+    np.testing.assert_array_equal(model.classes_, expected.classes_)
+    np.testing.assert_array_equal(model.predict(query), expected.predict(query))
+    for held_out in [query, sparse.csr_array(query)]:
+        assert_allclose(model.predict_proba(held_out), expected.predict_proba(query), atol=2e-6)
+    if not intercept:
+        assert_allclose(model.coef_, expected.coef_, atol=2e-6)
+    assert np.isfinite(model.coef_).all()
+    assert np.isfinite(model.intercept_).all()
+
+
+def test_logistic_zero_class_weight_dictionary_matches_sample_weights():
+    x = np.array([[-2.], [-1.], [1.], [2.]])
+    y = np.array([7, 7, 29, 29])
+    params = dict(class_weight={7: 1., 29: 0.}, fit_intercept=False, tol=1e-10)
+    expected = linear_model.LogisticRegression(**params).fit(x, y)
+    model = rust.LogisticRegression(**params).fit(x, y)
+    assert_allclose(model.predict_proba([[0.], [3.]]), expected.predict_proba([[0.], [3.]]), atol=1e-7)

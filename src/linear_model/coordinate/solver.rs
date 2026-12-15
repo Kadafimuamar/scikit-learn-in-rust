@@ -46,6 +46,11 @@ impl Solver {
         w: Option<&Vector>,
         intercept: bool,
     ) -> Result<Self> {
+        Self::check_data(x, y)?;
+        Self::pack(x, y, w, intercept, None)
+    }
+
+    pub(super) fn check_data(x: Features<'_>, y: ArrayView2<'_, f64>) -> Result<()> {
         let (n, p) = x.shape();
         // A CsrMatrix is already finite and nonempty by construction.
         if let Features::Dense(a) = x {
@@ -54,32 +59,25 @@ impl Solver {
         if y.nrows() != n || y.is_empty() || !crate::finite_matrix(y) {
             return Err("expected one row of finite targets per observation");
         }
-        let w = design::weights(w, n)?;
-        Self::pack(x, y, w, intercept, None)
+        Ok(())
     }
 
-    /// Called after `new` has checked the full input and the validation
-    /// plan has checked the indices. Only training weights are normalized.
-    pub(super) fn fold(
+    /// Requires checked features, targets and indices. Normalize weights
+    /// within the requested training subset, in its own row order.
+    pub(super) fn pack(
         x: Features<'_>,
         y: ArrayView2<'_, f64>,
         w: Option<&Vector>,
         intercept: bool,
-        rows: &[usize],
-    ) -> Result<Self> {
-        let selected = w.map(|w| Vector::from_iter(rows.iter().map(|&i| w[i])));
-        let w = design::weights(selected.as_ref(), rows.len())?;
-        Self::pack(x, y, w, intercept, Some(rows))
-    }
-
-    fn pack(
-        x: Features<'_>,
-        y: ArrayView2<'_, f64>,
-        w: Option<Vector>,
-        intercept: bool,
         order: Option<&[usize]>,
     ) -> Result<Self> {
         let p = x.shape().1;
+        let w = if let Some(rows) = order {
+            let selected = w.map(|w| Vector::from_iter(rows.iter().map(|&i| w[i])));
+            design::weights(selected.as_ref(), rows.len())?
+        } else {
+            design::weights(w, y.nrows())?
+        };
         let anchor = intercept.then(|| design::anchor(w.as_ref()));
         let (residual, target_mean) = design::dense(y, order, anchor, w.as_ref());
         let mut norms = Vector::zeros(p);

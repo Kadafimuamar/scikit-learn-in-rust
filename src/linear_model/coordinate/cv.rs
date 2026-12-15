@@ -202,12 +202,12 @@ impl Validation<'_> {
         test: impl Iterator<Item = usize> + Clone,
         grids: &[(f64, Vector)],
     ) -> Result<Vec<f64>> {
-        let mut solver = Solver::fold(
+        let mut solver = Solver::pack(
             self.x,
             self.y,
             self.weight.as_ref(),
             self.options.fit_intercept,
-            ids,
+            Some(ids),
         )?;
         let initial = (grids.len() > 1).then(|| solver.residual.clone());
         let mut errors = Vec::new();
@@ -238,11 +238,24 @@ impl Validation<'_> {
         if ratios.is_empty() || ratios.iter().any(|v| !(0.0..=1.).contains(v)) {
             return Err(invalid);
         }
-        let full = Solver::new(self.x, self.y, self.weight.as_ref(), cfg.fit_intercept)?;
-        let boundary = match cfg.alphas {
-            AlphaGrid::Fixed(_) => 0.,
-            AlphaGrid::Geometric { .. } => full.max_penalty(self.positive)?,
+        // Explicit penalties need no full-data correlations. In that case
+        // pack the refit only after the last fold workspace has been freed.
+        Solver::check_data(self.x, self.y)?;
+        let prepare = || {
+            Solver::pack(
+                self.x,
+                self.y,
+                self.weight.as_ref(),
+                cfg.fit_intercept,
+                None,
+            )
         };
+        let full = matches!(cfg.alphas, AlphaGrid::Geometric { .. })
+            .then(prepare)
+            .transpose()?;
+        let boundary = full
+            .as_ref()
+            .map_or(Ok(0.), |s| s.max_penalty(self.positive))?;
         let mut grids = Vec::with_capacity(ratios.len());
         let mut losses = Vec::with_capacity(ratios.len());
         for &l1_ratio in ratios {
@@ -285,7 +298,9 @@ impl Validation<'_> {
             });
         }
         let (_, alpha, l1_ratio) = best;
-        let fit = full.fit(self.config(alpha, l1_ratio))?;
+        let fit = full
+            .map_or_else(prepare, Ok)?
+            .fit(self.config(alpha, l1_ratio))?;
         Ok(CoordinateSelection {
             fit,
             alpha,

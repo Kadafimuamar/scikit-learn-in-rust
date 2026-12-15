@@ -204,3 +204,36 @@ fn rejected_epoch_preserves_the_shuffle_and_new_row_counts_reset_it() {
     fit.warm_start(&x, &y).unwrap();
     assert_eq!(fit.loss_curve().len(), 12);
 }
+
+#[test]
+fn class_indices_follow_logical_rows_and_keep_the_original_output_columns() {
+    let x = array![[0.], [-1.], [1.], [2.], [-2.]];
+    let mut indices = array![0, 2, 0, 1, 2];
+    indices.invert_axis(sklearn_rust::Axis(0));
+    let named = array![usize::MAX, 7, 3, usize::MAX, 3];
+    let config = MLPClassifier {
+        options: MlpOptions {
+            batch_size: 2,
+            max_iter: 5,
+            tol: None,
+            seed: 13,
+            ..Default::default()
+        },
+    };
+    let mut compact = config.fit(&x, &indices).unwrap();
+    let mut remapped = config.fit(&x, &named).unwrap();
+    assert_eq!(compact.loss_curve(), remapped.loss_curve());
+    assert_eq!(remapped.classes(), &[3, 7, usize::MAX]);
+    assert!(compact.warm_start(&x, &array![0, 2, 0, 1, 3]).is_err());
+    assert!(compact.warm_start(&x, &array![0, 1]).is_err());
+    // Class 1 is absent here; the last output column must still be class 2.
+    compact.warm_start(&x, &array![0, 2, 0, 0, 2]).unwrap();
+    remapped
+        .warm_start(&x, &array![3, usize::MAX, 3, 3, usize::MAX])
+        .unwrap();
+    assert_eq!(compact.loss_curve(), remapped.loss_curve());
+    assert_eq!(
+        compact.predict_proba(&x).unwrap(),
+        remapped.predict_proba(&x).unwrap()
+    );
+}

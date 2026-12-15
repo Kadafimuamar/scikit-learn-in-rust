@@ -581,6 +581,28 @@ theorem mlp_shuffle_resume {α : Type} (rows : List α)
     have rest := ih (f rows) (fun g hg => valid g (by simp [hg]))
     exact rest.trans (valid f (by simp) rows)
 
+-- A sorted class list has exactly one slot for the observed label.
+-- Read its score directly and subtract one unit only at that slot.
+-- Scores may be clipped log probabilities; the delta uses raw p.
+theorem mlp_class_target (left right : List Nat) (label : Nat)
+    (unique : label ∉ left ++ right) (score p : Nat → Int) (unit : Int) :
+    let columns := left ++ label :: right
+    (columns.map (fun j => if j = label then score j else 0)).sum = score label ∧
+      columns.map (fun j => p j - if j = label then unit else 0) =
+        left.map p ++ (p label - unit) :: right.map p := by
+  have skip (xs : List Nat) (absent : label ∉ xs) :
+      (xs.map (fun j => if j = label then score j else 0)).sum = 0 ∧
+        xs.map (fun j => p j - if j = label then unit else 0) = xs.map p := by
+    induction xs with
+    | nil => simp
+    | cons j js ih =>
+      have different : j ≠ label := by grind
+      obtain ⟨s, d⟩ := ih (by grind)
+      simp [different, s, d]
+  obtain ⟨sl, dl⟩ := skip left (by simp_all)
+  obtain ⟨sr, dr⟩ := skip right (by simp_all)
+  simp [List.sum_append, sl, dl, sr, dr]
+
 -- CSR stores only xs. Each of z implicit zeros contributes -m to
 -- the residual sum and m² to the sum of squares. Include them without
 -- materializing the column. Multiplication by n clears the denominator.

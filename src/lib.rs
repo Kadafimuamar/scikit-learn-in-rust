@@ -60,7 +60,9 @@ pub mod svm;
 pub mod tree;
 pub mod workflow;
 
-use folds::{check_folds, kfold, stratified_folds, stratified_ids, validation_range};
+use folds::{
+    check_folds, kfold, stratified_folds, stratified_ids, stratified_kfold, validation_range,
+};
 
 #[cfg(feature = "full")]
 mod catalog;

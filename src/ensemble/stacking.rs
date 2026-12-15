@@ -1,15 +1,15 @@
 //! Learn from out-of-fold predictions, then use full-data refits at inference.
 use super::{Predictor, SyncTrainer, Trainer};
 use crate::{
-    Array1, Axis, Labels, Matrix, Result, Vector, check, classes, parallel::try_map_bounded,
-    supervised,
+    Array1, Axis, Labels, Matrix, Result, Vector, check, classes, folds::Fold as Split, kfold,
+    parallel::try_map_bounded, stratified_kfold, supervised,
 };
-use ndarray::{Zip, s};
+use ndarray::s;
 use std::num::NonZeroUsize;
 
 /// Each base regressor supplies one column to the final estimator.
 pub struct StackingRegressor {
-    /// Fold `f` holds out rows `f, f + folds, ...` in input order.
+    /// Unshuffled `KFold`, as for scikit-learn's integer `cv`.
     pub folds: usize,
     pub base: Vec<Trainer<f64>>,
     pub final_estimator: Trainer<f64>,
@@ -17,7 +17,7 @@ pub struct StackingRegressor {
 
 /// One-hot encode hard predictions in sorted class order for each member.
 pub struct StackingClassifier {
-    /// Interleave classes by applying round-robin folds after a stable label sort.
+    /// Unshuffled `StratifiedKFold`, preserving input order within each split.
     pub folds: usize,
     pub base: Vec<Trainer<usize>>,
     pub final_estimator: Trainer<usize>,
@@ -98,8 +98,7 @@ enum Members<'a, T> {
     Bounded(&'a [SyncTrainer<T>], NonZeroUsize),
 }
 
-// A single split owns the dense inputs required by the Trainer API. Keep
-// neither an n × folds table of training indices nor one copy per worker.
+// Members of a bounded batch share the dense inputs of a single split.
 struct Fold<T> {
     x: Matrix,
     y: Array1<T>,
@@ -107,57 +106,19 @@ struct Fold<T> {
 }
 
 impl<T: Clone> Fold<T> {
-    fn new(x: &Matrix, y: &Array1<T>, folds: usize, f: usize) -> Self {
-        let test = (x.nrows() - f).div_ceil(folds);
-        let train = x.nrows() - test;
-        let mut features = Vec::with_capacity(train * x.ncols());
-        let mut targets = Vec::with_capacity(train);
-        let mut held_out = Vec::with_capacity(test * x.ncols());
-        for (i, row) in x.rows().into_iter().enumerate() {
-            let dest = if i % folds == f {
-                &mut held_out
-            } else {
-                targets.push(y[i].clone());
-                &mut features
-            };
-            if let Some(values) = row.as_slice() {
-                dest.extend_from_slice(values);
-            } else {
-                dest.extend(row);
-            }
-        }
-        Self {
-            x: Matrix::from_shape_vec((train, x.ncols()), features).unwrap(),
-            y: Array1::from_vec(targets),
-            held_out: Matrix::from_shape_vec((test, x.ncols()), held_out).unwrap(),
-        }
-    }
-
     fn visit(
         x: &Matrix,
         y: &Array1<T>,
-        folds: usize,
-        mut visit: impl FnMut(usize, &Self) -> Result<()>,
+        splits: &[Split],
+        mut visit: impl FnMut(&[usize], &Self) -> Result<()>,
     ) -> Result<()> {
-        let mut fold = Self::new(x, y, folds, 0);
-        visit(0, &fold)?;
-        for next in 1..folds {
-            if next == x.nrows() % folds {
-                // Only here does the final partial group lose its held-out row.
-                drop(fold);
-                fold = Self::new(x, y, folds, next);
-            } else {
-                // Moving the gap in [a, _, c, d] to [a, b, _, d] changes
-                // just one training row. Swap c with b in every group.
-                let f = next - 1;
-                Zip::from(fold.x.slice_mut(s![f..;folds - 1, ..]))
-                    .and(&mut fold.held_out)
-                    .for_each(std::mem::swap);
-                fold.y
-                    .slice_mut(s![f..;folds - 1])
-                    .assign(&y.slice(s![f..;folds]));
-            }
-            visit(next, &fold)?;
+        for (train, test) in splits {
+            let fold = Self {
+                x: x.select(Axis(0), train),
+                y: y.select(Axis(0), train),
+                held_out: x.select(Axis(0), test),
+            };
+            visit(test, &fold)?;
         }
         Ok(())
     }
@@ -175,7 +136,7 @@ impl<T: Clone> Fold<T> {
 fn stack<T: Clone + Sync>(
     x: &Matrix,
     y: &Array1<T>,
-    folds: usize,
+    splits: Vec<Split>,
     members: Members<'_, T>,
     meta: &Trainer<T>,
     encoding: Encoding<T>,
@@ -187,34 +148,32 @@ fn stack<T: Clone + Sync>(
     if count == 0 {
         return Err("empty ensemble");
     }
-    if !(2..=x.nrows()).contains(&folds) {
-        return Err("require 2 <= folds <= n_samples");
-    }
     let cols = encoding.columns;
     let mut z = Matrix::zeros((x.nrows(), cols * count));
-    let mut place = |j: usize, f: usize, block: Matrix| {
-        z.slice_mut(s![f..;folds, j * cols..(j + 1) * cols])
-            .assign(&block);
+    let mut place = |j: usize, test: &[usize], block: Matrix| {
+        for ((r, c), &v) in block.indexed_iter() {
+            z[[test[r], j * cols + c]] = v;
+        }
     };
     let mut models = Vec::with_capacity(count);
     match members {
         Members::Serial(base) => {
             // Serial trainers can share local state. Keep their original call order.
             for (j, train) in base.iter().enumerate() {
-                Fold::visit(x, y, folds, |f, fold| {
-                    place(j, f, fold.predict(train, &encoding)?);
+                Fold::visit(x, y, &splits, |test, fold| {
+                    place(j, test, fold.predict(train, &encoding)?);
                     Ok(())
                 })?;
                 models.push(train(x, y)?);
             }
         }
         Members::Bounded(base, width) => {
-            Fold::visit(x, y, folds, |f, fold| {
+            Fold::visit(x, y, &splits, |test, fold| {
                 try_map_bounded(
                     count,
                     width,
                     |j| fold.predict(&base[j], &encoding),
-                    |j, block| place(j, f, block),
+                    |j, block| place(j, test, block),
                 )
             })?;
             try_map_bounded(
@@ -277,7 +236,7 @@ impl StackingRegressor {
             columns: 1,
             block: Box::new(|pred: Vector| Ok(pred.insert_axis(Axis(1)))),
         };
-        stack(x, y, folds, members, meta, encoding)
+        stack(x, y, kfold(x.nrows(), folds)?, members, meta, encoding)
     }
 }
 
@@ -319,8 +278,6 @@ impl StackingClassifier {
         y: &Labels,
     ) -> Result<Stack<usize>> {
         let labels = classes(x, y)?;
-        let mut order: Vec<_> = (0..y.len()).collect();
-        order.sort_by_key(|&i| y[i]);
         let encoding = Encoding {
             columns: labels.len(),
             block: Box::new(move |pred: Labels| {
@@ -334,13 +291,6 @@ impl StackingClassifier {
                 Ok(block)
             }),
         };
-        stack(
-            &x.select(Axis(0), &order),
-            &y.select(Axis(0), &order),
-            folds,
-            members,
-            meta,
-            encoding,
-        )
+        stack(x, y, stratified_kfold(y, folds)?, members, meta, encoding)
     }
 }

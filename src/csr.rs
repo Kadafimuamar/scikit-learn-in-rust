@@ -1,6 +1,7 @@
 //! Compressed sparse rows. Each row stores sorted, distinct feature indices.
 use crate::{Axis, Matrix, Result};
 use rayon::prelude::*;
+mod columns;
 
 /// A finite matrix backed by `O(rows + stored entries)` memory.
 #[derive(Clone, Debug)]
@@ -57,6 +58,15 @@ impl CsrMatrix {
 
     pub fn nnz(&self) -> usize {
         self.values.len()
+    }
+
+    /// Stored (column, value) pairs in row order. Column reductions that
+    /// treat empty rows implicitly need not consult the row offsets.
+    pub(crate) fn entries(&self) -> impl Iterator<Item = (usize, f64)> + '_ {
+        self.indices
+            .iter()
+            .copied()
+            .zip(self.values.iter().copied())
     }
 
     /// Regroup stored entries by column in linear time, retaining row order.

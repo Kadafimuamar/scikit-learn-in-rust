@@ -1,7 +1,7 @@
 //! Two-pass feature moments. Some estimators use NumPy's uncorrected
 //! deviations from the rounded mean, others correct the residual sum.
 use super::StandardScaler;
-use crate::{Axis, Matrix, Result, Vector, check, check_shape};
+use crate::{Axis, Matrix, Result, Vector, check, check_shape, preprocessing::correct_scatter};
 use ndarray::{ArrayView2, Zip};
 use rayon::prelude::*;
 
@@ -55,19 +55,7 @@ fn corrected_scatter(x: ArrayView2<'_, f64>, mean: &Vector) -> Vector {
     // The rounded center can leave sum(d) != 0. Removing sum(d)² / n
     // recovers the centered scatter without ever squaring the raw data.
     let n = x.nrows() as f64;
-    m2.zip_mut_with(&residual, |sum, &r| {
-        let correction = if r.abs() <= f64::MAX.sqrt() {
-            r * r / n
-        } else {
-            (r / n) * r
-        };
-        // A tiny negative from cancellation is not a negative variance.
-        // Preserve nonfinite results for the diagnostic check below.
-        *sum -= correction;
-        if sum.is_finite() && *sum < 0. {
-            *sum = 0.;
-        }
-    });
+    m2.zip_mut_with(&residual, |sum, &r| *sum = correct_scatter(*sum, r, n));
     m2
 }
 

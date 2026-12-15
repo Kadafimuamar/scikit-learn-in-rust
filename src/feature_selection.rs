@@ -80,7 +80,7 @@ impl Selected {
     /// Keep the input sparse, including explicitly stored zeros. CSR requires
     /// at least one column; inspect `indices` first for an empty discovery set.
     pub fn transform_sparse(&self, x: &CsrMatrix) -> Result<CsrMatrix> {
-        projection::project_sparse(x, self.scores.len(), &self.indices)
+        x.select_columns(self.scores.len(), &self.indices)
     }
 
     /// Restore the original width, filling discarded columns with zeros.
@@ -90,7 +90,7 @@ impl Selected {
 
     /// Restore original column numbers without storing discarded zeros.
     pub fn inverse_transform_sparse(&self, z: &CsrMatrix) -> Result<CsrMatrix> {
-        projection::restore_sparse(z, self.scores.len(), &self.indices)
+        z.restore_columns(self.scores.len(), &self.indices)
     }
 }
 impl GenericUnivariateSelect {

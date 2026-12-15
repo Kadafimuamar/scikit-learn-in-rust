@@ -28,6 +28,23 @@ pub use function::{FittedFunction, FunctionTransformer};
 #[cfg(feature = "full")]
 pub use ferrolearn_preprocess as backend;
 
+/// Remove the mean residual's contribution to a two-pass sum of squares.
+/// Divide first only when squaring would overflow. Clamp finite rounding
+/// noise and leave nonfinite results for the caller's overflow checks.
+pub(crate) fn correct_scatter(sum: f64, residual: f64, n: f64) -> f64 {
+    let correction = if residual.abs() <= f64::MAX.sqrt() {
+        residual * residual / n
+    } else {
+        (residual / n) * residual
+    };
+    let corrected = sum - correction;
+    if corrected.is_finite() && corrected < 0. {
+        0.
+    } else {
+        corrected
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum Norm {
     L1,

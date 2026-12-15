@@ -79,7 +79,7 @@ impl VarianceMask {
     }
     /// Select columns without densifying, preserving stored zeros.
     pub fn transform_sparse(&self, x: &CsrMatrix) -> Result<CsrMatrix> {
-        projection::project_sparse(x, self.variances.len(), &self.indices)
+        x.select_columns(self.variances.len(), &self.indices)
     }
     /// Restore the training width. Discarded measurements are replaced by zero.
     pub fn inverse_transform(&self, z: &Matrix) -> Result<Matrix> {
@@ -87,7 +87,7 @@ impl VarianceMask {
     }
     /// Restore original column numbers, leaving discarded zeros implicit.
     pub fn inverse_transform_sparse(&self, z: &CsrMatrix) -> Result<CsrMatrix> {
-        projection::restore_sparse(z, self.variances.len(), &self.indices)
+        z.restore_columns(self.variances.len(), &self.indices)
     }
 }
 

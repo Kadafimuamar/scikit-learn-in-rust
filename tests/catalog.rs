@@ -1,37 +1,44 @@
-#![cfg(feature = "full")]
-
 // Check the migration paths as an external user of `full`. The native
 // imports are compiled independently in `cargo xtask catalog`.
+#[cfg(feature = "full")]
 #[allow(unused_imports)]
 use sklearn_rust::{
     calibration::backend::{CalibratedClassifierCV, CalibrationMethod},
     compose::{BackendTransformedTargetRegressor, backend::ColumnTransformer},
+    covariance::backend::{EmpiricalCovariance, ledoit_wolf},
+    decomposition::backend::{PLSRegression, Umap},
     ensemble::backend::{
         AdaBoostClassifier, AdaBoostRegressor, BaggingClassifier, BaggingRegressor,
         HistGradientBoostingClassifier, HistGradientBoostingRegressor, IsolationForest,
-        RandomTreesEmbedding, VotingClassifier,
+        RandomForestClassifier, RandomTreesEmbedding, VotingClassifier,
     },
     feature_selection::backend::{RFE, RFECV, SelectFromModel, SequentialFeatureSelector},
     gaussian_process::backend::{GaussianProcessClassifier, GaussianProcessRegressor},
+    metrics::backend::{Average, f1_score as backend_f1_score},
     mixture::backend::{BayesianGaussianMixture, GaussianMixture},
     model_selection::backend::{
-        FixedThresholdClassifier, GridSearchCV, RandomizedSearchCV, TunedThresholdClassifierCV,
+        FixedThresholdClassifier, GridSearchCV, KFold, RandomizedSearchCV,
+        TunedThresholdClassifierCV,
     },
     multiclass::backend::{OneVsOneClassifier, OneVsRestClassifier, OutputCodeClassifier},
     multioutput::backend::{
         ClassifierChain, MultiOutputClassifier, MultiOutputRegressor, RegressorChain,
     },
+    neighbors::backend::{KNeighborsClassifier, balltree, kdtree},
     neural_network::backend::{BernoulliRBM, MLPClassifier, MLPRegressor},
     pipeline::{BackendFeatureUnion, backend::Pipeline},
     svm::backend::{LinearSVC, LinearSVR, NuSVC, NuSVR, OneClassSVM, SVC, SVR},
-};
-
-use sklearn_rust::{
-    decomposition::PCA, ensemble::RandomForestClassifier, linear_model::LogisticRegression, *,
+    tree::backend::{DecisionTreeClassifier, ExtraTreeRegressor},
 };
 
 #[test]
 fn project_then_classify_held_out_rows() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    // Combining these two globs used to make both classifier names ambiguous
+    // with `full`. The native F1 signature takes a positive class label.
+    use sklearn_rust::{
+        array, decomposition::PCA, ensemble::*, linear_model::LogisticRegression, metrics::*,
+        tree::*,
+    };
     let x = array![
         [-4., -4.],
         [-3., -3.],
@@ -49,6 +56,8 @@ fn project_then_classify_held_out_rows() -> std::result::Result<(), Box<dyn std:
         .with_random_state(19);
     let expected = array![0usize, 1];
     assert_eq!(forest.fit(&z, &y)?.predict(&test)?, expected);
+    let tree = DecisionTreeClassifier::new().fit(&z, &y)?;
+    assert_eq!(f1_score(&expected, &tree.predict(&test)?, 1)?, 1.);
     assert_eq!(
         LogisticRegression::new().fit(&z, &y)?.predict(&test)?,
         expected

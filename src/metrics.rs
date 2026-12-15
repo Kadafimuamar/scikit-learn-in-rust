@@ -1,5 +1,6 @@
-//! Pairwise kernels, classification and regression scores. `native` is available in both configurations.
-//! `full` also retains the original FerroLearn metric signatures at module level.
+//! Pairwise kernels, classification and regression scores. Native scores and
+//! streaming summaries have the same signatures with or without `full`.
+//! Select `metrics::backend` for FerroLearn's averaging and scoring options.
 mod average_precision;
 mod batch_errors;
 mod binary_calibration;
@@ -11,8 +12,9 @@ pub mod pairwise;
 mod regression_stats;
 mod rolling_error_rank;
 #[cfg(feature = "full")]
-pub use ferrolearn_metrics::*;
-#[cfg(not(feature = "full"))]
+pub use ferrolearn_metrics::{
+    self as backend, classification, clustering, ranking, regression, scorer,
+};
 pub use native::*;
 
 pub mod native {

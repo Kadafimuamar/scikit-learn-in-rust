@@ -18,11 +18,15 @@ pub use thresholds::{
     TunedThresholdResult,
 };
 
-/// The upstream backend remains accessible when the `full` feature is enabled.
+// Keep the optional splitters available without importing other estimator
+// families (dummy, calibration, multiclass, multioutput and composition).
 #[cfg(feature = "full")]
-pub use ferrolearn_model_sel as backend;
-#[cfg(feature = "full")]
-pub use ferrolearn_model_sel::*;
+pub use ferrolearn_model_sel::{
+    self as backend, CrossValidator, GroupKFold, GroupShuffleSplit, KFold, LeaveOneGroupOut,
+    LeaveOneOut, LeavePGroupsOut, LeavePOut, PredefinedSplit, RepeatedKFold,
+    RepeatedStratifiedKFold, ShuffleSplit, StratifiedGroupKFold, StratifiedKFold,
+    StratifiedShuffleSplit, TimeSeriesSplit, train_test_split,
+};
 
 /// Training and validation row indices, in input order.
 #[derive(Clone, Debug, PartialEq, Eq)]

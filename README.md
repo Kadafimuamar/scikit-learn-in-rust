@@ -1138,7 +1138,9 @@ backends install OpenBLAS (`brew install openblas` on macOS or
 cargo run --locked --features full --example workflow
 ```
 
-For integrated models, import `Fit`, `Predict` or `Transform`. See the
+For a FerroLearn model, import `Fit`, `Predict` or `Transform` from the crate
+root. Use the [explicit `::backend` paths](docs/coverage.md#migrating-a-full-import)
+for older `full` imports. See the
 [Iris workflow](examples/workflow.rs) for a training-only scaler and held-out test set.
 The core k-nearest neighbors estimators use exact Euclidean search, keeping at
 most `2k` candidates per active query. With `full`, the original generic and tree-based

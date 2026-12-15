@@ -2,7 +2,9 @@
 
 An import is just the first check. `cargo xtask catalog` builds a downstream
 crate twice: with the default features for `core` paths, then with `full` for
-the entire [pinned inventory](estimators.json). The optional `python` flag
+the entire [pinned inventory](estimators.json). Each build checks both
+qualified paths and the estimator names after importing all the estimator
+modules together. The optional `python` flag
 records inclusion in the binding export list. Neither flag checks model
 quality. The [evidence viewer](https://dmoliveira.github.io/scikit-learn-in-rust/reliability/)
 links individual checks to the exact fixtures and recorded outcomes.
@@ -74,15 +76,42 @@ matrix. The reference suites below compare against scikit-learn.
 
 ## Migrating a `full` import
 
-The native names live directly under modules such as `svm`, `ensemble`,
-`neural_network`, `feature_selection`, `calibration`, `mixture`, `multiclass`,
-`multioutput` and `model_selection`. Add `::backend` after the module to
-select the previous FerroLearn implementation, e.g.
-`sklearn_rust::svm::backend::SVC`. For composition use `pipeline::backend::Pipeline`,
-`pipeline::BackendFeatureUnion`, `compose::backend::ColumnTransformer` or
-`compose::BackendTransformedTargetRegressor`. Use `metrics::native` for a
-consistent score signature with either feature set. For both Gaussian
-process estimators, the old types live under `gaussian_process::backend`.
+Use `tree` for individual trees and `ensemble` for forests and boosters.
+This [downstream example](../tests/catalog.rs) now works with either feature set:
+
+```rust
+use sklearn_rust::{ensemble::*, tree::*};
+let tree = DecisionTreeClassifier::new();
+let forest = RandomForestClassifier::new();
+```
+
+Previously `full` pulled both families into both modules. Rust found two
+different `RandomForestClassifier` types and reported `E0659`. The combined
+import check exposed 40 such names across trees, projections, manifold
+learning and wrapper estimators.
+
+**For callers using the old `full` exports:** add `::backend` immediately
+after the module for a FerroLearn type, function or submodule formerly
+imported by a wildcard. These paths require `full` and OpenBLAS.
+
+| Task | Native path in both builds | Explicit FerroLearn path |
+| --- | --- | --- |
+| Fit one tree | `tree::DecisionTreeClassifier` | `tree::backend::DecisionTreeClassifier` |
+| Fit a forest | `ensemble::RandomForestClassifier` | `ensemble::backend::RandomForestClassifier` |
+| Project paired data | `cross_decomposition::PLSRegression` | `decomposition::backend::PLSRegression` |
+| Compare with a baseline | `dummy::DummyClassifier` | `model_selection::backend::DummyClassifier` |
+| Compose steps | `pipeline::Pipeline` | `pipeline::backend::Pipeline` |
+| Compute F1 | `metrics::f1_score` with a positive label | `metrics::backend::f1_score` with `metrics::backend::Average` |
+
+`metrics::native` remains an alias for the native score interface. For
+specialized helpers, see `neighbors::backend::kdtree`,
+`covariance::backend::ledoit_wolf` and `model_selection::backend::KFold`.
+The same convention applies to `svm`, `neural_network`, `feature_selection`,
+`gaussian_process`, `calibration`, `mixture`, `multiclass` and `multioutput`.
+For composition there are also `pipeline::BackendFeatureUnion`,
+`compose::backend::ColumnTransformer` and `compose::BackendTransformedTargetRegressor`.
+Use `pipeline::Predict` for native pipeline bounds. The `full` crate-root
+`Predict` trait belongs to FerroLearn.
 
 ## Why do repeated observations change uncertainty?
 

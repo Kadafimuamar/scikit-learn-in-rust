@@ -61,6 +61,13 @@ fn out_of_range_public_indices_return_errors() -> Result<()> {
             .is_err()
     );
     assert!(mask.inverse_transform(&Matrix::ones((2, 1))).is_err());
+    let sparse = Features::from(&held).to_csr()?;
+    for indices in [vec![9], vec![2, 2], vec![3, 0]] {
+        mask.indices = indices;
+        let z = Features::from(&Matrix::ones((2, mask.indices.len()))).to_csr()?;
+        assert!(mask.transform_sparse(&sparse).is_err());
+        assert!(mask.inverse_transform_sparse(&z).is_err());
+    }
     let malformed = FeatureSelection {
         indices: vec![usize::MAX],
         ranking: vec![1; 9],

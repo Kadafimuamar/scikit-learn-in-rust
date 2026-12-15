@@ -1,5 +1,11 @@
 use ndarray::s;
-use sklearn_rust::{Axis, Matrix, Result, array, feature_selection::VarianceThreshold};
+use sklearn_rust::{
+    Axis, Matrix, Result, array,
+    csr::{CsrMatrix, Features},
+    feature_selection::VarianceThreshold,
+    linear_model::Ridge,
+    pipeline::Pipeline,
+};
 
 #[test]
 fn a_zero_cutoff_uses_the_range_but_positive_cutoffs_dont() -> Result<()> {
@@ -96,5 +102,81 @@ fn invalid_data_and_empty_support_are_rejected_before_projection() -> Result<()>
     assert!(selector.fit(&array![[1., 2.]]).is_err());
     assert!(selector.fit(&Matrix::from_elem((10, 2), 0.1)).is_err());
     assert!(selector.fit(&array![[-f64::MAX], [f64::MAX]]).is_err());
+    Ok(())
+}
+
+#[test]
+fn sparse_zeros_and_empty_rows_count_without_densifying() -> Result<()> {
+    // The third column contains an explicit zero; the last row is empty.
+    let train = CsrMatrix::new(
+        (4, 5),
+        vec![0, 3, 5, 6, 6],
+        vec![0, 2, 4, 0, 2, 4],
+        vec![-10., 0., 2., 10., 2., 2.],
+    )?;
+    let mask = VarianceThreshold::default().fit(&train)?;
+    assert_eq!(mask.variances(), &array![20., 0., 0.75, 0., 1.]);
+    assert_eq!(mask.indices(), [0, 2, 4]);
+    let strict = VarianceThreshold(0.75).fit(&train)?;
+    assert_eq!(strict.variances(), &array![50., 0., 0.75, 0., 1.]);
+    assert_eq!(strict.indices(), [0, 4]);
+    let held = CsrMatrix::new(
+        (4, 5),
+        vec![0, 2, 3, 3, 5],
+        vec![1, 2, 3, 0, 4],
+        vec![99., -0., 1., -8., 3.],
+    )?;
+    let z = mask.transform_sparse(&held)?;
+    assert_eq!(z.shape(), (4, 3));
+    assert_eq!(z.to_dense(), mask.transform(&held.to_dense())?);
+    let restored = mask.inverse_transform_sparse(&z)?;
+    assert_eq!(restored.shape(), held.shape());
+    assert_eq!(restored.to_dense(), mask.inverse_transform(&z.to_dense())?);
+    let (offsets, columns, data) = restored.into_parts();
+    assert_eq!(offsets, [0, 1, 1, 1, 3]);
+    assert_eq!(columns, [2, 0, 4]);
+    assert_eq!(data, [0., -8., 3.]);
+    assert!(data[0].is_sign_negative());
+    assert!(mask.transform_sparse(&z).is_err());
+    assert!(mask.inverse_transform_sparse(&held).is_err());
+    assert!(mask.inverse_transform(&held.to_dense()).is_err());
+    assert!(mask.inverse_transform(&Matrix::zeros((0, 3))).is_err());
+    assert!(mask.inverse_transform(&array![[1., 2., f64::NAN]]).is_err());
+    assert!(VarianceThreshold(50.).fit(&train).is_err());
+    Ok(())
+}
+
+#[test]
+fn sparse_scatter_corrects_roundoff_and_only_pads_incomplete_columns() -> Result<()> {
+    let m = 1e15_f64;
+    let data = array![[m, 1e200, 50., 50.], [m.next_up(), 1e200, 60., 0.]];
+    let sparse = Features::from(&data).to_csr()?;
+    let mask = VarianceThreshold(0.).fit(&sparse)?;
+    assert_eq!(mask.variances(), &array![0.00390625, 0., 10., 50.]);
+    assert_eq!(mask.indices(), [0, 2, 3]);
+    let positive = VarianceThreshold(0.00390625).fit(&sparse)?;
+    assert_eq!(positive.variances(), &array![0.00390625, 0., 25., 625.]);
+    assert_eq!(positive.indices(), [2, 3]);
+    let large = Features::from(&array![[-f64::MAX], [f64::MAX]]).to_csr()?;
+    assert!(VarianceThreshold(0.).fit(&large).is_err());
+    Ok(())
+}
+
+#[test]
+fn variance_pipeline_learns_only_from_training_and_restores_zero_columns() -> Result<()> {
+    let train = array![[1., 7., 2.], [2., 7., -3.], [4., 7., 1.]];
+    let y = array![4., 2., 9.];
+    let query = array![[2., -99., 5.], [2., 70., 5.]];
+    let pipe = Pipeline::new(VarianceThreshold(0.), Ridge::new(1.)).fit(&train, &y)?;
+    let direct = Ridge::new(1.).fit(&train.select(Axis(1), &[0, 2]), &y)?;
+    let expected = direct.predict(&query.select(Axis(1), &[0, 2]))?;
+    assert_eq!(pipe.predict(&query)?, expected);
+    let z = pipe.transformer.transform(&query)?;
+    let reversed = z.slice_move(s![.., ..;-1]);
+    assert_eq!(
+        pipe.transformer.inverse_transform(&reversed)?,
+        array![[5., 0., 2.], [5., 0., 2.]]
+    );
+    assert!(pipe.predict(&array![[2., 5.]]).is_err());
     Ok(())
 }

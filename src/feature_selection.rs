@@ -80,39 +80,17 @@ impl Selected {
     /// Keep the input sparse, including explicitly stored zeros. CSR requires
     /// at least one column; inspect `indices` first for an empty discovery set.
     pub fn transform_sparse(&self, x: &CsrMatrix) -> Result<CsrMatrix> {
-        let (n, p) = x.shape();
-        if p != self.scores.len() || self.indices.is_empty() {
-            return Err("expected matching widths and a nonempty CSR selection");
-        }
-        projection::check_indices(p, &self.indices)?;
-        let mut remap = vec![usize::MAX; p];
-        for (to, &from) in self.indices.iter().enumerate() {
-            remap[from] = to;
-        }
-        let (mut offsets, mut columns, mut data) = (vec![0], vec![], vec![]);
-        for i in 0..n {
-            for (j, value) in x.row(i) {
-                if remap[j] != usize::MAX {
-                    columns.push(remap[j]);
-                    data.push(value);
-                }
-            }
-            offsets.push(data.len());
-        }
-        CsrMatrix::new((n, self.indices.len()), offsets, columns, data)
+        projection::project_sparse(x, self.scores.len(), &self.indices)
     }
 
     /// Restore the original width, filling discarded columns with zeros.
     pub fn inverse_transform(&self, z: &Matrix) -> Result<Matrix> {
-        if z.nrows() == 0 || z.ncols() != self.indices.len() || z.iter().any(|v| !v.is_finite()) {
-            return Err("expected a finite matrix with one column per selected feature");
-        }
-        projection::check_indices(self.scores.len(), &self.indices)?;
-        let mut x = Matrix::zeros((z.nrows(), self.scores.len()));
-        for (j, &col) in self.indices.iter().enumerate() {
-            x.column_mut(col).assign(&z.column(j));
-        }
-        Ok(x)
+        projection::restore(z, self.scores.len(), &self.indices)
+    }
+
+    /// Restore original column numbers without storing discarded zeros.
+    pub fn inverse_transform_sparse(&self, z: &CsrMatrix) -> Result<CsrMatrix> {
+        projection::restore_sparse(z, self.scores.len(), &self.indices)
     }
 }
 impl GenericUnivariateSelect {

@@ -498,6 +498,20 @@ theorem corrected_scatter (xs : List Int) (m : Int) :
   simp only [List.map_map, Function.comp_def, h₁, h₂]
   grind
 
+-- CSR stores only xs. Each of z implicit zeros contributes -m to
+-- the residual sum and m² to the sum of squares. Include them without
+-- materializing the column. Multiplication by n clears the denominator.
+theorem sparse_corrected_scatter (xs : List Int) (z : Nat) (m : Int) :
+    let n := (xs.length : Int) + z
+    let residual := (xs.map (fun x => x-m)).sum - z*m
+    let squares := (xs.map (fun x => (x-m)*(x-m))).sum + z*m*m
+    n*squares - residual*residual =
+      n*(xs.map (fun x => x*x)).sum - xs.sum*xs.sum := by
+  obtain ⟨h₁, h₂⟩ := residual_sums xs m
+  dsimp
+  rw [h₁, h₂]
+  grind
+
 -- At cutoff zero, the measured variance must be positive AND the
 -- training column must contain distinct values. Even if the calculated
 -- variance of a constant is positive, its observed range is zero.
@@ -527,6 +541,21 @@ theorem projection_blocks {α : Type} {width : Nat}
     (blocks.map (fun rows => rows.map (fun row => indices.map row))).flatten =
       blocks.flatten.map (fun row => indices.map row) := by
   rw [List.map_flatten]
+
+-- A selected column j is sent back to its original position by `source`.
+-- For sparse rows, stored zeros remain present and discarded entries
+-- vanish, even for empty rows. Order and multiplicity are unchanged.
+theorem sparse_projection_inverse {α : Type} (row : List (Nat × α))
+    (keep : Nat → Bool) (target source : Nat → Nat)
+    (roundtrip : ∀ j, keep j → source (target j) = j) :
+    let selected := (row.filter (fun e => keep e.1)).map (fun e => (target e.1, e.2))
+    selected.map (fun e => (source e.1, e.2)) = row.filter (fun e => keep e.1) := by
+  dsimp only
+  rw [List.map_map]
+  refine Eq.trans ?_ (List.map_id (row.filter (fun e => keep e.1)))
+  apply List.map_congr_left
+  intro e he
+  exact Prod.ext (roundtrip e.1 (List.mem_filter.mp he).2) rfl
 
 -- Benjamini–Hochberg: rank r passes if at least r p-values are at or
 -- below its threshold. The count need not change by just one at a tie.

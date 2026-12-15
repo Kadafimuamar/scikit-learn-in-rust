@@ -1,13 +1,22 @@
 //! Unsupervised column selection. Only a zero cutoff needs a range check.
-use crate::{Axis, Matrix, Result, Vector, preprocessing::StandardScaler};
+use super::projection;
+use crate::{
+    Axis, Matrix, Result, Vector,
+    csr::{CsrMatrix, Features},
+    pipeline::{FitTransform, Transform},
+    preprocessing::StandardScaler,
+};
 use ndarray::{ArrayView2, Zip};
 use rayon::prelude::*;
+mod sparse;
 
 /// Keep features whose training statistic is strictly above the threshold.
 ///
 /// At zero, cap population variance at the observed range. This removes
 /// constants even when a rounded mean gives them a tiny positive variance.
 /// Positive thresholds use the population variance directly.
+/// For CSR, implicit zeros count as observations and variance uses
+/// corrected two-pass scatter. Neither training nor projection densifies.
 ///
 /// ```
 /// use sklearn_rust::{array, feature_selection::VarianceThreshold};
@@ -18,6 +27,7 @@ use rayon::prelude::*;
 /// assert_eq!(VarianceThreshold(0.25).fit(&x)?.indices(), &[0]);
 /// # Ok::<(), sklearn_rust::Error>(())
 /// ```
+#[derive(Clone, Copy, Debug, Default)]
 pub struct VarianceThreshold(pub f64);
 
 /// A fixed selection in the original column order.
@@ -27,15 +37,21 @@ pub struct VarianceMask {
 }
 
 impl VarianceThreshold {
-    /// Fit on finite training rows. An empty selection is an error.
-    pub fn fit(&self, x: &Matrix) -> Result<VarianceMask> {
+    /// Fit on dense or CSR training rows. An empty selection is an error.
+    pub fn fit<'a>(&self, x: impl Into<Features<'a>>) -> Result<VarianceMask> {
         if !self.0.is_finite() || self.0 < 0. {
             return Err("threshold must be finite and nonnegative");
         }
-        let mut variances = StandardScaler::fit_uncorrected(x)?.variance();
-        if self.0 == 0. {
-            cap_at_range(x, &mut variances);
-        }
+        let variances = match x.into() {
+            Features::Dense(x) => {
+                let mut v = StandardScaler::fit_uncorrected(x)?.variance();
+                if self.0 == 0. {
+                    cap_at_range(x, &mut v);
+                }
+                v
+            }
+            Features::Sparse(x) => sparse::variances(x, self.0 == 0.)?,
+        };
         let indices: Vec<_> = variances
             .iter()
             .enumerate()
@@ -59,7 +75,34 @@ impl VarianceMask {
     }
     /// Apply the learned selection to finite rows with the training width.
     pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
-        super::projection::project(x, self.variances.len(), &self.indices)
+        projection::project(x, self.variances.len(), &self.indices)
+    }
+    /// Select columns without densifying, preserving stored zeros.
+    pub fn transform_sparse(&self, x: &CsrMatrix) -> Result<CsrMatrix> {
+        projection::project_sparse(x, self.variances.len(), &self.indices)
+    }
+    /// Restore the training width. Discarded measurements are replaced by zero.
+    pub fn inverse_transform(&self, z: &Matrix) -> Result<Matrix> {
+        projection::restore(z, self.variances.len(), &self.indices)
+    }
+    /// Restore original column numbers, leaving discarded zeros implicit.
+    pub fn inverse_transform_sparse(&self, z: &CsrMatrix) -> Result<CsrMatrix> {
+        projection::restore_sparse(z, self.variances.len(), &self.indices)
+    }
+}
+
+impl FitTransform<Matrix> for VarianceThreshold {
+    type Output = Matrix;
+    type Fitted = VarianceMask;
+    fn fit(&self, x: &Matrix) -> Result<VarianceMask> {
+        self.fit(x)
+    }
+}
+
+impl Transform<Matrix> for VarianceMask {
+    type Output = Matrix;
+    fn transform(&self, x: &Matrix) -> Result<Matrix> {
+        self.transform(x)
     }
 }
 

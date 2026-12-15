@@ -93,6 +93,15 @@ fn compare(
                 compressed.to_dense().to_pyarray(py),
                 projected_csr.call_method0("toarray")?,
             ))?;
+            let decoded = model
+                .inverse_transform_sparse(&compressed)
+                .map_err(Error::msg)?;
+            equal.call1((
+                decoded.to_dense().to_pyarray(py),
+                reference
+                    .call_method1("inverse_transform", (&projected_csr,))?
+                    .call_method0("toarray")?,
+            ))?;
         }
         Ok(())
     })

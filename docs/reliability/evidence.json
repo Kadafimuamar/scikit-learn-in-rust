@@ -7544,22 +7544,363 @@
         "src/neural_network.rs"
       ],
       "tests": [
+        "tests/mlp.rs",
         "benchmarks/tests/rbm_reference.rs"
       ],
-      "theorems": [],
+      "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "mlp_class_target",
+          "scope": "With one occurrence of the true label, its score equals the one-hot score sum. Subtracting a unit there gives the full output delta in exact units."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "mlp_epoch_weighting",
+          "scope": "In exact units, weighting each batch mean by its row count counts every loss and every batch penalty once."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "mlp_shuffle_resume",
+          "scope": "Valid permutations applied in two stages preserve the rows and reproduce the order of one uninterrupted sequence."
+        }
+      ],
       "checks": [
         {
           "test": "mlp_classifier_matches_upstream",
           "status": "passed",
-          "date": "2026-12-14",
+          "date": "2026-12-16",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
           "samples": 3,
-          "options": "3 tanh units, one ordered SGD batch, rate 0.05, alpha 0.01, seed 7; three-class probabilities.",
+          "options": "3 tanh units, one ordered SGD batch, rate 0.05, alpha 0.01, seed 7; first loss and three-class probabilities.",
           "command": "cargo xtask reference rbm_reference",
-          "report": "docs/reliability/runs/reference-2026-12-14.txt"
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_uneven_batches_use_pre_update_losses",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4099,
+          "options": "Seven ordered epochs of 128-row batches plus three final rows. Check every loss and all 93 probabilities on 31 separate queries within 1e-10.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_shuffled_epochs_keep_the_previous_permutation",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 131,
+          "options": "Seed 7, batch size 16, classes 2, 7 and 11. Compare losses and 31 held-out probability vectors after 1, 2 and 5 shuffled epochs.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_saturated_classes_clip_only_the_reported_loss",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 3,
+          "options": "Three classes at the same input of 10,000. Compare clipped log loss and the resulting coefficients after one unregularized step.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_stops_after_n_iter_no_change_is_exceeded",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 3,
+          "options": "Three classes, tolerance 1e9. Check entire curves and stopping epochs for patience 1, 2 and 3.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
         }
       ],
       "benchmarks": [
+        {
+          "case": "mnist-mlp",
+          "revision": "1bb5d1b",
+          "model": "MLPClassifier",
+          "dataset": "MNIST",
+          "train": 60000,
+          "test": 10000,
+          "features": 784,
+          "seed": 42,
+          "threads": 1,
+          "repeats": 3,
+          "train_prefix": null,
+          "batch_rows": null,
+          "average": null,
+          "fetch": "cargo xtask dataset fetch mnist",
+          "options": "32 ReLU units, L2 α = 1e-4, SGD η = 0.05, no momentum, 128-row batches, 3 ordered epochs",
+          "prepare_ms": 174.55016600000002,
+          "rust": {
+            "fit": {
+              "median_ms": 426.492291,
+              "peak_mib": 367.578125,
+              "extra_mib": 0.953125
+            },
+            "inference": {
+              "median_ms": 13.031292,
+              "peak_mib": 430.40625,
+              "extra_mib": 2.484375
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 181.78666600000003,
+              "peak_mib": 476.59375,
+              "extra_mib": 6.84375
+            },
+            "inference": {
+              "median_ms": 3.6375420000000003,
+              "peak_mib": 537.765625,
+              "extra_mib": 0.015625
+            }
+          },
+          "scores": [
+            {
+              "name": "Accuracy",
+              "higher_is_better": true,
+              "rust": 0.922,
+              "python": 0.922,
+              "dummy": 0.1135
+            },
+            {
+              "name": "Macro F1",
+              "higher_is_better": true,
+              "rust": 0.9209572478579389,
+              "python": 0.9209572478579389,
+              "dummy": 0.0203861697350696
+            },
+            {
+              "name": "Balanced accuracy",
+              "higher_is_better": true,
+              "rust": 0.9212157233329241,
+              "python": 0.9212157233329241,
+              "dummy": 0.1
+            },
+            {
+              "name": "Class 0 errors",
+              "higher_is_better": false,
+              "rust": 16.0,
+              "python": 16.0,
+              "dummy": 980.0
+            },
+            {
+              "name": "Class 1 errors",
+              "higher_is_better": false,
+              "rust": 20.0,
+              "python": 20.0,
+              "dummy": 0.0
+            },
+            {
+              "name": "Class 2 errors",
+              "higher_is_better": false,
+              "rust": 139.0,
+              "python": 139.0,
+              "dummy": 1032.0
+            },
+            {
+              "name": "Class 3 errors",
+              "higher_is_better": false,
+              "rust": 95.0,
+              "python": 95.0,
+              "dummy": 1010.0
+            },
+            {
+              "name": "Class 4 errors",
+              "higher_is_better": false,
+              "rust": 78.0,
+              "python": 78.0,
+              "dummy": 982.0
+            },
+            {
+              "name": "Class 5 errors",
+              "higher_is_better": false,
+              "rust": 94.0,
+              "python": 94.0,
+              "dummy": 892.0
+            },
+            {
+              "name": "Class 6 errors",
+              "higher_is_better": false,
+              "rust": 56.0,
+              "python": 56.0,
+              "dummy": 958.0
+            },
+            {
+              "name": "Class 7 errors",
+              "higher_is_better": false,
+              "rust": 87.0,
+              "python": 87.0,
+              "dummy": 1028.0
+            },
+            {
+              "name": "Class 8 errors",
+              "higher_is_better": false,
+              "rust": 112.0,
+              "python": 112.0,
+              "dummy": 974.0
+            },
+            {
+              "name": "Class 9 errors",
+              "higher_is_better": false,
+              "rust": 83.0,
+              "python": 83.0,
+              "dummy": 1009.0
+            }
+          ],
+          "output_gap_name": "Label agreement",
+          "output_gap": 1.0,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/mnist-mlp-compact.json",
+          "command": "cargo xtask benchmark mnist-mlp --seed 42 --threads 1 --repeats 3"
+        },
+        {
+          "case": "fashion-mnist-mlp",
+          "revision": "1bb5d1b",
+          "model": "MLPClassifier",
+          "dataset": "Fashion-MNIST",
+          "train": 60000,
+          "test": 10000,
+          "features": 784,
+          "seed": 42,
+          "threads": 1,
+          "repeats": 3,
+          "train_prefix": null,
+          "batch_rows": null,
+          "average": null,
+          "fetch": "cargo xtask dataset fetch fashion-mnist",
+          "options": "32 ReLU units, L2 α = 1e-4, SGD η = 0.05, no momentum, 128-row batches, 3 ordered epochs",
+          "prepare_ms": 213.285791,
+          "rust": {
+            "fit": {
+              "median_ms": 433.227875,
+              "peak_mib": 367.59375,
+              "extra_mib": 0.96875
+            },
+            "inference": {
+              "median_ms": 12.905333,
+              "peak_mib": 430.40625,
+              "extra_mib": 2.484375
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 179.677,
+              "peak_mib": 477.21875,
+              "extra_mib": 6.828125
+            },
+            "inference": {
+              "median_ms": 3.566792,
+              "peak_mib": 538.171875,
+              "extra_mib": 0.015625
+            }
+          },
+          "scores": [
+            {
+              "name": "Accuracy",
+              "higher_is_better": true,
+              "rust": 0.829,
+              "python": 0.829,
+              "dummy": 0.1
+            },
+            {
+              "name": "Macro F1",
+              "higher_is_better": true,
+              "rust": 0.8276838823445491,
+              "python": 0.8276838823445491,
+              "dummy": 0.01818181818181818
+            },
+            {
+              "name": "Balanced accuracy",
+              "higher_is_better": true,
+              "rust": 0.8290000000000001,
+              "python": 0.8290000000000001,
+              "dummy": 0.1
+            },
+            {
+              "name": "Class 0 errors",
+              "higher_is_better": false,
+              "rust": 214.0,
+              "python": 214.0,
+              "dummy": 0.0
+            },
+            {
+              "name": "Class 1 errors",
+              "higher_is_better": false,
+              "rust": 59.0,
+              "python": 59.0,
+              "dummy": 1000.0
+            },
+            {
+              "name": "Class 2 errors",
+              "higher_is_better": false,
+              "rust": 379.0,
+              "python": 379.0,
+              "dummy": 1000.0
+            },
+            {
+              "name": "Class 3 errors",
+              "higher_is_better": false,
+              "rust": 118.0,
+              "python": 118.0,
+              "dummy": 1000.0
+            },
+            {
+              "name": "Class 4 errors",
+              "higher_is_better": false,
+              "rust": 213.0,
+              "python": 213.0,
+              "dummy": 1000.0
+            },
+            {
+              "name": "Class 5 errors",
+              "higher_is_better": false,
+              "rust": 104.0,
+              "python": 104.0,
+              "dummy": 1000.0
+            },
+            {
+              "name": "Class 6 errors",
+              "higher_is_better": false,
+              "rust": 430.0,
+              "python": 430.0,
+              "dummy": 1000.0
+            },
+            {
+              "name": "Class 7 errors",
+              "higher_is_better": false,
+              "rust": 83.0,
+              "python": 83.0,
+              "dummy": 1000.0
+            },
+            {
+              "name": "Class 8 errors",
+              "higher_is_better": false,
+              "rust": 50.0,
+              "python": 50.0,
+              "dummy": 1000.0
+            },
+            {
+              "name": "Class 9 errors",
+              "higher_is_better": false,
+              "rust": 60.0,
+              "python": 60.0,
+              "dummy": 1000.0
+            }
+          ],
+          "output_gap_name": "Label agreement",
+          "output_gap": 1.0,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/fashion-mnist-mlp-compact.json",
+          "command": "cargo xtask benchmark fashion-mnist-mlp --seed 42 --threads 1 --repeats 3"
+        },
         {
           "case": "mnist-mlp",
           "revision": "306ada4",
@@ -8141,19 +8482,76 @@
         "src/neural_network.rs"
       ],
       "tests": [
+        "tests/mlp.rs",
         "benchmarks/tests/rbm_reference.rs"
       ],
-      "theorems": [],
+      "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "mlp_epoch_weighting",
+          "scope": "In exact units, weighting each batch mean by its row count counts every loss and every batch penalty once."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "mlp_plateau",
+          "scope": "Starting just after improvement, repeated ties exceed patience exactly for positive tolerance and more ties than the limit. Exact arithmetic only."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "mlp_shuffle_resume",
+          "scope": "Composing the same permutations across a continuation preserves every row and reproduces the uninterrupted order."
+        }
+      ],
       "checks": [
         {
           "test": "mlp_regressor_matches_upstream",
           "status": "passed",
-          "date": "2026-12-14",
+          "date": "2026-12-16",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
           "samples": 3,
-          "options": "3 tanh units, one ordered SGD batch, rate 0.05, alpha 0.01, seed 7; predictions.",
+          "options": "3 tanh units, one ordered SGD batch, rate 0.05, alpha 0.01, seed 7; first loss and predictions.",
           "command": "cargo xtask reference rbm_reference",
-          "report": "docs/reliability/runs/reference-2026-12-14.txt"
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_uneven_batches_use_pre_update_losses",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4099,
+          "options": "Seven ordered epochs of 128-row batches plus three final rows. Check every loss and 31 held-out predictions within 1e-10.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_shuffled_epochs_keep_the_previous_permutation",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 131,
+          "options": "Seed 7, batch size 16. Compare every loss and 31 held-out predictions after 1, 2 and 5 shuffled epochs.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_stopping_counts_the_initial_loss",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4,
+          "options": "Full batch, zero inputs, targets 1, 3, 1, 3; tolerance 0.1 and patience 2. Both runs include the initial loss and stop after five epochs.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_flat_loss_at_zero_tolerance_runs_every_epoch",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4,
+          "options": "Same plateau with tolerance zero. Ties reset patience, so training runs all 12 epochs.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/mlp-2026-12-16.txt"
         }
       ],
       "benchmarks": []

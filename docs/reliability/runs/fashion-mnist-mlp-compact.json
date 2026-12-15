@@ -1,0 +1,214 @@
+{
+  "unix_seconds": 1797347527,
+  "quick": false,
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+  "experiments": [
+    {
+      "case": "fashion-mnist-mlp",
+      "train": 60000,
+      "test": 10000,
+      "features": 784,
+      "seed": 42,
+      "threads": 1,
+      "repeats": 3,
+      "name": "Fashion-MNIST",
+      "model": "MLPClassifier",
+      "parameters": "32 ReLU units, L2 α = 1e-4, SGD η = 0.05, no momentum, 128-row batches, 3 ordered epochs",
+      "dataset": {
+        "id": "fashion-mnist",
+        "shape": "70,000 images × 784 pixels",
+        "source": "https://github.com/zalandoresearch/fashion-mnist",
+        "terms": "Zalando SE · MIT (see upstream LICENSE)",
+        "files": [
+          {
+            "url": "https://raw.githubusercontent.com/zalandoresearch/fashion-mnist/master/data/fashion/train-images-idx3-ubyte.gz",
+            "bytes": 26421880,
+            "sha256": "3aede38d61863908ad78613f6a32ed271626dd12800ba2636569512369268a84"
+          },
+          {
+            "url": "https://raw.githubusercontent.com/zalandoresearch/fashion-mnist/master/data/fashion/train-labels-idx1-ubyte.gz",
+            "bytes": 29515,
+            "sha256": "a04f17134ac03560a47e3764e11b92fc97de4d1bfaf8ba1a3aa29af54cc90845"
+          },
+          {
+            "url": "https://raw.githubusercontent.com/zalandoresearch/fashion-mnist/master/data/fashion/t10k-images-idx3-ubyte.gz",
+            "bytes": 4422102,
+            "sha256": "346e55b948d973a97e58d2351dde16a484bd415d4595297633bb08f03db6a073"
+          },
+          {
+            "url": "https://raw.githubusercontent.com/zalandoresearch/fashion-mnist/master/data/fashion/t10k-labels-idx1-ubyte.gz",
+            "bytes": 5148,
+            "sha256": "67da17c76eaffca5446c3361aaab5c3cd6d1c2608764d35dfb1850b086bf8dd5"
+          }
+        ]
+      },
+      "prepare_ms": 213.285791,
+      "prepare_peak_mib": 480.75,
+      "prepare_extra_mib": 473.40625,
+      "rust": {
+        "fit": {
+          "trials_ms": [
+            425.18733399999996,
+            433.227875,
+            452.054916
+          ],
+          "median_ms": 433.227875,
+          "rows_per_second": 138495.24340971827,
+          "baseline_mib": 366.625,
+          "peak_mib": 367.59375,
+          "extra_mib": 0.96875
+        },
+        "inference": {
+          "trials_ms": [
+            12.905333,
+            13.02725,
+            12.805125
+          ],
+          "median_ms": 12.905333,
+          "rows_per_second": 774873.4573528633,
+          "baseline_mib": 427.921875,
+          "peak_mib": 430.40625,
+          "extra_mib": 2.484375
+        }
+      },
+      "python": {
+        "fit": {
+          "trials_ms": [
+            178.746917,
+            179.677,
+            186.07137500000002
+          ],
+          "median_ms": 179.677,
+          "rows_per_second": 333932.5567546208,
+          "baseline_mib": 470.390625,
+          "peak_mib": 477.21875,
+          "extra_mib": 6.828125
+        },
+        "inference": {
+          "trials_ms": [
+            3.641875,
+            3.566792,
+            3.535667
+          ],
+          "median_ms": 3.566792,
+          "rows_per_second": 2803639.7973304866,
+          "baseline_mib": 538.15625,
+          "peak_mib": 538.171875,
+          "extra_mib": 0.015625
+        }
+      },
+      "fit_ratio": 0.41474016416879916,
+      "inference_ratio": 0.2763812448698534,
+      "scores": [
+        {
+          "name": "Accuracy",
+          "higher_is_better": true,
+          "rust": 0.829,
+          "python": 0.829,
+          "dummy": 0.1
+        },
+        {
+          "name": "Macro F1",
+          "higher_is_better": true,
+          "rust": 0.8276838823445491,
+          "python": 0.8276838823445491,
+          "dummy": 0.01818181818181818
+        },
+        {
+          "name": "Balanced accuracy",
+          "higher_is_better": true,
+          "rust": 0.8290000000000001,
+          "python": 0.8290000000000001,
+          "dummy": 0.1
+        },
+        {
+          "name": "Class 0 errors",
+          "higher_is_better": false,
+          "rust": 214.0,
+          "python": 214.0,
+          "dummy": 0.0
+        },
+        {
+          "name": "Class 1 errors",
+          "higher_is_better": false,
+          "rust": 59.0,
+          "python": 59.0,
+          "dummy": 1000.0
+        },
+        {
+          "name": "Class 2 errors",
+          "higher_is_better": false,
+          "rust": 379.0,
+          "python": 379.0,
+          "dummy": 1000.0
+        },
+        {
+          "name": "Class 3 errors",
+          "higher_is_better": false,
+          "rust": 118.0,
+          "python": 118.0,
+          "dummy": 1000.0
+        },
+        {
+          "name": "Class 4 errors",
+          "higher_is_better": false,
+          "rust": 213.0,
+          "python": 213.0,
+          "dummy": 1000.0
+        },
+        {
+          "name": "Class 5 errors",
+          "higher_is_better": false,
+          "rust": 104.0,
+          "python": 104.0,
+          "dummy": 1000.0
+        },
+        {
+          "name": "Class 6 errors",
+          "higher_is_better": false,
+          "rust": 430.0,
+          "python": 430.0,
+          "dummy": 1000.0
+        },
+        {
+          "name": "Class 7 errors",
+          "higher_is_better": false,
+          "rust": 83.0,
+          "python": 83.0,
+          "dummy": 1000.0
+        },
+        {
+          "name": "Class 8 errors",
+          "higher_is_better": false,
+          "rust": 50.0,
+          "python": 50.0,
+          "dummy": 1000.0
+        },
+        {
+          "name": "Class 9 errors",
+          "higher_is_better": false,
+          "rust": 60.0,
+          "python": 60.0,
+          "dummy": 1000.0
+        }
+      ],
+      "comparison": {
+        "name": "Label agreement",
+        "value": 1.0,
+        "test_counts": [
+          1000,
+          1000,
+          1000,
+          1000,
+          1000,
+          1000,
+          1000,
+          1000,
+          1000,
+          1000
+        ]
+      }
+    }
+  ]
+}

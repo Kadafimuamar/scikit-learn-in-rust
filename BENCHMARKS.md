@@ -526,6 +526,28 @@ The `-mlp` cases use the same pixels and split. See the
 [three-epoch learning and memory comparison](docs/mlp.md) and the
 [controlled exact-neighbor comparison](docs/scaling.md).
 
+For a matched Rust comparison, freeze the earlier build in its own
+checkout, then pass the absolute path of that file to the later build.
+Use a separate Cargo target directory per checkout. A same-hash pair is
+a repeatability check, not evidence of a change.
+
+```sh
+cargo xtask profile-mlp --save-worker target/mlp-before
+# In the later checkout, set BEFORE to the frozen executable's absolute path.
+cargo xtask profile-mlp --baseline "$BEFORE" --rounds 4 --repeats 3 --output target/digits-mlp.json
+cargo xtask profile-mlp --baseline "$BEFORE" --fashion --rounds 4 --repeats 3 --output target/fashion-mlp.json
+```
+
+The [profiler](benchmarks/src/real/profile_mlp.rs) checks the dataset,
+prepares one shared split, alternates fresh workers and rechecks both
+executable hashes at the end. Each worker profiles memory separately,
+then times three fits and three calls to `predict_proba`. It checks all
+probability rows and returns SHA-256 digests of the parameters and test
+probabilities. Both digests and the predicted labels must agree across
+workers. The three losses must repeat within a build; compare the stored
+curves across builds when the loss definition is the same. Use
+`--train-rows 1000` for a smaller control with the full test set.
+
 [MNIST](https://www.tensorflow.org/datasets/catalog/mnist) by LeCun,
 Cortes and Burges contains handwritten digits. [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist)
 by Xiao, Rasul and Vollgraf (Zalando SE, [MIT](https://github.com/zalandoresearch/fashion-mnist/blob/master/LICENSE))

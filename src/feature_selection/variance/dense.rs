@@ -1,4 +1,5 @@
-//! NumPy's nanvar sums each column twice. Changing the order of either
+//! Dense statistics for [`VarianceThreshold`](super::VarianceThreshold).
+//! NumPy's `nanvar` sums each column twice. Changing the order of either
 //! reduction can move the result across a strict cutoff.
 use crate::{Axis, Matrix, Result, Vector, check_shape, reduction::column_sums};
 use ndarray::{ArrayView1, ArrayView2, Zip};

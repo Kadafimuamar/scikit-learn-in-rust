@@ -194,6 +194,19 @@
           <a href="notebooks/sigmoid-step.ipynb" download aria-label="Download the one-class SVM notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-variance-layout">
+        <div class="eyebrow">Variance threshold</div>
+        <h3>Can a copy change which sensor survives?</h3>
+        <div class="chart" data-chart="variance-layout">
+          <img src="notebooks/variance-layout.svg" width="480" height="308" alt="At 40,000 rows the orange curve crosses 0.4. The mint curve is still near 0.25.">
+        </div>
+        <p>Repeat the same pair of readings. Watch two ways of adding them up give different answers, then see how a new sensor changes distances in 3D.</p>
+        <div class="book-links">
+          <a href="notebooks/variance-layout.html">Read notebook →</a>
+          <a href="#models/variance-layout" data-lab="variance-layout" aria-label="Open variance threshold in 3D">3D ↗</a>
+          <a href="notebooks/variance-layout.ipynb" download aria-label="Download the variance threshold notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -324,6 +337,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="weighted-dbscan"><small>87</small>Weigh a neighborhood</button>
         <button aria-pressed="false" data-model="sigmoid-step"><small>88</small>Split a unit of weight</button>
         <button aria-pressed="false"><small>89</small>Restore each target</button>
+        <button aria-pressed="false" data-model="variance-layout"><small>90</small>Change the layout</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

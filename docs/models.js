@@ -15,7 +15,7 @@ import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits} from ".
 import {noteFits,pickupFits,topicFits} from "./nonnegative-data.js";
 import {brushMarks,brushFits,thermalFits} from "./sparse-data.js";
 import {parcelFits,rainScale} from "./marginal-data.js";
-import {contourFits,gateCounts,reviews,cityMean,fdrFits} from "./feature-data.js";
+import {contourFits,gateCounts,reviews,cityMean,fdrFits,varianceChecks,varianceFits} from "./feature-data.js";
 
 // Two-feature examples for the model lab. Surface coordinates are in [0,1]².
 const sq = (x,z,[a,b]) => (x-a)**2 + (z-b)**2;
@@ -791,6 +791,17 @@ function kernelRidge(gamma) {
   };
 }
 
+function varianceLayout(thousands) {
+  const [center,variance,kept]=varianceFits[thousands/5-1];
+  const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
+  const dots=varianceChecks.slice(0,2);
+  return {
+    probe,height:(x,z)=>probe(x,z)/2,pitch:.67,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"Q":"P"} ${probe(x,z).toFixed(3)}`]),
+    readout:`A variance ${variance.toFixed(4)} · ${kept?"keep A and B":"keep only B"}`
+  };
+}
+
 function sigmoidStep(setting) {
   const [d,[a,b],offset]=sigmoidFits[Math.round(10*setting)];
   function probe(x,z) {
@@ -1280,5 +1291,11 @@ export const models = [
     title:"Which test reading moves inside?",
     text:"The dots are training readings A = (2, 0) and B = (1, d). Each axis runs from −0.5 to 2.5. Raise d from 0 to 2. P and Q stay fixed, but the fitted boundary moves. The halfway height means a score of zero. Watch when A starts to carry some of the weight.",
     label:"Reading B: d",range:[0,2,.1,1.5]
+  },
+  {
+    id:"variance-layout",name:"Variance threshold",build:varianceLayout,
+    title:"When do two readings stop looking identical?",
+    text:"A alternates between a trillion and a trillion plus one. B alternates between 0 and 2. Height is squared distance to the row-order mean using sensors above a 0.4 variance cutoff. P and Q differ only on A. Add more pairs and watch the trough turn into a bowl as rounding pushes A past the cutoff.",
+    label:"Rows (thousands)",range:[5,100,5,75]
   }
 ];

@@ -1,6 +1,10 @@
 //! Small, self-contained SVG figures for the Rust notebooks and playbook.
 pub use sklearn_rust;
-use sklearn_rust::{Matrix, Vector, cluster::Clusters, feature_selection::Selected};
+use sklearn_rust::{
+    Matrix, Vector,
+    cluster::Clusters,
+    feature_selection::{Selected, VarianceMask},
+};
 use std::fmt::Write;
 
 const MINT: &str = "#91e8d0";
@@ -385,5 +389,55 @@ pub fn pair_step(d: f64, gram: &Matrix, share: f64) -> Chart {
         100. * share,
         cost(0.),
         cost(share)
+    ))
+}
+
+/// Compare the first sensor in row-major and column-major fits. The masks
+/// decide the labels, even when a printed value rounds to the cutoff.
+pub fn variance_layout(fits: &[(usize, [VarianceMask; 2])], index: usize, cutoff: f64) -> Chart {
+    let mut p = Plot::default();
+    let (rows, masks) = &fits[index];
+    let x = |n: usize| 56. + 391. * n as f64 / 100_000.;
+    let y = |v: f64| 224. - (v - 0.2) * 560.;
+    let at = x(*rows);
+    p.label(15., 28., "start", TEXT, &format!("{}k rows", rows / 1000));
+    for v in [0.2, 0.3, 0.4, 0.5] {
+        p.grid(y(v), &format!("{v:.1}"));
+    }
+    for n in [0, 25_000, 50_000, 75_000, 100_000] {
+        p.label(x(n), 247., "middle", MUTED, &format!("{}k", n / 1000));
+    }
+    let level = y(cutoff);
+    write!(p.0, r#"<path d="M53 {level:.1}H450" stroke="{TEXT}" stroke-width="1.5" stroke-dasharray="5 5"/>"#).unwrap();
+    p.label(56., level - 9., "start", TEXT, "cutoff");
+    p.line((at, 47.), (at, 224.), MUTED, 1.);
+    let [row, column] = masks.each_ref().map(|mask| mask.variances()[0]);
+    let [a, b] = masks.each_ref().map(|mask| {
+        if mask.indices().contains(&0) {
+            "keep"
+        } else {
+            "drop"
+        }
+    });
+    for (j, color) in [ORANGE, MINT].into_iter().enumerate() {
+        let trace = |last: usize| {
+            path(
+                fits[..=last]
+                    .iter()
+                    .map(|(n, pair)| (x(*n), y(pair[j].variances()[0]))),
+            )
+        };
+        for (end, opacity) in [(fits.len() - 1, 0.28), (index, 1.)] {
+            write!(p.0, r#"<path d="{}" fill="none" stroke="{color}" opacity="{opacity}" stroke-width="3"/>"#, trace(end)).unwrap();
+        }
+        p.dot(at, y(masks[j].variances()[0]), 8. - j as f64 * 3., color);
+    }
+    p.label(220., 28., "middle", ORANGE, &format!("Row {row:.4}"));
+    p.label(460., 28., "end", MINT, &format!("Column {column:.4}"));
+    p.label(16., 284., "start", TEXT, "Sensor A");
+    p.label(222., 284., "middle", ORANGE, &format!("Rows: {a}"));
+    p.label(460., 284., "end", MINT, &format!("Columns: {b}"));
+    p.finish(format!(
+        "At {rows} rows and cutoff {cutoff}, row-major variance is {row:.6} ({a} A) and column-major variance is {column:.6} ({b} A)."
     ))
 }

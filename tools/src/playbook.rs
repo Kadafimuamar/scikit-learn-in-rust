@@ -1426,7 +1426,7 @@ pub fn lessons() -> Result<()> {
         const {nmfChecks,noteFits,pickupFits,topicChecks,topicFits}=await import('./nonnegative-data.js');
         const {sparseChecks,brushFits,thermalFits}=await import('./sparse-data.js');
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
-        const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits}=await import('./feature-data.js');
+        const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits,varianceChecks,varianceFits}=await import('./feature-data.js');
         const {sigmoidChecks,sigmoidFits}=await import('./kernel-data.js');
         const specs=[['kmeans',lloyd],['mini-batch',stream],['bisecting',divisions],
                      ['mean-shift',modes],['affinity',exemplars],['ward',wardCuts],
@@ -1448,7 +1448,8 @@ pub fn lessons() -> Result<()> {
                      ['power-map',rainFits,marginalChecks],['bins',contourFits,featureChecks],
                      ['splines',gateFits,featureChecks],['target-encoding',cafeFits,featureChecks],
                      ['select-fdr',fdrFits,fdrChecks],['weighted-dbscan',massFits,massChecks],
-                     ['sigmoid-step',sigmoidFits,sigmoidChecks]];
+                     ['sigmoid-step',sigmoidFits,sigmoidChecks],
+                     ['variance-layout',varianceFits,varianceChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

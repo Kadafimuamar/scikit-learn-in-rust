@@ -58,7 +58,7 @@ Move one sensor reading and compare two fitted lines in the
 [leave-one-out notebook](notebooks/ridge-cv.ipynb).
 
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all six charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all seven charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 
@@ -111,6 +111,7 @@ save your view as a PNG or open the matching Rust and Python lesson.
 [k-NN](https://dmoliveira.github.io/scikit-learn-in-rust/#models/knn),
 [Lasso](https://dmoliveira.github.io/scikit-learn-in-rust/#models/lasso),
 [multi-task selection](https://dmoliveira.github.io/scikit-learn-in-rust/#models/multitask),
+[variance threshold](https://dmoliveira.github.io/scikit-learn-in-rust/#models/variance-layout),
 [elastic net cross-validation](https://dmoliveira.github.io/scikit-learn-in-rust/#models/elastic-cv),
 [matching pursuit](https://dmoliveira.github.io/scikit-learn-in-rust/#models/pursuit),
 [least-angle Lasso](https://dmoliveira.github.io/scikit-learn-in-rust/#models/lasso-lars),

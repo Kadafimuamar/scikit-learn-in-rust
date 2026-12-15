@@ -1935,6 +1935,38 @@ for m, s in zip(means, scales):
     print(f"Center {m}, divisor {s:.3f}")
 out = fit.predict([[5., 500.0]])
 print(out[0].round(1).tolist())  # [2.5, 1060.0, 42.0]`
+  },
+  {
+    title: "Can a copy change which sensor survives?",
+    text: "The first sensor alternates between a trillion and a trillion plus one. Its exact variance is 0.25. Adding those readings one at a time loses part of the signal, so the mean drifts and the squared distances grow. A column-major copy lets the selector add readings in balanced pairs. The values and row order stay the same.",
+    try: "Set the offset to zero. Do the two masks agree now? Restore the offset and try a cutoff of 0.25. Why does a sensor exactly at the cutoff drop out?",
+    imports: "Matrix, feature_selection::VarianceThreshold",
+    rust: `let offset = 1e12;
+let rows = Matrix::from_shape_fn((100_000, 2), |(i, j)| {
+    let bit = (i % 2) as f64;
+    if j == 0 { offset + bit } else { 2. * bit }
+});
+let columns = rows.t().as_standard_layout().into_owned().reversed_axes();
+assert_eq!(rows, columns);
+for x in [&rows, &columns] {
+    let fit = VarianceThreshold(0.4).fit(x)?;
+    println!("{:.3} {:?}", fit.variances()[0], fit.indices());
+}
+// 0.457 [0, 1]
+// 0.250 [1]`,
+    python: `import numpy as np
+from sklearn_rust import VarianceThreshold
+
+offset = 1e12
+bit = np.arange(100_000, dtype=float) % 2
+rows = np.column_stack((offset + bit, 2 * bit))
+columns = np.asfortranarray(rows)
+assert np.array_equal(rows, columns)
+for x in (rows, columns):
+    fit = VarianceThreshold(0.4).fit(x)
+    print(f"{fit.variances_[0]:.3f}", fit.get_support(True).tolist())
+# 0.457 [0, 1]
+# 0.250 [1]`
   }
 ];
 

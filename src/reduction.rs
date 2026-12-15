@@ -1,5 +1,6 @@
 //! NumPy-compatible sums along the fast axis of a dense array.
-//! Keep the same addition order for a packed or strided logical column.
+//! StandardTargetScaler and the fast-axis path of VarianceThreshold
+//! need the same addition order for a packed or strided logical column.
 use ndarray::ArrayView1;
 use std::array;
 

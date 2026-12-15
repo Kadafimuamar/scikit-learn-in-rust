@@ -61,10 +61,14 @@ and compares output digests across layouts and builds. Only a baseline
 may report uncapped variances at zero. Choose new file names for each run.
 
 For [missing readings](docs/scaling.md#is-an-absent-reading-zero), add
-`--missing` to the second command and choose a fresh output path. Use a
-saved build that also understands `--missing`. The worker omits one in
-16 training pairs for every third sensor and checks held-out NaNs by bit
-pattern. For [sparse storage](docs/scaling.md#what-does-a-trillion-byte-matrix-cost),
+`--missing` to the second command and choose a fresh output path. The
+worker omits one in 16 training pairs for every third sensor and checks
+held-out NaNs by bit pattern. Use `--late-missing` instead to move the
+outage to the last 125,000 rows of the two-million-row run. Both workers
+must support the chosen pattern. [Compare both patterns and layouts](docs/scaling.md#can-a-copy-change-which-sensor-survives)
+and check near-cutoff decisions with `cargo xtask reference variance_threshold_reference`.
+
+For [sparse storage](docs/scaling.md#what-does-a-trillion-byte-matrix-cost),
 the following experiment checks training statistics, both column maps,
 empty rows and stored signed zeros. It never constructs a dense control.
 

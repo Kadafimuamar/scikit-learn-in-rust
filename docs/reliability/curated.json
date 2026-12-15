@@ -808,6 +808,13 @@
     {
       "module": "feature_selection",
       "name": "VarianceThreshold",
+      "source": [
+        "src/feature_selection/variance.rs",
+        "src/feature_selection/variance/dense.rs",
+        "src/feature_selection/variance/sparse.rs",
+        "src/reduction.rs",
+        "bindings/src/features.rs"
+      ],
       "tests": [
         "tests/preprocess.rs",
         "tests/variance_threshold.rs",
@@ -816,6 +823,16 @@
         "benchmarks/tests/variance_threshold_reference.rs"
       ],
       "theorems": [
+        {
+          "name": "ordered_column_fold",
+          "path": "proofs/Streaming.lean",
+          "scope": "Updating columns together in row order gives each column the same result as its own ordered scan. The update need not be associative."
+        },
+        {
+          "name": "ordered_row_groups",
+          "path": "proofs/Streaming.lean",
+          "scope": "Carrying the running state into each group, including a short last group, preserves the ordered fold for any update. This does not apply to independently summed blocks."
+        },
         {
           "name": "variance_zero_support",
           "path": "proofs/Streaming.lean",
@@ -853,6 +870,26 @@
         }
       ],
       "checks": [
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-16",
+          "options": "Eight lengths (127 to 100,003), four sensors, two layouts, three cutoffs and three patterns: complete, intermittent NaNs or first missing in the last row. Exact statistics and support across 144 fits. Sample count sums the eight lengths once.",
+          "report": "docs/reliability/runs/variance-layout-2026-12-16.txt",
+          "samples": 249539,
+          "status": "passed",
+          "test": "dense_variance_follows_reduction_order_across_layouts",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-16",
+          "options": "Reversed, padded single column near 1e8 with infinite padding excluded. With and without a missing value, match the exact fitted statistic and test strict rejection at that value versus acceptance one representable step below.",
+          "report": "docs/reliability/runs/variance-layout-2026-12-16.txt",
+          "samples": 100003,
+          "status": "passed",
+          "test": "single_column_uses_pairwise_sums_even_in_padded_rows",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
         {
           "command": "cargo xtask reference variance_threshold_reference",
           "date": "2026-12-15",

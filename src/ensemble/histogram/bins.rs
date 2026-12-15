@@ -3,6 +3,22 @@ use crate::{Matrix, Result, Vector, mt19937::Mt19937, preprocessing::quantiles};
 
 pub(super) const MISSING: u8 = u8::MAX;
 const SAMPLE_LIMIT: usize = 200_000;
+// Keep +infinity available as the tree's observed-vs-missing sentinel.
+const MAX_CUT: f64 = 1e300;
+
+fn percentile(values: &[f64], q: f64) -> f64 {
+    // Called only with more distinct values than bins, so the requested
+    // rank always has two neighbors. NumPy interpolates from the upper
+    // neighbor even at a non-integer rank (zero times infinity is NaN).
+    let rank = q * values.len() as f64;
+    let j = rank as usize;
+    let (a, b) = (values[j - 1], values[j]);
+    if a.is_infinite() || b.is_infinite() {
+        let fraction = if rank.fract() == 0. { 0.5 } else { 0. };
+        return b - (b - a) * fraction;
+    }
+    quantiles::landmark(values, 0, q)
+}
 
 fn thresholds<T>(
     sorted: &[T],
@@ -21,13 +37,23 @@ fn thresholds<T>(
             // of operations: one ULP can turn a jump into an interior rank.
             let step = 100. / limit as f64;
             cuts.clear();
-            cuts.extend((1..limit).map(|j| percentile(j as f64 * step / 100.)));
+            cuts.extend(
+                (1..limit)
+                    .map(|j| percentile(j as f64 * step / 100.))
+                    .filter(|v| !v.is_nan()),
+            );
             cuts.dedup();
             break;
         }
         // Adjacent floats still have to fall on opposite sides of <=.
         let mid = lo.midpoint(hi);
-        cuts.push(if mid < hi { mid } else { lo });
+        if !mid.is_nan() {
+            cuts.push(if mid == hi && hi.is_finite() { lo } else { mid });
+        }
+    }
+    // Match the reference order: deduplicate first, then clip.
+    for cut in &mut cuts {
+        *cut = cut.min(MAX_CUT);
     }
     cuts
 }
@@ -81,12 +107,7 @@ impl Bins {
                 values.clear();
                 values.extend(fit_rows.iter().map(|&i| col[i]).filter(|v| !v.is_nan()));
                 values.sort_unstable_by(f64::total_cmp);
-                thresholds(
-                    &values,
-                    limit,
-                    |&v| v,
-                    |q| quantiles::landmark(&values, 0, q),
-                )
+                thresholds(&values, limit, |&v| v, |q| percentile(&values, q))
             };
             // Growth counts every row, including those with zero mass.
             let mut bins = vec![MISSING; x.nrows()];

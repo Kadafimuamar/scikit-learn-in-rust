@@ -406,7 +406,35 @@ fn adjacent_floats_and_the_last_byte_bin_stay_distinct_from_nan() -> Result<()> 
 }
 
 #[test]
-fn reject_invalid_shapes_nonfinite_data_overflow_and_invalid_limits() -> Result<()> {
+fn infinite_observations_are_ordered_and_do_not_share_the_missing_bin() -> Result<()> {
+    let inf = f64::INFINITY;
+    let x = array![[-inf], [0.], [inf], [f64::NAN]];
+    let y = array![0., 2., 4., 6.];
+    let q = array![
+        [-inf],
+        [-f64::MAX],
+        [1e300],
+        [1e300_f64.next_up()],
+        [inf],
+        [f64::NAN]
+    ];
+    let fit = regressor().fit(&x, &y)?;
+    assert_eq!(fit.bin_thresholds(), &[vec![-inf, 1e300]]);
+    assert_eq!(fit.predict(&q)?, array![0., 2., 2., 4., 4., 6.]);
+    assert_eq!(
+        fit.staged_predict(q.clone())?.next().unwrap(),
+        fit.predict(&q)?
+    );
+    assert_ne!(fit.apply(&q)?[[4, 0]], fit.apply(&q)?[[5, 0]]);
+    let pair = array![[-inf], [inf]];
+    let unsplit = regressor().fit(&pair, &array![0., 2.])?;
+    assert!(unsplit.bin_thresholds()[0].is_empty());
+    assert_eq!(unsplit.predict(&pair)?, array![1., 1.]);
+    Ok(())
+}
+
+#[test]
+fn reject_invalid_shapes_nonfinite_targets_overflow_and_invalid_limits() -> Result<()> {
     let x = array![[0.], [1.]];
     let y = array![0., 4.];
     let cfg = regressor();
@@ -438,8 +466,7 @@ fn reject_invalid_shapes_nonfinite_data_overflow_and_invalid_limits() -> Result<
     let fit = cfg.with_random_state(u32::MAX.into()).fit(&x, &y)?;
     assert!(fit.predict(&array![[1., 2.]]).is_err());
     for v in [f64::INFINITY, f64::NEG_INFINITY] {
-        assert!(cfg.fit(&array![[0.], [v]], &y).is_err());
-        assert!(fit.predict(&array![[v]]).is_err());
+        assert!(cfg.fit(&x, &array![0., v]).is_err());
     }
     let cls = HistGradientBoostingClassifier::new();
     assert!(cls.fit(&Matrix::zeros((0, 1)), &Labels::zeros(0)).is_err());

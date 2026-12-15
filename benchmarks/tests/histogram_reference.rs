@@ -12,6 +12,94 @@ use sklearn_rust::{
 
 #[test]
 #[ignore = "requires the pinned scikit-learn reference environment"]
+fn infinities_are_observed_and_only_missing_splits_use_positive_infinity() -> PyResult<()> {
+    let inf = f64::INFINITY;
+    let q = array![
+        [-inf],
+        [-f64::MAX],
+        [0.],
+        [1e300],
+        [1e300_f64.next_up()],
+        [inf],
+        [f64::NAN]
+    ];
+    Python::initialize();
+    Python::attach(|py| {
+        let class = py
+            .import("sklearn.ensemble")?
+            .getattr("HistGradientBoostingRegressor")?;
+        let kw = PyDict::new(py);
+        kw.set_item("max_iter", 1)?;
+        kw.set_item("min_samples_leaf", 1)?;
+        kw.set_item("learning_rate", 1.)?;
+        // Only the intentional infinity arithmetic in the reference
+        // mapper can emit NumPy's invalid-operation warning here.
+        let opts = PyDict::new(py);
+        opts.set_item("invalid", "ignore")?;
+        let errstate = py.import("numpy")?.getattr("errstate")?;
+        let y = array![0., 2., 4., 6.];
+        for (values, bins) in [
+            ([-inf, 0., inf, f64::NAN], 4),
+            ([0., 1e305, 1e306, 1e307], 4),
+            ([-inf, -1., 1., inf], 3),
+            ([0., 1., inf, inf], 2),
+            ([-inf, -inf, 1., 2.], 2),
+            ([-inf, inf, -inf, inf], 2),
+        ] {
+            let x = Matrix::from_shape_fn((4, 1), |(i, _)| values[i]);
+            let cfg = HistGradientBoostingRegressor::new()
+                .with_max_iter(1)
+                .with_min_samples_leaf(1)
+                .with_learning_rate(1.)
+                .with_max_bins(bins);
+            kw.set_item("max_bins", bins)?;
+            for weights in [None, Some(Vector::ones(4))] {
+                let estimator = class.call((), Some(&kw))?;
+                let ctx = errstate.call((), Some(&opts))?;
+                ctx.call_method0("__enter__")?;
+                let result = estimator.call_method1(
+                    "fit",
+                    (
+                        x.to_pyarray(py),
+                        y.to_pyarray(py),
+                        weights.as_ref().map(|w| w.to_pyarray(py)),
+                    ),
+                );
+                ctx.call_method1("__exit__", (py.None(), py.None(), py.None()))?;
+                let fit = result?;
+                let mut cuts: Vec<Vec<f64>> = fit
+                    .getattr("_bin_mapper")?
+                    .getattr("bin_thresholds_")?
+                    .extract()?;
+                // A NaN threshold is not an ordered split. Check every
+                // usable cut, then test routing independently on both sides.
+                cuts[0].retain(|v| !v.is_nan());
+                let expected: Vec<f64> = fit
+                    .call_method1("predict", (q.to_pyarray(py),))?
+                    .extract()?;
+                let model = match &weights {
+                    None => cfg.fit(&x, &y),
+                    Some(w) => cfg.fit_with_sample_weight(&x, &y, w),
+                }
+                .unwrap();
+                assert_eq!(model.bin_thresholds(), cuts, "{values:?} {weights:?}");
+                let actual = model.predict(&q).unwrap();
+                assert_eq!(actual.len(), expected.len());
+                assert!(
+                    actual
+                        .iter()
+                        .zip(&expected)
+                        .all(|(a, b)| (a - b).abs() < 1e-12),
+                    "{values:?} {weights:?}: {actual:?} vs {expected:?}"
+                );
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
 fn three_bins_route_queries_between_distinct_training_values() -> PyResult<()> {
     let x = Matrix::from_shape_fn((8, 1), |(i, _)| i as f64);
     let y = array![0., 0., 0., 3., 3., 3., 9., 9.];

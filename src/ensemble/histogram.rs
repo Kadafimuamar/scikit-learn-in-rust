@@ -1,7 +1,7 @@
 //! Best-first histogram boosting on numeric columns. Only training rows
 //! determine the cuts, initial prediction and Newton steps. NaNs occupy a
 //! dedicated bin; when none reached a split, new NaNs follow the larger
-//! child (right on a tie).
+//! child (right on a tie). Infinite features are ordered observations.
 mod bins;
 mod holdout;
 mod tree;
@@ -153,8 +153,8 @@ pub struct HistBoostedTrees {
 }
 
 fn check_x(x: &Matrix, width: usize) -> Result<()> {
-    if x.is_empty() || x.ncols() != width || x.iter().any(|v| v.is_infinite()) {
-        return Err("expected nonempty X of matching width with finite values or NaNs");
+    if x.is_empty() || x.ncols() != width {
+        return Err("expected nonempty X of matching width");
     }
     Ok(())
 }
@@ -189,6 +189,8 @@ impl HistBoostedTrees {
         &self.trees
     }
     /// Inclusive upper bounds, excluding the final open-ended bin and NaNs.
+    /// A cut is at most 1e300. Undefined interpolations between infinities
+    /// yield no usable cut and are omitted.
     pub fn bin_thresholds(&self) -> &[Vec<f64>] {
         &self.thresholds
     }

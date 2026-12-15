@@ -110,6 +110,20 @@ def test_iterators_keep_the_original_trees_and_label_space_across_refits():
 
 
 @pytest.mark.parametrize("name", ["HistGradientBoostingRegressor", "HistGradientBoostingClassifier"])
+def test_infinite_values_are_observed_not_missing(name):
+    x = np.array([[-np.inf], [0.], [np.inf], [np.nan]])
+    y = [0, 2, 4, 6] if name.endswith("Regressor") else [0, 0, 1, 1]
+    q = np.array([[-np.inf], [-1e308], [1e300], [np.nextafter(1e300, np.inf)], [np.inf], [np.nan]])
+    opts = dict(max_iter=1, learning_rate=1., min_samples_leaf=1)
+    fit = getattr(rust, name)(**opts).fit(x, y)
+    ref = getattr(ensemble, name)(**opts).fit(x, y)
+    assert_allclose(fit.predict(q), ref.predict(q), atol=1e-12)
+    assert_array_equal(next(fit.staged_predict(q)), fit.predict(q))
+    if name.endswith("Classifier"):
+        assert_allclose(fit.predict_proba(q), ref.predict_proba(q), rtol=1e-12)
+
+
+@pytest.mark.parametrize("name", ["HistGradientBoostingRegressor", "HistGradientBoostingClassifier"])
 def test_single_column_target_and_invalid_shapes(name):
     x = np.arange(12.)[:, None]
     y = (x > 5).astype(int)

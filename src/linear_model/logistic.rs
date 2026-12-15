@@ -352,10 +352,15 @@ impl LogisticRegression {
             counts[k] += w;
         }
         let mass = weights.sum();
-        if !mass.is_finite() || counts.contains(&0.) {
-            return Err("each class must have positive total weight");
+        if !mass.is_finite() || mass <= 0. {
+            return Err("sample weights must have positive finite total weight");
         }
         if self.balanced {
+            // Balancing divides by class mass. Ordinary weighted fitting does
+            // not: keep all observed classes, including zero-weight classes.
+            if counts.contains(&0.) {
+                return Err("balanced class weights require positive weight in each class");
+            }
             for (&k, w) in codes.iter().zip(&mut weights) {
                 *w = (*w / counts[k]) * (mass / classes.len() as f64);
             }

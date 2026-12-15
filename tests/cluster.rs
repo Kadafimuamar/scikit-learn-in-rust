@@ -43,7 +43,6 @@ fn inhibitory_weight_and_extreme_geometry() -> Result<()> {
         cfg.fit_with_sample_weight(&x, &array![2., -1., 3.])?.labels,
         array![-1, -1, 0]
     );
-    // Negative weights are allowed, but scikit-learn still rejects all zeros.
     assert_eq!(
         cfg.fit_with_sample_weight(&x, &array![0., 0., 0.]).err(),
         Some("sample weights must not all be zero")

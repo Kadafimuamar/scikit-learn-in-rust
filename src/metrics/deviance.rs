@@ -1,6 +1,6 @@
 //! Unit deviances shared by regression scores and generalized linear models.
 use crate::{
-    Result, Vector,
+    Result, Vector, array_all,
     sample_weight::{self, Rules},
 };
 
@@ -68,8 +68,9 @@ impl<'a> Targets<'a> {
     pub fn new(y: &'a Vector, w: Option<&'a Vector>, power: f64) -> Result<Self> {
         if !power.is_finite()
             || y.is_empty()
-            || y.iter()
-                .any(|&v| !v.is_finite() || (power > 0. && v < 0.) || (power >= 2. && v == 0.))
+            || !array_all(y.view(), |v| {
+                v.is_finite() & ((power <= 0.) | (v >= 0.)) & ((power < 2.) | (v > 0.))
+            })
         {
             return Err("invalid targets for the requested Tweedie power");
         }
@@ -99,9 +100,9 @@ impl<'a> Targets<'a> {
     }
     fn deviance(&self, predicted: &Vector) -> Result<f64> {
         if predicted.len() != self.y.len()
-            || predicted
-                .iter()
-                .any(|&v| !v.is_finite() || (self.power != 0. && v <= 0.))
+            || !array_all(predicted.view(), |v| {
+                v.is_finite() & ((self.power == 0.) | (v > 0.))
+            })
         {
             return Err("expected one finite prediction per target, positive for nonzero power");
         }

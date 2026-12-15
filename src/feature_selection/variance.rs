@@ -1,9 +1,8 @@
 //! Unsupervised column selection. Only a zero cutoff needs a range check.
 use super::projection;
 use crate::{
-    Axis, Matrix, Result, Vector,
+    Axis, Matrix, Result, Vector, array_all,
     csr::{CsrMatrix, Features},
-    matrix_all,
     pipeline::{FitTransform, Transform},
     preprocessing::StandardScaler,
 };
@@ -152,7 +151,7 @@ fn dense_variances(x: &Matrix, cap: bool) -> Result<Vector> {
     }
     let mut v = match StandardScaler::fit_uncorrected(x) {
         Ok(stats) => stats.variance(),
-        Err(_) if !matrix_all(x.view(), |v| !v.is_nan()) => return missing::variances(x, cap),
+        Err(_) if !array_all(x.view(), |v| !v.is_nan()) => return missing::variances(x, cap),
         Err(err) => return Err(err),
     };
     if cap {

@@ -72,7 +72,10 @@ pub use catalog::*;
 
 // Check packed values in blocks so the inner loop can compare several
 // values at a time. Only the block boundary needs a short-circuit branch.
-fn matrix_all(x: ndarray::ArrayView2<'_, f64>, valid: impl Fn(f64) -> bool) -> bool {
+fn array_all<D: ndarray::Dimension>(
+    x: ndarray::ArrayView<'_, f64, D>,
+    valid: impl Fn(f64) -> bool,
+) -> bool {
     if let Some(values) = x.as_slice_memory_order() {
         values
             .chunks(256)
@@ -83,7 +86,7 @@ fn matrix_all(x: ndarray::ArrayView2<'_, f64>, valid: impl Fn(f64) -> bool) -> b
 }
 
 fn finite_matrix(x: ndarray::ArrayView2<'_, f64>) -> bool {
-    matrix_all(x, f64::is_finite)
+    array_all(x, f64::is_finite)
 }
 
 fn check_shape(x: &Matrix, width: usize) -> Result<()> {

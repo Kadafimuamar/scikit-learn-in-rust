@@ -98,21 +98,20 @@ impl KernelRidge {
         {
             return Err("expected matching targets and one nonnegative alpha or one per target");
         }
-        let mut rhs = y.clone();
         sample_weight::check(weights, n, Rules::POSITIVE)?;
-        let w = weights.map(|w| w.mapv(f64::sqrt));
         let mut gram = self.kernel.gram(x)?;
-        if let Some(s) = &w {
-            gram *= s;
+        let dual_coef = if let Some(w) = weights {
+            let s = w.mapv(f64::sqrt);
+            gram *= &s;
             let col = s.view().insert_axis(Axis(1));
             gram *= &col;
-            rhs *= &col;
-        }
-        let mut dual_coef = solve(&gram, &rhs, alpha)?;
+            let mut dual = solve(&gram, &(y * &col), alpha)?;
+            dual *= &col;
+            dual
+        } else {
+            solve(&gram, y, alpha)?
+        };
         drop(gram);
-        if let Some(s) = w {
-            dual_coef *= &s.insert_axis(Axis(1));
-        }
         check(&dual_coef, y.ncols())?;
         let basis = Basis::training(self.kernel, x)?;
         Ok(KernelFit {

@@ -16,6 +16,8 @@ class _Components(_Transformer):
 
     def get_feature_names_out(self, input_features=None):
         self._fitted()
+        if input_features is not None and len(input_features) != self.n_features_in_:
+            raise ValueError("Expected one name per input feature")
         prefix = type(self).__name__.lower()
         return np.array([f"{prefix}{i}" for i in range(len(self.components_))], dtype=object)
 
@@ -435,7 +437,7 @@ class MiniBatchNMF(_Nmf):
         return self._finish(self._model, x)
 
 
-class _Projection(_Transformer):
+class _Projection(_Components):
     def _projection(self, model, x):
         self.components_ = model.components()
         self.singular_values_ = np.asarray(model.singular_values())
@@ -444,35 +446,34 @@ class _Projection(_Transformer):
         self.n_components_ = len(self.singular_values_)
         return self._store(model, x)
 
-    def transform(self, X):
-        return self._fitted().transform(_features(X))
-
-    def inverse_transform(self, X):
-        return self._fitted().inverse(_array(X))
-
 
 class PCA(_Projection):
-    """Centered dense SVD. Select all axes, an integer count, or a variance fraction."""
-    _params = ("n_components", "whiten")
+    """Centered PCA. Sparse fitting uses a seeded Krylov solver.
 
-    def __init__(self, n_components=None, *, whiten=False):
+    Dense fitting supports a count, a fraction or all axes. Sparse fitting
+    requires a count below both dimensions and defaults to min(X.shape) - 1.
+    """
+    _sparse_input = True
+    _params = ("n_components", "whiten", "random_state")
+
+    def __init__(self, n_components=None, *, whiten=False, random_state=None):
         self.n_components = n_components
         self.whiten = whiten
+        self.random_state = random_state
 
     def fit(self, X, y=None):
-        if hasattr(X, "tocsr"):
-            raise ValueError("PCA fitting requires dense data; use TruncatedSVD for sparse data")
-        x = _array(X)
+        x = _features(X)
         k = self.n_components
         count = fraction = None
         if isinstance(k, (float, np.floating)):
             fraction = float(k)
         elif k is not None:
             count = _integer(k, "n_components", 1)
-        model = _native.Axes.pca(x, count, fraction, self.whiten)
+        seed = _seed(self.random_state) if self.random_state is not None or hasattr(X, "tocsr") else 0
+        model = _native.Axes.pca(x, count, fraction, self.whiten, seed)
         self.mean_ = np.asarray(model.mean())
         self.noise_variance_ = model.noise()
-        self.n_samples_ = len(x)
+        self.n_samples_ = x.shape[0]
         return self._projection(model, x)
 
 
@@ -525,6 +526,8 @@ class KernelPCA(_Transformer):
 
     def get_feature_names_out(self, input_features=None):
         self._fitted()
+        if input_features is not None and len(input_features) != self.n_features_in_:
+            raise ValueError("Expected one name per input feature")
         return np.asarray([f"kernelpca{i}" for i in range(len(self.eigenvalues_))], dtype=object)
 
 

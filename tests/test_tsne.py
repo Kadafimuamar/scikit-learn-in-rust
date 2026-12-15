@@ -56,6 +56,19 @@ def test_sparse_tsne_explicit_start():
     assert_array_equal(model.fit_transform(x), clone(model).fit_transform(csr_matrix(x)))
 
 
+def test_sparse_tsne_accepts_the_default_pca_start():
+    rng = np.random.default_rng(16)
+    x = rng.normal(size=(40, 6))
+    x[np.abs(x) < .8] = 0.
+    for cls in (manifold.TSNE, rust.TSNE):
+        model = cls(perplexity=5, random_state=0).fit(csr_matrix(x))
+        assert model.embedding_.shape == (40, 2)
+        assert np.isfinite(model.kl_divergence_)
+    # PCA on precomputed distances remains undefined.
+    with pytest.raises(ValueError):
+        rust.TSNE(perplexity=5, metric="precomputed").fit(csr_matrix(pairwise_distances(x)))
+
+
 @pytest.mark.parametrize("method", ["exact", "barnes_hut"])
 def test_affinities_match_sklearn_binary_search(method):
     x = np.random.default_rng(582).normal(size=(105, 7))

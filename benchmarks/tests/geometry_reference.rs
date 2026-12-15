@@ -156,6 +156,16 @@ fn tsne_sparse_and_exact_affinities() -> Result<()> {
 #[test]
 #[ignore = "requires the pinned scikit-learn environment"]
 fn tsne_sparse_digit_neighborhoods() -> Result<()> {
+    digit_map("random", TsneInit::Random)
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn environment"]
+fn tsne_sparse_pca_start() -> Result<()> {
+    digit_map("pca", TsneInit::Pca)
+}
+
+fn digit_map(name: &str, init: TsneInit) -> Result<()> {
     Python::initialize();
     Python::attach(|py| -> Result<()> {
         let data = py
@@ -169,7 +179,7 @@ fn tsne_sparse_digit_neighborhoods() -> Result<()> {
             perplexity: 20.,
             seed: 163,
             max_iter: 500,
-            init: TsneInit::Random,
+            init,
             ..Default::default()
         }
         .fit(&csr)
@@ -177,7 +187,7 @@ fn tsne_sparse_digit_neighborhoods() -> Result<()> {
         let manifold = py.import("sklearn.manifold")?;
         let opts = PyDict::new(py);
         opts.set_item("max_iter", 500)?;
-        opts.set_item("init", "random")?;
+        opts.set_item("init", name)?;
         opts.set_item("random_state", 163)?;
         opts.set_item("perplexity", 20.)?;
         let sparse = py

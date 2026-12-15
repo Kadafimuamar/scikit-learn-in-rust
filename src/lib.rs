@@ -38,6 +38,7 @@ pub mod impute;
 pub mod isotonic;
 pub mod kernel_approximation;
 pub mod kernel_ridge;
+mod krylov;
 mod lbfgs;
 pub mod linear_model;
 mod logit;

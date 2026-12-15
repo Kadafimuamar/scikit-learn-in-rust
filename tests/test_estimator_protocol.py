@@ -54,7 +54,7 @@ PORT_GAPS = {
         GridSearchCV IsolationForest KNeighborsClassifier KNeighborsRegressor KNeighborsTransformer LinearSVC
         LinearSVR LocalOutlierFactor MaxAbsScaler MissingIndicator MLPClassifier MLPRegressor
         MultiOutputClassifier MultiOutputRegressor NearestCentroid NearestNeighbors Normalizer NuSVC NuSVR
-        OneClassSVM OneVsOneClassifier OneVsRestClassifier OutputCodeClassifier PCA RadiusNeighborsClassifier
+        OneClassSVM OneVsOneClassifier OneVsRestClassifier OutputCodeClassifier RadiusNeighborsClassifier
         RadiusNeighborsRegressor RadiusNeighborsTransformer RandomForestClassifier RandomForestRegressor
         RandomizedSearchCV RandomTreesEmbedding RegressorChain RFE RFECV SelectFromModel
         SequentialFeatureSelector SimpleImputer StackingClassifier StackingRegressor SVC SVR

@@ -134,7 +134,7 @@ def trustworthiness(X, X_embedded, *, n_neighbors=5, metric="euclidean"):
 
 
 class TSNE(_Estimator):
-    """Exact and Barnes-Hut t-SNE. For sparse features, use random or explicit initialization."""
+    """Exact and Barnes-Hut t-SNE. Dense and sparse features support PCA, random or explicit starts."""
     _sparse_input = True
     _params = ("n_components", "perplexity", "early_exaggeration", "learning_rate", "max_iter",
                "n_iter_without_progress", "min_grad_norm", "metric", "metric_params", "init",

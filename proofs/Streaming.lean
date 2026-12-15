@@ -281,6 +281,19 @@ theorem center_after_projection (xs : List (Int × Int × Int)) :
     rw [Int.sub_mul]
     omega
 
+-- Split centering between the row and its projected offset. A large
+-- training mean may be removed immediately, even when the new reading
+-- is an implicit zero. Smaller means share one offset per component.
+theorem split_projection_center (xs : List (Int × Int × Int × Bool)) :
+    (xs.map (fun (x, m, w, _) => (x - m) * w)).sum =
+    (xs.map (fun (x, m, w, early) => (if early then x - m else x) * w)).sum -
+    (xs.map (fun (_, m, w, early) => if early then 0 else m * w)).sum := by
+  induction xs with
+  | nil => simp
+  | cons entry xs ih =>
+    rcases entry with ⟨x, m, w, early⟩
+    cases early <;> simp only [List.map_cons, List.sum_cons, ih] <;> simp <;> grind
+
 -- The projection lab uses rows (a,−2), (a,0), (a,2). For direction (u,v),
 -- the sum of squared scores is bounded by the larger column energy times
 -- the squared direction length. The two coordinate axes attain the bound

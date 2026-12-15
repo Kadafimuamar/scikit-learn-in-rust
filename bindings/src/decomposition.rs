@@ -26,10 +26,11 @@ impl Axes {
     #[staticmethod]
     fn pca(
         py: Python<'_>,
-        x: X<'_>,
+        x: &Input,
         count: Option<usize>,
         fraction: Option<f64>,
         whiten: bool,
+        seed: u32,
     ) -> PyResult<Self> {
         let cfg = match (count, fraction) {
             (None, None) => PCA::auto(),
@@ -37,9 +38,9 @@ impl Axes {
             (None, Some(q)) => PCA::with_variance_ratio(q),
             _ => return Err(invalid("choose a count or a variance fraction")),
         }
-        .with_whiten(whiten);
-        let x = x.as_array().to_owned();
-        py.detach(|| cfg.fit_matrix(&x))
+        .with_whiten(whiten)
+        .with_seed(seed);
+        py.detach(|| cfg.fit_matrix(x.view()))
             .map(Model::Fixed)
             .map(Self)
             .map_err(invalid)

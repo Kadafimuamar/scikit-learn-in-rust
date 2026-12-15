@@ -691,6 +691,40 @@
       ]
     },
     {
+      "module": "kernel_ridge",
+      "name": "KernelRidge",
+      "tests": ["tests/kernels.rs", "benchmarks/tests/cosine_reference.rs"],
+      "theorems": [
+        {
+          "name": "weighted_dual",
+          "path": "proofs/Kernels.lean",
+          "scope": "Given the weighted solve, each scaled coefficient times its penalty equals the weighted residual, including at zero weight."
+        },
+        {
+          "name": "cosine_scale",
+          "path": "proofs/Kernels.lean",
+          "scope": "When positive row scales multiply the corresponding lengths, they cancel in the normalized dot product. Integer identity with denominators cleared."
+        },
+        {
+          "name": "dot_intersection",
+          "path": "proofs/Kernels.lean",
+          "scope": "Removing coordinates where either entry is zero preserves the integer dot product."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference cosine_reference",
+          "date": "2026-12-15",
+          "options": "Cosine kernel, 19 features, two targets with penalties 0.25 and 1.5, zero and positive weights. Check dual coefficients, cross-kernel and predictions for 389 held-out rows, both dense and CSR on each side.",
+          "report": "docs/reliability/runs/cosine-2026-12-15.txt",
+          "samples": 65,
+          "status": "passed",
+          "test": "weighted_cosine_ridge_dense_csr_and_mixed",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
       "benchmarks": [
         {
           "case": "logistic"

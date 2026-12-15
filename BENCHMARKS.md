@@ -60,6 +60,18 @@ the known spreads, verifies the worker hashes before and after the run,
 and compares output digests across layouts and builds. Only a baseline
 may report uncapped variances at zero. Choose new file names for each run.
 
+For [cosine similarity](docs/cosine.md), measure all 1,179,648 pairs of
+768 queries and 1,536 reference rows. The ordinary dense case and four
+representations of a second, sparse sample use independent seeds for each
+side. Every worker checks every similarity against small-integer dot
+products after timing. Compare the same case across builds.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example cosine -- --save-worker target/cosine-control
+cargo run --release --locked -p sklearn-bench --example cosine -- --rows 768 --threads 4 --repeats 7 --rounds 6 --baseline target/cosine-control --output target/cosine.json
+cargo xtask reference cosine_reference
+```
+
 The [Rust coordinator](benchmarks/src/main.rs) uses `uv` to provision CPython
 3.12 and the [pinned reference packages](benchmarks/requirements.txt) in
 `benchmarks/.venv/`, separate from Cargo's build cache. The first run may

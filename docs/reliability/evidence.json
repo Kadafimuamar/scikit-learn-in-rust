@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 59,
-  "unknown_count": 148,
+  "imported_count": 60,
+  "unknown_count": 147,
   "untested_count": 0,
-  "passed_count": 59,
+  "passed_count": 60,
   "failed_count": 0,
   "estimators": [
     {
@@ -2255,14 +2255,44 @@
       "name": "KernelRidge",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/kernel_ridge.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/kernels.rs",
+        "benchmarks/tests/cosine_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Kernels.lean",
+          "name": "weighted_dual",
+          "scope": "Given the weighted solve, each scaled coefficient times its penalty equals the weighted residual, including at zero weight."
+        },
+        {
+          "path": "proofs/Kernels.lean",
+          "name": "cosine_scale",
+          "scope": "When positive row scales multiply the corresponding lengths, they cancel in the normalized dot product. Integer identity with denominators cleared."
+        },
+        {
+          "path": "proofs/Kernels.lean",
+          "name": "dot_intersection",
+          "scope": "Removing coordinates where either entry is zero preserves the integer dot product."
+        }
+      ],
+      "checks": [
+        {
+          "test": "weighted_cosine_ridge_dense_csr_and_mixed",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 65,
+          "options": "Cosine kernel, 19 features, two targets with penalties 0.25 and 1.5, zero and positive weights. Check dual coefficients, cross-kernel and predictions for 389 held-out rows, both dense and CSR on each side.",
+          "command": "cargo xtask reference cosine_reference",
+          "report": "docs/reliability/runs/cosine-2026-12-15.txt"
+        }
+      ],
       "benchmarks": []
     },
     {

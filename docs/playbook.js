@@ -1728,6 +1728,24 @@ for cutoff in (0, 0.25, 20):
     mask = VarianceThreshold(cutoff).fit(train)
     print(cutoff, mask.variances_)
     print("Keep", mask.get_support(indices=True), mask.transform(test))`
+  },
+  {
+    title: "Can two very different readings point the same way?",
+    text: "Compare each velocity with (3, 4). Cosine divides the dot product by both lengths. Changing speed alone leaves the direction unchanged. But squaring a tiny speed can round to zero, and squaring a huge one can overflow. Rust rescales extreme rows before multiplying. A stationary object has no direction, so this kernel returns zero.",
+    try: "Predict the four similarities, then replace the stationary row with (−4, 3). Why does the new row also score zero? Try the ordinary speeds 0.5 and 2 to check that the units cancel.",
+    imports: "metrics::pairwise::Kernel",
+    rust: `let reference = array![[3., 4.]];
+let velocities = array![[3e-170, 4e-170], [3e160, 4e160],
+                        [-3., -4.], [0., 0.]];
+let k = Kernel::Cosine.matrix(&velocities, &reference)?;
+println!("{:.2}", k.column(0)); // [1, 1, -1, 0]`,
+    python: `from sklearn_rust.metrics import pairwise_kernels
+
+reference = [[3, 4]]
+velocities = [[3e-170, 4e-170], [3e160, 4e160],
+              [-3, -4], [0, 0]]
+k = pairwise_kernels(velocities, reference, metric="cosine")
+print(k[:, 0].round(2))  # [1, 1, -1, 0]`
   }
 ];
 

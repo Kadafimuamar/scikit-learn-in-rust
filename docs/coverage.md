@@ -57,8 +57,8 @@ matrix. The reference suites below compare against scikit-learn.
 | GenericUnivariateSelect, SelectKBest, SelectPercentile | χ² fits, [tie order and interpolation](selection.md#which-sensors-win-a-tie), transforms and zero-filled inverse. Precomputed score cases include signed zeros, NaNs, infinities and a 163,841-feature family. | Dense and CSR count data | `univariate_reference`, `rank_reference` |
 | OneVsRestClassifier, OneVsOneClassifier, OutputCodeClassifier, MultiOutputClassifier, MultiOutputRegressor, ClassifierChain, RegressorChain | Sequential base fits, sorted classes, explicit or seeded chain order; optional held-out chain features | Dense, one column per output | `multi_reference` |
 | GaussianMixture, BayesianGaussianMixture | [Full covariance, one start](../src/mixture/guide.md); compare components after alignment | Dense | `mixtures_reference` |
-| GaussianProcessRegressor | [Shared training factor](gaussian-process.md), constant, RBF (shared or per-feature scale) and white kernels, sums and products, diagonal noise, optional bounded log-parameter optimization and seeded restarts | Dense, quadratic kernel storage | `gp_reference` |
-| GaussianProcessClassifier | Fixed kernels, logistic link, Laplace approximation, binary or one-vs-rest; check per-class convergence diagnostics | Dense, one quadratic factor per binary task | `gp_reference` |
+| GaussianProcessRegressor | [Shared training factor](gaussian-process.md), constant, RBF (shared or per-feature scale) and white kernels, sums and products, diagonal noise, optional bounded log-parameter optimization and seeded restarts. [Default Python build](gaussian-process.md#predicting-in-python) supports priors and joint covariance per target. | Dense, quadratic kernel storage | `gp_reference` |
+| GaussianProcessClassifier | Fixed kernels, logistic link, Laplace approximation, binary or one-vs-rest; per-class diagnostics in Rust, probabilities and binary latent moments in both bindings | Dense, one quadratic factor per binary task | `gp_reference` |
 
 ## Migrating a `full` import
 
@@ -80,6 +80,7 @@ label contributes `p(1−p) = 1/4` to the precision. Starting at unit precision
 gives a latent variance of `1 / (1 + 1/4 + 1/4) = 2/3`. Both probabilities
 stay at `1/2`. The [duplicate-row test](../src/gaussian_process/classifier.rs)
 checks those values and the change in variance away from the training point.
+See [why a larger reference run gave a negative variance](gaussian-process.md#what-can-a-tie-teach-us).
 
 The [Lean checks](../proofs/Kernels.lean) cover one row of the Laplace
 linear solve and the completed square behind the regression variance

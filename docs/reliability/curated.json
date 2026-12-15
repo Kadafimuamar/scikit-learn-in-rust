@@ -1142,12 +1142,18 @@
     {
       "module": "gaussian_process",
       "name": "GaussianProcessClassifier",
-      "tests": ["benchmarks/tests/gp_reference.rs"],
+      "source": ["src/gaussian_process/classifier.rs", "bindings/src/gaussian_process.rs", "python/sklearn_rust/gaussian_process.py"],
+      "tests": ["tests/test_gaussian_process.py", "benchmarks/tests/gp_reference.rs"],
       "theorems": [
         {
           "name": "laplace_newton_row",
           "path": "proofs/Kernels.lean",
           "scope": "Given the scaled linear solve, the coefficient update satisfies one row of the Newton equation. This does not establish convergence."
+        },
+        {
+          "name": "laplace_balanced_variance",
+          "path": "proofs/Kernels.lean",
+          "scope": "Given the scaled solve at a balanced binary site with a unit prior, the Laplace variance is 4/(n+4)."
         }
       ],
       "checks": [
@@ -1170,13 +1176,24 @@
           "status": "passed",
           "test": "multiclass_one_vs_rest",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference gp_reference",
+          "date": "2026-12-16",
+          "options": "Balanced labels at one site, 24, 72 and 256 rows. Compare latent variance at two sites with the analytic answer. For non-triangular reference factors verify reconstruction and use SciPy's lower solve. The raw 72- and 256-row variances were negative on macOS arm64.",
+          "report": "docs/reliability/runs/gp-targets-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "balanced_repeats_check_the_laplace_factor",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · SciPy 1.18.1 · CPython 3.12.16"
         }
       ]
     },
     {
       "module": "gaussian_process",
       "name": "GaussianProcessRegressor",
-      "tests": ["tests/gaussian_process.rs", "benchmarks/tests/gp_reference.rs"],
+      "source": ["src/gaussian_process.rs", "bindings/src/gaussian_process.rs", "python/sklearn_rust/gaussian_process.py"],
+      "tests": ["tests/gaussian_process.rs", "tests/test_gaussian_process.py", "benchmarks/tests/gp_reference.rs"],
       "theorems": [
         {
           "name": "gp_factor_energy",
@@ -1218,8 +1235,8 @@
         {
           "command": "cargo xtask reference gp_reference",
           "date": "2026-12-16",
-          "options": "Fixed ARD with amplitude and white noise, per-row alpha, three normalized targets including a constant. Check dual weights, 257 posterior means and standard deviations per target (absolute tolerance 1e-10), likelihood (1e-9) and gradient (1e-8).",
-          "report": "docs/reliability/runs/gp-reference-2026-12-16.txt",
+          "options": "Fixed ARD with amplitude and white noise, per-row alpha, three normalized targets including a constant. Check dual weights, 257 posterior means and standard deviations per target and 198,147 covariance entries (absolute tolerance 1e-10), likelihood (1e-9) and gradient (1e-8).",
+          "report": "docs/reliability/runs/gp-targets-2026-12-16.txt",
           "samples": 512,
           "status": "passed",
           "test": "shared_factor_multi_target_posterior",

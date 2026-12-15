@@ -256,9 +256,9 @@ required runtime dependency. Install `uv pip install '.[sparse]'` for SciPy
 sparse arrays (used by `FeatureHasher`, `HashingVectorizer`, and sparse
 transformers).
 
-To enable the optional 22 FerroLearn-backed estimators (SVMs, Gaussian
-mixtures, Gaussian processes, MLPs, `HistGradientBoosting*`, `IsolationForest`,
-`AdaBoost*`, `Bagging*`), install OpenBLAS (`brew install openblas` on macOS or
+To enable the optional 20 FerroLearn-backed estimators (SVMs, Gaussian
+mixtures, MLPs, `BernoulliRBM`, `HistGradientBoosting*`, `IsolationForest`,
+`RandomTreesEmbedding`, `AdaBoost*`, `Bagging*`), install OpenBLAS (`brew install openblas` on macOS or
 `sudo apt install libopenblas-dev` on Debian/Ubuntu) and build with
 `maturin develop --release --features full`.
 
@@ -461,6 +461,10 @@ held at once.
 each query. The [repeated sensor notebook](notebooks/repeat-sensor.ipynb)
 shows why taking a second reading narrows the uncertainty band most at the
 sensor. [Explore the same predictions in 3D →](https://dmoliveira.github.io/scikit-learn-in-rust/#models/repeat-sensor)
+
+The default Python package uses the same Rust regression and classification
+solvers. [Compare prior and posterior uncertainty](docs/gaussian-process.md#predicting-in-python)
+for one or several targets.
 
 `BayesianRidge` learns the noise precision α and one coefficient precision
 λ. The fitted mean matches ridge with penalty λ/α. `ARDRegression` learns
@@ -1110,8 +1114,8 @@ the same Rust summaries.
 The default Rust build compiles imports for **all 207 paths** in scikit-learn
 1.10.0's [`all_estimators()` snapshot](docs/estimators.json). This includes
 transformers, selectors and meta-estimators. Options and numerical results
-can differ. Python bindings export all **207 paths** (185 core and
-pure-Python estimators out of the box, plus 22 optional FerroLearn-backed
+can differ. Python bindings export all **207 paths** (187 core and
+pure-Python estimators out of the box, plus 20 optional FerroLearn-backed
 estimators when built with `--features full` and OpenBLAS).
 
 Start with [mixed columns and cross-validation](docs/model_selection.md),

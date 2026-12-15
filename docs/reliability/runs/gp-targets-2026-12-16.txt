@@ -1,0 +1,19 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • SciPy 1.18.1 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference gp_reference
+
+running 7 tests
+test balanced_repeats_check_the_laplace_factor ... ok
+test binary_laplace ... ok
+test implicit_kernel_matches_explicit_optimizer_choice ... ok
+test multiclass_one_vs_rest ... ok
+test normalized_regression_with_ard_and_white_noise ... ok
+test optimized_rbf_regression ... ok
+test shared_factor_multi_target_posterior ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.18s
+
+Diagnostics from RUST_TEST_NOCAPTURE=1 cargo xtask reference gp_reference
+test balanced_repeats_check_the_laplace_factor ... n=24 nonzero_upper=0 raw=0.142857143 Rust=0.142857143 exact=0.142857143
+n=72 nonzero_upper=140 raw=-0.252974643 Rust=0.052631579 exact=0.052631579
+n=256 nonzero_upper=448 raw=-0.256101937 Rust=0.015384615 exact=0.015384615
+ok

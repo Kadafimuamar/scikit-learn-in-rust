@@ -2200,6 +2200,33 @@ step = Pipeline([("keep", VarianceThreshold()),
 fit = MultiOutputClassifier(step).fit(x, y)
 print(fit.predict([[0.9, 1e6], [2.2, -1e6]]).tolist())
 # [[7, 8], [42, 2]]`
+  },
+  {
+    title: "What can a tie teach us?",
+    text: "At the same location, half the observations say yes and half say no. The next answer stays a coin flip. But the evidence for an even split grows stronger. In the Laplace approximation, each observation adds ¼ to the precision of the underlying log odds. Their variance falls from ⅔ after two observations to 1/19 after 72.",
+    try: "Move the query from 0 to 2. Which stays the same: the probability, the variance, or both? Then give yes a one-vote lead.",
+    imports: "Labels, Matrix, gaussian_process::GaussianProcessClassifier",
+    rust: `let model = GaussianProcessClassifier::default();
+let q = array![[0.]];
+for n in [2, 24, 72] {
+    let x = Matrix::zeros((n, 1));
+    let y = Labels::from_shape_fn(n, |i| i % 2);
+    let fit = model.fit(&x, &y)?;
+    let p = fit.predict_proba(&q)?;
+    let (_, var) = fit.latent_mean_and_variance(&q)?;
+    println!("{n}: yes {:.2}, variance {:.4}",
+        p[[0, 1]], var[[0, 0]]);
+}`,
+    python: `import numpy as np
+from sklearn_rust import GaussianProcessClassifier
+
+model = GaussianProcessClassifier()
+q = [[0.]]
+for n in [2, 24, 72]:
+    model.fit(np.zeros((n, 1)), np.arange(n) % 2)
+    p = model.predict_proba(q)
+    _, var = model.latent_mean_and_variance(q)
+    print(f"{n}: yes {p[0, 1]:.2f}, variance {var[0]:.4f}")`
   }
 ];
 

@@ -302,7 +302,9 @@ cargo xtask reference gp_reference
 Each worker times fit, 257 posterior means and standard deviations, then
 one new call for the first query. The coordinator checks exact digests
 across workers, including the joint covariance for the single-target fit.
-The reference suite checks scikit-learn separately.
+The reference suite checks scikit-learn separately. To see the raw
+balanced-label variances and inspect [the triangular-factor check](docs/gaussian-process.md#what-can-a-tie-teach-us),
+use `RUST_TEST_NOCAPTURE=1 cargo xtask reference gp_reference`.
 
 ### Target units
 

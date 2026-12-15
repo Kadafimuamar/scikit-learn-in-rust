@@ -1140,8 +1140,8 @@ the same Rust summaries.
 The default Rust build compiles imports for **all 207 paths** in scikit-learn
 1.10.0's [`all_estimators()` snapshot](docs/estimators.json). This includes
 transformers, selectors and meta-estimators. Options and numerical results
-can differ. Python bindings export all **207 paths** (189 core and
-pure-Python estimators out of the box, plus 18 optional FerroLearn-backed
+can differ. Python bindings export all **207 paths** (192 core and
+pure-Python estimators out of the box, plus 15 optional FerroLearn-backed
 estimators when built with `--features full` and OpenBLAS).
 
 Start with [mixed columns and cross-validation](docs/model_selection.md),
@@ -1179,5 +1179,11 @@ estimators remain available via `sklearn_rust::neighbors::backend`.
   The proofs cover mathematical properties, not Rust floating-point execution.
 - [Contributing](CONTRIBUTING.md) · Next: more reference datasets, sparse classifiers
   and additional bindings. Changes land by feature.
+
+## 🤝 Contributors
+
+- **[Diego Marinho](https://github.com/dmoliveira)** — project maintainer.
+- **[Community contributors](https://github.com/dmoliveira/scikit-learn-in-rust/graphs/contributors)** — code, tests and documentation.
+- **GPT (OpenAI)** — AI assistant for drafting this README.
 
 [MIT](LICENSE) · Independent project, unaffiliated with scikit-learn.

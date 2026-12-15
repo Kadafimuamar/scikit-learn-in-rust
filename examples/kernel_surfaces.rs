@@ -1,10 +1,11 @@
 //! Export small Rust fits, not a discretized mesh. The browser can evaluate
-//! each learned RBF expansion at any point, including the annotated probes.
+//! each learned kernel expansion at any point, including the annotated probes.
 use sklearn_rust::{
     Labels, Matrix, Result, array,
     decomposition::KernelPCA,
     kernel_ridge::{Kernel, KernelRidge},
     semi_supervised::{Affinity, LabelSpreading, UNLABELED},
+    svm::OneClassSVM,
 };
 
 fn points(name: &str, x: &Matrix) {
@@ -12,7 +13,42 @@ fn points(name: &str, x: &Matrix) {
     println!("export const {name} = {rows:?};");
 }
 
+fn sigmoid_step() -> Result<()> {
+    // Unit-square viewer coordinates span sensor values from -0.5 to 2.5.
+    let probes = array![
+        [0.55, 0.75],
+        [0.72, 0.2],
+        [0.16, 0.84],
+        [0.52, 0.45],
+        [0.27, 0.18]
+    ];
+    points("sigmoidChecks", &probes);
+    let q = probes.mapv(|v| 3. * v - 0.5);
+    let solver = OneClassSVM::new(0.5).with_kernel(Kernel::Sigmoid {
+        gamma: 0.5,
+        coef0: 0.,
+    });
+    println!("export const sigmoidFits = [");
+    for i in 0..=20 {
+        let d = i as f64 / 10.;
+        let fit = solver.fit(&array![[2., 0.], [1., d]])?;
+        assert!(fit.model.status.converged);
+        let mut weights = [0.; 2];
+        for (&row, &a) in fit.model.support.iter().zip(&fit.model.dual_coef) {
+            weights[row] = a;
+        }
+        println!(
+            "[{d}, {weights:?}, {}, {:?}],",
+            fit.offset(),
+            fit.decision_function(&q)?.to_vec()
+        );
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
+    sigmoid_step()?;
     let x = array![
         [0.20, 0.15],
         [0.75, 0.20],

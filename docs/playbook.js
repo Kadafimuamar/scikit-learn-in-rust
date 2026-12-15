@@ -1877,6 +1877,30 @@ fit = DBSCAN(eps=1, min_samples=3).fit(x, sample_weight=w)
 print("Core rows:", fit.core_sample_indices_)
 print("Labels:", fit.labels_)
 # Core rows: [0 1]  Labels: [0 0 -1]`
+  },
+  {
+    title: "Should the solver take the whole step?",
+    text: "A one-class SVM learns from examples without labels. Here two rows share one unit of weight. Move a fraction t from A to B. The change in cost is bend × t² / 2 − gap × t. The starting gap is positive, so moving helps. If the bend is zero or negative, every larger step helps more. Give B the whole unit.",
+    try: "Set d to 0.8, then 2. Both curves bend up. Which one reaches its lowest point before the end? Compare the weights with the 3D fit.",
+    imports: "svm::Kernel",
+    rust: `let d = 0.;
+let x = array![[2., 0.], [1., d]];
+let k = Kernel::Sigmoid { gamma: 0.5, coef0: 0. }.gram(&x)?;
+let gap = k[[0, 0]] - k[[0, 1]];
+let bend = k[[0, 0]] + k[[1, 1]] - 2. * k[[0, 1]];
+let t = if bend > 0. { (gap / bend).min(1.) } else { 1. };
+println!("Bend {bend:.3}, A {:.3}, B {t:.3}", 1. - t);
+// Bend -0.097, A 0.000, B 1.000`,
+    python: `from sklearn_rust.metrics import pairwise_kernels
+
+d = 0.
+x = [[2., 0.], [1., d]]
+k = pairwise_kernels(x, metric="sigmoid", gamma=.5, coef0=0.)
+gap = k[0, 0] - k[0, 1]
+bend = k[0, 0] + k[1, 1] - 2 * k[0, 1]
+t = min(gap / bend, 1.) if bend > 0 else 1.
+print(f"Bend {bend:.3f}, A {1-t:.3f}, B {t:.3f}")
+# Bend -0.097, A 0.000, B 1.000`
   }
 ];
 

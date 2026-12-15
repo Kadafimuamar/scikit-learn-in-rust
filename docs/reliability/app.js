@@ -63,8 +63,15 @@ function render(row, runs) {
   head.append(identity, text("span", row.status, `badge ${row.status}`));
   card.append(head);
   const refs = text("div", "", "refs");
-  row.source.forEach(path => refs.append(link(path, "Source")));
-  row.tests.forEach(path => refs.append(link(path, path.startsWith("benchmarks/") ? "Reference test" : "Rust test")));
+  row.source.forEach(path => {
+    const label = row.source.length === 1 ? "Source" : path.split("/").at(-1);
+    refs.append(link(path, label));
+  });
+  row.tests.forEach(path => {
+    const label = path.startsWith("benchmarks/") ? "Reference test" :
+      path.endsWith(".py") ? "Binding test" : "Rust test";
+    refs.append(link(path, label));
+  });
   if (!refs.childElementCount) refs.append(text("span", "No imported references"));
   card.append(refs);
 

@@ -8999,12 +8999,27 @@
       "status": "passed",
       "imported": true,
       "source": [
-        "src/svm/kernel.rs"
+        "src/svm/kernel.rs",
+        "src/svm/smo/sigmoid.rs",
+        "bindings/src/svm.rs",
+        "python/sklearn_rust/svm.py"
       ],
       "tests": [
+        "tests/svm_one_class.rs",
+        "tests/test_full_parity.py",
         "benchmarks/tests/svm_reference.rs"
       ],
       "theorems": [
+        {
+          "path": "proofs/Kernels.lean",
+          "name": "smo_downhill_endpoint",
+          "scope": "For a positive gap and nonpositive curvature, larger feasible nonnegative steps strictly decrease the pair objective in exact integer arithmetic."
+        },
+        {
+          "path": "proofs/Kernels.lean",
+          "name": "smo_triangle_score",
+          "scope": "With a symmetric training kernel, reading the remaining row instead of the remaining column preserves each score's addition order."
+        },
         {
           "path": "proofs/Kernels.lean",
           "name": "smo_feasible",
@@ -9026,6 +9041,26 @@
           "options": "Nu 0.37, RBF gamma 0.65, tolerance 1e-8, four queries.",
           "command": "cargo xtask reference svm_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "sigmoid_one_class_six_datasets",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 1197,
+          "options": "One-class sigmoid, nu 0.5, scale gamma, tolerance 0.001. Iris, Wine, Breast Cancer, blobs, moons and circles: compare support, duals, offset, iterations, scores and labels on training rows and eleven interpolated queries per fit.",
+          "command": "cargo xtask reference svm_reference",
+          "report": "docs/reliability/runs/svm-2026-12-16.txt"
+        },
+        {
+          "test": "sigmoid_one_class_independent_holdout",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 1024,
+          "options": "One-class sigmoid, nu 0.5, gamma 0.125, tolerance 0.001. Eight sensors, independent seeds 42 and 43. Compare iterations, decisions within 1e-10 and exact labels on 512 held-out rows.",
+          "command": "cargo xtask reference svm_reference",
+          "report": "docs/reliability/runs/svm-2026-12-16.txt"
         }
       ],
       "benchmarks": []

@@ -181,6 +181,19 @@
           <a href="notebooks/select-fdr.ipynb" download aria-label="Download the false discovery rate notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-sigmoid-step">
+        <div class="eyebrow">One-class SVM</div>
+        <h3>When should a solver go all the way?</h3>
+        <div class="chart" data-chart="sigmoid-step">
+          <img src="notebooks/sigmoid-step.svg" width="480" height="308" alt="The lowest cost is at the right edge. Reading B gets all the weight.">
+        </div>
+        <p>Two readings share one unit of weight. Follow the mint dot to the lowest cost. Change one sensor until the best split moves away from the edge.</p>
+        <div class="book-links">
+          <a href="notebooks/sigmoid-step.html">Read notebook →</a>
+          <a href="#models/sigmoid-step" data-lab="sigmoid-step" aria-label="Open the one-class sigmoid SVM in 3D">3D ↗</a>
+          <a href="notebooks/sigmoid-step.ipynb" download aria-label="Download the one-class SVM notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -309,6 +322,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false"><small>85</small>Count observations</button>
         <button aria-pressed="false"><small>86</small>Trace a fold</button>
         <button aria-pressed="false" data-model="weighted-dbscan"><small>87</small>Weigh a neighborhood</button>
+        <button aria-pressed="false" data-model="sigmoid-step"><small>88</small>Split a unit of weight</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

@@ -1427,6 +1427,7 @@ pub fn lessons() -> Result<()> {
         const {sparseChecks,brushFits,thermalFits}=await import('./sparse-data.js');
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
         const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits}=await import('./feature-data.js');
+        const {sigmoidChecks,sigmoidFits}=await import('./kernel-data.js');
         const specs=[['kmeans',lloyd],['mini-batch',stream],['bisecting',divisions],
                      ['mean-shift',modes],['affinity',exemplars],['ward',wardCuts],
                      ['birch',birchTrees],['optics',prefixes],['hdbscan',strengths],['spectral',partitions],
@@ -1446,7 +1447,8 @@ pub fn lessons() -> Result<()> {
                      ['sparse-pca',thermalFits,sparseChecks],['quantile-map',parcelFits,marginalChecks],
                      ['power-map',rainFits,marginalChecks],['bins',contourFits,featureChecks],
                      ['splines',gateFits,featureChecks],['target-encoding',cafeFits,featureChecks],
-                     ['select-fdr',fdrFits,fdrChecks],['weighted-dbscan',massFits,massChecks]];
+                     ['select-fdr',fdrFits,fdrChecks],['weighted-dbscan',massFits,massChecks],
+                     ['sigmoid-step',sigmoidFits,sigmoidChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

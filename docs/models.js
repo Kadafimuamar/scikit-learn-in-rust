@@ -1,5 +1,5 @@
 import {trees,corrections,mean,rate,mse} from "./forest-data.js";
-import {anchors,ridgeWeights,rings,axes,moons,diffusion} from "./kernel-data.js";
+import {anchors,ridgeWeights,rings,axes,moons,diffusion,sigmoidFits,sigmoidChecks} from "./kernel-data.js";
 import {sensors,probes} from "./imputation-data.js";
 import {checks,locations,posteriors} from "./uncertainty-data.js";
 import {rateChecks,rates} from "./rate-data.js";
@@ -791,6 +791,20 @@ function kernelRidge(gamma) {
   };
 }
 
+function sigmoidStep(setting) {
+  const [d,[a,b],offset]=sigmoidFits[Math.round(10*setting)];
+  function probe(x,z) {
+    const u=3*x-.5, v=3*z-.5;
+    return a*Math.tanh(u)+b*Math.tanh(.5*(u+d*v))-offset;
+  }
+  return {
+    probe,height:(x,z)=>.5+.46*Math.tanh(3*probe(x,z)),pitch:.72,
+    dots:[[2.5/3,.5/3],[.5,(d+.5)/3]],
+    pins:sigmoidChecks.slice(0,2).map(([x,z],i)=>[x,z,`${i?"Q":"P"} ${probe(x,z).toFixed(3)}`]),
+    readout:`Weight on A: ${(100*a).toFixed(1)}% · B: ${(100*b).toFixed(1)}% · positive scores are inside`
+  };
+}
+
 function kernelPCA(gamma) {
   const [offset,weights] = axes[gamma-1];
   const score = rbf(rings,weights,gamma,offset);
@@ -1260,5 +1274,11 @@ export const models = [
     title:"Can a point lose its neighbors’ support?",
     text:"Height shows the sum of weights within one unit. The flat middle level is zero. Points at 0 and 1 weigh +2 and +1. Slide the −3 point left. At position 2, the point at 1 loses core status but still touches a core point. At 1, the whole cluster disappears.",
     label:"Position of −3",range:[0,5,.25,5]
+  },
+  {
+    id:"sigmoid-step",name:"One-class sigmoid SVM",build:sigmoidStep,
+    title:"Which test reading moves inside?",
+    text:"The dots are training readings A = (2, 0) and B = (1, d). Each axis runs from −0.5 to 2.5. Raise d from 0 to 2. P and Q stay fixed, but the fitted boundary moves. The halfway height means a score of zero. Watch when A starts to carry some of the weight.",
+    label:"Reading B: d",range:[0,2,.1,1.5]
   }
 ];

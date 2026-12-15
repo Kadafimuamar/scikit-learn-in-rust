@@ -213,6 +213,20 @@ theorem smo_downhill_endpoint (curvature gap s t : Int)
   have slope := Int.mul_lt_mul_of_pos_left later descent
   grind
 
+-- For a symmetric training kernel, earlier rows contribute to score i
+-- before its diagonal. Finish with the suffix of row i instead of the
+-- suffix of column i. No reassociation of additions is needed.
+theorem smo_triangle_score {α : Type} [Add α] [Mul α]
+    (k : Nat → Nat → α) (symmetric : ∀ i j, k i j = k j i)
+    (weight : Nat → α) (i : Nat) (earlier later : List Nat) (init : α) :
+    let partialScore := earlier.foldl (fun s j => s + weight j * k j i) init
+    later.foldl (fun s j => s + weight j * k i j) (partialScore + weight i * k i i) =
+      (earlier ++ i :: later).foldl (fun s j => s + weight j * k j i) init := by
+  have same : (fun s j => s + weight j * k i j) = (fun s j => s + weight j * k j i) := by
+    funext s j
+    rw [symmetric i j]
+  simp only [List.foldl_append, List.foldl_cons, same]
+
 -- One coordinate of (I + S K S) z = S K b, S = sqrt(W) diagonal.
 -- Here q = (K S z)ᵢ and t = (K b)ᵢ. Substituting a = b - S z
 -- recovers the Newton equation (I + W K) a = b without inverting K.

@@ -344,3 +344,46 @@ pub fn discoveries(fit: &Selected, alpha: f64) -> Chart {
         fit.indices.len()
     ))
 }
+
+/// Trace twice the two-row one-class objective. The marker comes from
+/// the fitted coefficients, independently of the plotted quadratic.
+pub fn pair_step(d: f64, gram: &Matrix, share: f64) -> Chart {
+    let cost = |t: f64| {
+        (1. - t).powi(2) * gram[[0, 0]]
+            + 2. * t * (1. - t) * gram[[0, 1]]
+            + t.powi(2) * gram[[1, 1]]
+    };
+    let mut p = Plot::default();
+    let x = |t: f64| 55. + 394. * t;
+    let y = |v: f64| 224. - 282. * (v - 0.4);
+    p.label(16., 27., "start", TEXT, &format!("d = {d:.1}"));
+    p.label(232., 27., "middle", ORANGE, "twice the cost");
+    p.label(461., 27., "end", MINT, &format!("B: {:.1}%", 100. * share));
+    for v in [0.4, 0.6, 0.8, 1.] {
+        p.grid(y(v), &format!("{v:.1}"));
+    }
+    for t in [0., 0.25, 0.5, 0.75, 1.] {
+        p.label(x(t), 248., "middle", MUTED, &format!("{t:.2}"));
+    }
+    let curve = path((0..=80).map(|i| {
+        let t = i as f64 / 80.;
+        (x(t), y(cost(t)))
+    }));
+    write!(
+        p.0,
+        r#"<path d="{curve}" fill="none" stroke="{ORANGE}" stroke-width="3"/>"#
+    )
+    .unwrap();
+    let marker = (x(share), y(cost(share)));
+    p.line(marker, (marker.0, y(0.4)), MINT, 1.5);
+    p.dot(marker.0, marker.1, 7., MINT);
+    p.label(x(0.), 282., "start", TEXT, "All A");
+    p.label(x(0.5), 282., "middle", MINT, "Share moved to B");
+    p.label(x(1.), 282., "end", TEXT, "All B");
+    p.finish(format!(
+        "At d = {d:.1}, the fitted share on B is {:.1}%. Twice the cost falls from {:.3} to {:.3}.",
+        100. * share,
+        cost(0.),
+        cost(share)
+    ))
+}

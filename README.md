@@ -58,7 +58,7 @@ Move one sensor reading and compare two fitted lines in the
 [leave-one-out notebook](notebooks/ridge-cv.ipynb).
 
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all four charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all six charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 

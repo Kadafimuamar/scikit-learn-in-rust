@@ -223,6 +223,13 @@ control that already rejects all-zero vectors before fitting.
 measures held-out prediction after a scalar-zero fit and after editing
 one or all coefficient rows. All three cases check the exact product.
 
+### One-class sigmoid SVM
+
+`cargo run --release --locked -p sklearn-bench --example sigmoid -- --threads 1`
+times fitting and scoring 512 independent queries. Compare 8 and 32
+features, with and without a row cache. The [8,192-row experiment](docs/svm.md#how-much-should-we-cache)
+checks the support expansion and all held-out decisions across builds.
+
 ### Opt-in public datasets
 
 ```sh

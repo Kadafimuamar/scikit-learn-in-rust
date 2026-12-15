@@ -1,0 +1,12 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference svm_reference
+
+running 6 tests
+test binary_margins_and_predictions ... ok
+test multiclass_scores_and_predictions ... ok
+test novelty_scores_offset_and_predictions ... ok
+test regression_predictions ... ok
+test sigmoid_one_class_independent_holdout ... ok
+test sigmoid_one_class_six_datasets ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s

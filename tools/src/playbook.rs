@@ -1422,7 +1422,7 @@ pub fn lessons() -> Result<()> {
         const {penaltyChecks,groupFits,validations}=await import('./penalty-data.js');
         const {robustChecks,pursuitFits,angleFits,huberFits,consensusFits}=await import('./robust-data.js');
         const {validationChecks,planes,deletedFits,marginFits,logitFits,durationFits}=await import('./validation-data.js');
-        const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits,batchChecks,batchFits}=await import('./online-data.js');
+        const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits,batchChecks,batchFits,rainChecks,rainFitsByCutoff}=await import('./online-data.js');
         const {nmfChecks,noteFits,pickupFits,topicChecks,topicFits}=await import('./nonnegative-data.js');
         const {sparseChecks,brushFits,thermalFits,noteChecks,centeredFits}=await import('./sparse-data.js');
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
@@ -1453,7 +1453,8 @@ pub fn lessons() -> Result<()> {
                      ['variance-layout',varianceFits,varianceChecks],
                      ['batch-loss',batchFits,batchChecks],['rfecv-step',rfecvFits,rfecvChecks],
                      ['blank-note',centeredFits,noteChecks],['repeat-sensor',sensorFits,sensorChecks],
-                     ['signed-votes',voteFits,voteChecks],['fourth-row',fourthFits,fourthChecks]];
+                     ['signed-votes',voteFits,voteChecks],['fourth-row',fourthFits,fourthChecks],
+                     ['rain-rule',rainFitsByCutoff,rainChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

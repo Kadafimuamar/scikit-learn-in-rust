@@ -754,3 +754,43 @@ pub fn fourth_row(rows: &Matrix, cut: f64, predictions: &Vector, leaves: usize) 
         "Zero-weight row at {position:.2}. The cut at {cut} puts {left} rows on the left and {right} on the right. {status}. Predictions at 0 and 1: {a} and {b}."
     ))
 }
+
+/// Each point holds the cutoff, the continued forecast and the replayed one.
+pub fn rain_rule(points: &[[f64; 3]], active: usize, signal: f64) -> Chart {
+    let mut p = Plot::default();
+    let x = |cut: f64| 66. + 148. * cut;
+    let y = |prob: f64| 225. - 160. * prob;
+    let [cut, kept, replay] = points[active];
+    p.label(18., 29., "start", TEXT, &format!("Rain at signal {signal}"));
+    p.label(462., 29., "end", MINT, &format!("Cutoff {cut:.1}"));
+    for pct in [0, 25, 50, 75, 100] {
+        p.grid(y(pct as f64 / 100.), &format!("{pct}%"));
+    }
+    for v in [0., 0.5, 1., 1.5, 2., 2.5] {
+        p.label(x(v), 248., "middle", MUTED, &format!("{v:.1}"));
+    }
+    p.line((x(cut), 50.), (x(cut), 228.), TEXT, 1.);
+    // Draw the wider replay curve first so it remains visible on ties.
+    for (j, color, width) in [(2, ORANGE, 7.), (1, MINT, 3.)] {
+        let mut d = format!("M{:.1} {:.1}", x(points[0][0]), y(points[0][j]));
+        for pair in points.windows(2) {
+            if pair[0][j] != pair[1][j] {
+                write!(d, "H{:.1}V{:.1}", x(pair[1][0]), y(pair[1][j])).unwrap();
+            }
+        }
+        write!(d, "H{:.1}", x(points[points.len() - 1][0])).unwrap();
+        write!(
+            p.0,
+            r#"<path d="{d}" fill="none" stroke="{color}" stroke-width="{width}"/>"#
+        )
+        .unwrap();
+        p.dot(x(cut), y(points[active][j]), width + 3., color);
+    }
+    let keep = format!("Keep counts: {:.1}%", kept * 100.);
+    let redo = format!("Replay: {:.1}%", replay * 100.);
+    p.label(18., 286., "start", MINT, &keep);
+    p.label(462., 286., "end", ORANGE, &redo);
+    p.finish(format!(
+        "Rain probability for signal {signal} at cutoff {cut:.1}. {keep}. {redo}."
+    ))
+}

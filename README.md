@@ -63,8 +63,11 @@ Try giving two models negative weights in the [parcel sorting notebook](notebook
 [Can a row with zero weight unlock a split?](https://dmoliveira.github.io/scikit-learn-in-rust/#models/fourth-row)
 Move a faulty sensor reading in the [histogram boosting notebook](notebooks/fourth-row.ipynb).
 
+[Does a new cutoff rewrite yesterday?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/rain-rule.html)
+Compare a running count with a full replay in the [rain sensor notebook](notebooks/rain-rule.ipynb).
+
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all thirteen charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all fourteen charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 
@@ -335,13 +338,17 @@ of visiting every column. CSR intercept updates use 1% of the dense step,
 matching scikit-learn. The one-class model returns +1 for a nonnegative
 `score_samples − offset` and −1 for an outlier.
 
-With `average` enabled, Rust keeps the last and averaged intercepts
-separate across classifier batches. This can differ from scikit-learn
-1.10 when a subsequent `partial_fit` reuses a stale binary intercept or
-overwrites a multiclass average. The [binary example](tests/stochastic.rs)
-checks the intercept against eight explicit logistic updates.
-The [reference tests](tests/test_stochastic.py) also check the mean of
-the individual unaveraged updates.
+Use `partial_fit_with_config` to change the learning rate, freeze the
+intercept or move the averaging start between batches. The sample clock
+keeps advancing. [What survives a change of settings?](docs/streams/online.md#what-survives-a-change-of-settings)
+
+By default Rust averages the updated slopes and carries the last intercept
+forward. The Python bindings match scikit-learn 1.10's lazy L1 and
+ElasticNet averages and binary intercept handling. Rust can request these
+conventions with `SgdPenalty::ReferenceElasticNet` and
+`SGDClassifier::fit_with_reference_intercept`. For multiclass intercepts,
+both Rust and the bindings keep the [arithmetic average](tests/test_stochastic.py);
+the reference can overwrite it on a later batch.
 
 `DBSCAN` finds clusters in dense Euclidean data without choosing a cluster
 count. It queries neighborhoods on demand, so auxiliary storage is linear
@@ -812,7 +819,9 @@ print(model.predict(words.transform(["rose bloom", "goal kick"])))
 by default. With `sparse_output=True` they return SciPy CSR matrices.
 `TfidfTransformer`, `BernoulliNB`, `MultinomialNB` and `ComplementNB` accept
 sparse inputs directly. Discrete Bayes models use positive scalar smoothing.
-`CategoricalNB` accepts dense nonnegative integer codes.
+`CategoricalNB` accepts dense nonnegative integer codes. A new smoothing
+value applies to accumulated counts. A new `BernoulliNB` cutoff changes
+which **incoming** signals count as hits. [Try the two rules in 3D →](https://dmoliveira.github.io/scikit-learn-in-rust/#models/rain-rule)
 
 The [Rust example](examples/sparse_text.rs) turns documents into sparse
 TF-IDF rows and classifies new text with multinomial naive Bayes.

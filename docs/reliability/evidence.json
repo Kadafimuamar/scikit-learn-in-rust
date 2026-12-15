@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 86,
-  "unknown_count": 121,
+  "imported_count": 89,
+  "unknown_count": 118,
   "untested_count": 0,
-  "passed_count": 86,
+  "passed_count": 89,
   "failed_count": 0,
   "estimators": [
     {
@@ -106,14 +106,36 @@
       "name": "Birch",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/cluster/birch.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/hierarchy.rs",
+        "tests/test_hierarchy.py",
+        "benchmarks/tests/continuation_reference.rs",
+        "benchmarks/tests/continuation_reference/unsupervised.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "birch_radius",
+          "scope": "With an exact mean, centered scatter times the row count equals the second-moment expression for the squared radius after clearing denominators."
+        }
+      ],
+      "checks": [
+        {
+          "test": "birch_split_settings_follow_the_parent",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "Change threshold and branching factor after 4 and 128 rows. Align all 3D leaf centers within 1e-11 and compare the cluster of each of 1,025 independent queries at all three boundaries.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -737,6 +759,9 @@
       ],
       "tests": [
         "tests/decompose.rs",
+        "tests/test_decomposition.py",
+        "benchmarks/tests/continuation_reference.rs",
+        "benchmarks/tests/continuation_reference/unsupervised.rs",
         "benchmarks/tests/moment_reference.rs"
       ],
       "theorems": [
@@ -747,6 +772,16 @@
         }
       ],
       "checks": [
+        {
+          "test": "incremental_whitening_is_a_readout_choice",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "Five of 17 components. Toggle whitening on and off across shifted batches. Check axes within 1e-10, variances and 1,025 independent scores and reconstructions within 1e-9, including readouts before each update.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        },
         {
           "test": "incremental_pca_tracks_the_corrected_variance_at_each_boundary",
           "status": "passed",
@@ -780,14 +815,41 @@
       "name": "LatentDirichletAllocation",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/decomposition/topics.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/topics.rs",
+        "tests/test_topics.py",
+        "benchmarks/tests/continuation_reference.rs",
+        "benchmarks/tests/continuation_reference/unsupervised.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "assignment_mass",
+          "scope": "Topic assignment numerators sum to the token count times their shared normalizer in exact arithmetic."
+        },
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "online_prior",
+          "scope": "An online blend preserves the shared prior while discounting the old excess counts."
+        }
+      ],
+      "checks": [
+        {
+          "test": "online_topics_keep_priors_and_change_schedule",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "Four topics, 64 terms, three CSR batches. Change prior settings, seed, total samples, document iterations, batch size and learning decay. Compare learned priors, clock, topic weights within 1e-8 and mixtures for 1,025 held-out documents within 1e-9.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -810,14 +872,36 @@
       "name": "MiniBatchNMF",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/decomposition/nonnegative/online.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/mini_batch_nmf.rs",
+        "tests/test_nmf.py",
+        "benchmarks/tests/continuation_reference.rs",
+        "benchmarks/tests/continuation_reference/unsupervised.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "nmf_discount",
+          "scope": "After clearing the denominator, the change of a discounted ratio equals the batch denominator times the displacement of the batch ratio."
+        }
+      ],
+      "checks": [
+        {
+          "test": "nmf_retains_discount_when_penalties_change",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "Four components, 64 terms, three CSR batches. Change penalties and fresh-code steps while retaining the initial discount, loss and transform limit. Compare steps, dictionary and 1,025 held-out encodings within 1e-9.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -4576,6 +4660,8 @@
         "src/linear_model/stochastic.rs"
       ],
       "tests": [
+        "benchmarks/tests/continuation_reference.rs",
+        "tests/test_stochastic.py",
         "benchmarks/tests/solver_reference.rs",
         "benchmarks/tests/stream_reference.rs",
         "benchmarks/tests/stream_reference/changes.rs",
@@ -4588,6 +4674,11 @@
         "tests/online_classifier_restart.rs"
       ],
       "theorems": [
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "lazy_truncation_gap",
+          "scope": "The difference between the reference and arithmetic slope sums is the pending scale times the signed L1 change."
+        },
         {
           "path": "proofs/Coordinate.lean",
           "name": "signed_bucket",
@@ -4645,6 +4736,16 @@
         }
       ],
       "checks": [
+        {
+          "test": "averaged_steps_across_reconfigured_batches_and_restarts",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "Binary log loss, dense and CSR, five shuffled batches and checkpoint reloads. Change L1 and ElasticNet, rates, seeds and intercept updates. Move, pause and resume averaging. Check clocks, slopes, intercepts and 2,049 held-out probabilities within 1e-10 using the reference conventions.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        },
         {
           "test": "sgd_binary_probabilities_and_extreme_margins",
           "status": "passed",
@@ -6445,6 +6546,8 @@
         "src/linear_model/stochastic.rs"
       ],
       "tests": [
+        "benchmarks/tests/continuation_reference.rs",
+        "tests/test_stochastic.py",
         "benchmarks/tests/solver_reference.rs"
       ],
       "theorems": [],
@@ -6458,6 +6561,16 @@
           "options": "Novelty detection, nu 0.5; 1/6/1-row batches, shuffled and ordered, seed 173. Check decision scores and learning clock after each batch.",
           "command": "cargo xtask reference solver_reference",
           "report": "docs/reliability/runs/sgd-2026-12-14.txt"
+        },
+        {
+          "test": "one_class_freezes_offset_then_promotes_average",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "After 1,024 dense rows change nu, disable offset updates and stop averaging for 3,072 CSR rows. Check the frozen offset, slopes and 1,025 independent decision scores within 1e-10.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
         }
       ],
       "benchmarks": []
@@ -6473,6 +6586,8 @@
         "src/linear_model/stochastic.rs"
       ],
       "tests": [
+        "benchmarks/tests/continuation_reference.rs",
+        "tests/test_stochastic.py",
         "benchmarks/tests/alarm_replay.rs",
         "benchmarks/tests/solver_reference.rs",
         "benchmarks/tests/stream_reference.rs",
@@ -6486,6 +6601,11 @@
         "tests/stochastic.rs"
       ],
       "theorems": [
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "lazy_truncation_gap",
+          "scope": "Correcting the lazy sum for the gradient alone also charges the signed shrinkage to each pending scale."
+        },
         {
           "path": "proofs/Baselines.lean",
           "name": "rating_residual",
@@ -6668,6 +6788,16 @@
         }
       ],
       "checks": [
+        {
+          "test": "averaged_steps_across_reconfigured_batches_and_restarts",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "Squared loss, dense and CSR, five shuffled batches. Reload between updates; vary rates, seeds and L1 fraction, freeze and resume the intercept, move and pause averaging. Compare clocks, coefficients and 2,049 independent predictions within 1e-10.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        },
         {
           "test": "weighted_sgd_epochs_and_patience",
           "status": "passed",
@@ -7379,10 +7509,16 @@
       ],
       "tests": [
         "benchmarks/tests/declared_classes_reference.rs",
+        "benchmarks/tests/continuation_reference.rs",
         "tests/discrete.rs",
         "tests/test_text.py"
       ],
       "theorems": [
+        {
+          "path": "proofs/NaiveBayes.lean",
+          "name": "retained_hits",
+          "scope": "Raising a cutoff preserves exactly the early hits above the old cutoff and at or below the new one that a replay would lose."
+        },
         {
           "path": "proofs/NaiveBayes.lean",
           "name": "declared_class_counts",
@@ -7395,6 +7531,16 @@
         }
       ],
       "checks": [
+        {
+          "test": "sparse_counts_survive_new_cutoffs_and_smoothing",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "Two CSR batches of 16,384 documents and 4,096 terms. Raise the cutoff to 1.5, set smoothing to 0.25 and use uniform priors. Compare counts exactly, log tables within 1e-12, and 4,097 labels and probabilities within 1e-10.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        },
         {
           "test": "shuffled_declarations_keep_counts_and_probability_columns",
           "status": "passed",
@@ -7420,6 +7566,7 @@
       ],
       "tests": [
         "benchmarks/tests/declared_classes_reference.rs",
+        "benchmarks/tests/continuation_reference.rs",
         "tests/discrete.rs",
         "tests/test_text.py"
       ],
@@ -7431,6 +7578,16 @@
         }
       ],
       "checks": [
+        {
+          "test": "categorical_widths_keep_earlier_codes",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8192,
+          "options": "Five columns. Reduce the observed vocabulary from 24 codes to seven; set the minimum to ten and smoothing to 0.125. Check the latest widths separately from retained codes and compare 1,025 probability vectors within 1e-12.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        },
         {
           "test": "shuffled_declarations_keep_counts_and_probability_columns",
           "status": "passed",
@@ -7456,6 +7613,8 @@
       ],
       "tests": [
         "benchmarks/tests/declared_classes_reference.rs",
+        "benchmarks/tests/continuation_reference.rs",
+        "tests/discrete.rs",
         "tests/test_text.py"
       ],
       "theorems": [
@@ -7466,6 +7625,16 @@
         }
       ],
       "checks": [
+        {
+          "test": "sparse_counts_survive_new_cutoffs_and_smoothing",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "CSR fractional counts, 4,096 terms. Enable normalized complement weights and change smoothing to 0.25. Compare counts exactly, log tables within 1e-12, and 4,097 independent labels and probabilities within 1e-10.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        },
         {
           "test": "shuffled_declarations_keep_counts_and_probability_columns",
           "status": "passed",
@@ -7585,6 +7754,7 @@
       ],
       "tests": [
         "benchmarks/tests/declared_classes_reference.rs",
+        "benchmarks/tests/continuation_reference.rs",
         "tests/discrete.rs",
         "tests/test_text.py"
       ],
@@ -7601,6 +7771,16 @@
         }
       ],
       "checks": [
+        {
+          "test": "sparse_counts_survive_new_cutoffs_and_smoothing",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "CSR fractional counts, 4,096 terms. Switch to uniform priors and smoothing 0.25 after the first half. Compare counts exactly, log tables within 1e-12, and 4,097 independent labels and probabilities within 1e-10.",
+          "command": "cargo xtask reference continuation_reference",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt"
+        },
         {
           "test": "shuffled_declarations_keep_counts_and_probability_columns",
           "status": "passed",

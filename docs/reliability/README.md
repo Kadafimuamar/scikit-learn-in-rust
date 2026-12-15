@@ -44,6 +44,14 @@ Record a fresh dated log and update the associated mappings to publish
 new outcomes. See [coverage](../coverage.md) for option boundaries and
 [scaling](../scaling.md) for how to read the memory measurements.
 
+`cargo xtask reference continuation_reference` checks
+[eleven estimators in eight comparisons](runs/continuation-2026-12-16.txt).
+Each receives a batch under different settings. The tests compare learned
+state and fresh predictions or transforms with the same sequence of calls
+in scikit-learn 1.10.0. The [rain gauge example](../streams/online.md#what-survives-a-change-of-settings)
+explains why replaying every row with the final settings would answer a
+different question.
+
 For `DictVectorizer`, `cargo xtask reference dictionary_reference`
 checks [stored values and row boundaries](runs/dictionary-2026-12-16.txt)
 on 16,385 new records. A dense comparison alone cannot distinguish an

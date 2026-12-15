@@ -6,6 +6,7 @@ use sklearn_rust::{
     linear_model::{
         SGDClassifier, SGDOneClassSVM, SGDRegressor, SgdLoss, SgdOptions, SgdRate, SgdRegressorFit,
     },
+    naive_bayes::BernoulliNB,
     neural_network::{MLPRegressor, MlpOptions},
 };
 use std::f64::consts::TAU;
@@ -280,6 +281,43 @@ fn batch_loss() -> Result<()> {
     Ok(())
 }
 
+// The first two days have already been counted at a cutoff of zero.
+// Include readings exactly at the new cutoff on both steps of the surface.
+fn rain_rule() -> Result<()> {
+    let checks = [
+        [0.8, 0.92],
+        [0.8, 0.25],
+        [0., 0.],
+        [0.39, 1.],
+        [0.4, 1. / 3.],
+        [0.4, 0.5],
+        [0.79, 0.1],
+        [0.8, 2. / 3.],
+        [1., 1.],
+    ];
+    println!(
+        "export const rainChecks={}, rainFitsByCutoff=[",
+        json!(checks)
+    );
+    let y = array![1, 0];
+    for step in 1..=20 {
+        let alpha = step as f64 / 10.;
+        let mut scores = Vec::new();
+        for [x, z] in checks {
+            let mut fit = BernoulliNB::default().fit(&array![[1.], [0.]], &y)?;
+            let next = BernoulliNB {
+                binarize: Some(2.5 * x),
+                ..BernoulliNB::new(alpha)
+            };
+            fit.partial_fit_with_config(&array![[1.], [2.]], &y, next)?;
+            scores.push(fit.predict_proba(&array![[3. * z]])?[[0, 1]]);
+        }
+        println!("{},", json!([alpha, scores]));
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     println!("export const onlineChecks={};", json!(CHECKS));
     wind()?;
@@ -287,5 +325,6 @@ fn main() -> Result<()> {
     novelty()?;
     audio()?;
     instruments()?;
-    batch_loss()
+    batch_loss()?;
+    rain_rule()
 }

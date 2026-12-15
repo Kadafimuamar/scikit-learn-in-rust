@@ -285,6 +285,19 @@
           <a href="notebooks/fourth-row.ipynb" download aria-label="Download the histogram boosting notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-rain-rule">
+        <div class="eyebrow">Bernoulli naive Bayes</div>
+        <h3>Does a new cutoff rewrite yesterday?</h3>
+        <div class="chart" data-chart="rain-rule">
+          <img src="notebooks/rain-rule.svg" width="480" height="308" alt="At cutoff 2, a signal of 3 gives a 75% chance of rain with the original counts and 50% after replaying all four days.">
+        </div>
+        <p>Raise the threshold on a rain sensor. Compare keeping the first two days’ counts with reading the raw signals again.</p>
+        <div class="book-links">
+          <a href="notebooks/rain-rule.html">Read notebook →</a>
+          <a href="#models/rain-rule" data-lab="rain-rule" aria-label="Explore Bernoulli rain probabilities in 3D">3D ↗</a>
+          <a href="notebooks/rain-rule.ipynb" download aria-label="Download the rain sensor notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -431,6 +444,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="fourth-row"><small>103</small>Count the fourth row</button>
         <button aria-pressed="false" data-model="lasso"><small>104</small>Move the zero</button>
         <button aria-pressed="false"><small>105</small>Store a zero</button>
+        <button aria-pressed="false" data-model="rain-rule"><small>106</small>Keep yesterday’s count</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

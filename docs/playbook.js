@@ -2371,6 +2371,27 @@ println!("{offsets:?} {values:?}"); // [0, 1, 1, 1] [0.0]`,
 model = DictVectorizer().fit([{"rain": 3.}])
 x = model.transform([{"rain": 0.}, {"wind": 5.}, {}])
 print(x.indptr.tolist(), x.data.tolist())  # [0, 1, 1, 1] [0.0]`
+  },
+  {
+    title: "Does a new cutoff rewrite yesterday?",
+    text: "A sensor reads 1 on a wet day and 0 on a dry day. Count readings above zero as hits. Raise the cutoff to 2 for the next wet and dry days, which read 1 and 2. Neither qualifies. The first hit still counts, so a new signal of 3 favors rain. Recounting all four days at 2 would give both classes zero hits.",
+    try: "Try 2 as the test signal. A hit must be strictly above the cutoff. Can you explain why the probability of rain falls to 37.5%?",
+    imports: "naive_bayes::BernoulliNB",
+    rust: `let days = array![1, 0]; // wet, dry
+let mut fit = BernoulliNB::default()
+    .fit(&array![[1.], [0.]], &days)?;
+let next = BernoulliNB {
+    binarize: Some(2.), ..BernoulliNB::new(0.5)
+};
+fit.partial_fit_with_config(&array![[1.], [2.]], &days, next)?;
+let p = fit.predict_proba(&array![[3.]])?;
+println!("{:.1}% rain", 100. * p[[0, 1]]); // 75.0%`,
+    python: `from sklearn_rust import BernoulliNB
+
+days = [1, 0]  # wet, dry
+fit = BernoulliNB().partial_fit([[1.], [0.]], days, classes=[0, 1])
+fit.set_params(binarize=2., alpha=.5).partial_fit([[1.], [2.]], days)
+print(f"{fit.predict_proba([[3.]])[0, 1]:.1%} rain")  # 75.0%`
   }
 ];
 

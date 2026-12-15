@@ -873,6 +873,24 @@ function fourthRow(rate) {
   };
 }
 
+function rainRule(alpha) {
+  // Both classes have two observations and the same prior. The first
+  // wet day always contributes one hit, even when the cutoff moves.
+  const probe=(x,z)=>{
+    const cut=2.5*x, hit=3*z>cut;
+    const wet=1+Number(1>cut), dry=Number(2>cut);
+    const score=count=>(hit ? count : 2-count)+alpha;
+    return score(wet)/(score(wet)+score(dry));
+  };
+  const dots=[[.8,.92],[.8,.25]];
+  const pct=(x,z)=>(100*probe(x,z)).toFixed(1)+"%";
+  return {
+    probe,height:probe,pitch:.72,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"MISS":"HIT"} · ${pct(x,z)}`]),
+    readout:`At cutoff 2 · Rain after a hit: ${pct(...dots[0])} · after a miss: ${pct(...dots[1])}`
+  };
+}
+
 function varianceLayout(thousands) {
   const [center,variance,kept]=varianceFits[thousands/5-1];
   const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
@@ -1415,5 +1433,11 @@ export const models = [
     title:"Can a row with zero weight unlock a split?",
     text:"Two readings at 0 give 0, one at 1 gives 9. A fourth has weight zero. One axis moves that row from 0 to 1; the other moves the query. Height is the prediction after one tree. The flat half stays at 3. On the other half the fourth row is past 0.5, so each leaf has two rows. How does the learning rate change the step?",
     label:"Learning rate",range:[.1,1,.1,.8]
+  },
+  {
+    id:"rain-rule",name:"Bernoulli naive Bayes",build:rainRule,
+    title:"Does a new cutoff rewrite yesterday?",
+    text:"A rain sensor reports 1 on a wet day and 0 on a dry day. Count signals above zero as hits. The next pair reads 1 and 2. One axis sets a new cutoff from 0 to 2.5 for that pair and the other gives a test signal from 0 to 3. Height is the probability of rain. Raise smoothing to pull both forecasts toward 50%.",
+    label:"Smoothing α",range:[.1,2,.1,.5]
   }
 ];

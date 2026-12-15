@@ -1,6 +1,15 @@
-"""Neural network models backed by FerroLearn."""
+"""Feed-forward networks and persistent Bernoulli models."""
+from __future__ import annotations
+
+from typing import Any, TypeVar
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _integer, _Regressor, _require_full, _seed, _Transformer
+from ._base import _array, _Classifier, _Estimator, _features, _integer, _Regressor, _require_full, _seed, _Transformer
+
+_R = TypeVar("_R", bound="BernoulliRBM")
 
 
 class _MlpBase(_Estimator):
@@ -74,7 +83,8 @@ class MLPRegressor(_Regressor, _MlpBase):
 
 
 class BernoulliRBM(_Transformer):
-    """Bernoulli Restricted Boltzmann Machine (RBM)."""
+    """Bernoulli restricted Boltzmann machine with a persistent sampling chain."""
+    _sparse_input = True
     _params = ("n_components", "learning_rate", "batch_size", "n_iter", "random_state")
 
     def __init__(self, n_components=256, *, learning_rate=0.1, batch_size=10, n_iter=10, random_state=None):
@@ -84,15 +94,52 @@ class BernoulliRBM(_Transformer):
         self.n_iter = n_iter
         self.random_state = random_state
 
-    def fit(self, X, y=None):
-        _require_full("BernoulliRBM")
-        x = _array(X)
-        model = _native.FerroRbm(
-            x, _integer(self.n_components, "n_components", 1),
+    def _train(self: _R, X: Any, partial: bool) -> _R:
+        x = _features(X)
+        options = (
+            _integer(self.n_components, "n_components", 1),
             float(self.learning_rate), _integer(self.batch_size, "batch_size", 1),
-            _integer(self.n_iter, "n_iter", 1), _seed(self.random_state),
+            _integer(self.n_iter, "n_iter", 0),
         )
-        return self._store(model, x)
+        if partial and hasattr(self, "_model"):
+            self._model.update(x, options[1])
+            return self
+        return self._store(_native.Rbm(x, (*options, _seed(self.random_state)), partial), x)
 
-    def score_samples(self, X):
-        return self._fitted().score_samples(_array(X), _seed(self.random_state))
+    def fit(self: _R, X: Any, y: Any = None) -> _R:
+        return self._train(X, False)
+
+    def partial_fit(self: _R, X: Any, y: Any = None) -> _R:
+        """Process every supplied row in one update, keeping the original chain size."""
+        return self._train(X, True)
+
+    def transform(self, X: Any) -> NDArray[np.float64]:
+        return self._fitted().transform(_features(X))
+
+    def gibbs(self, v: Any) -> NDArray[np.bool_]:
+        return self._fitted().gibbs(_features(v))
+
+    def score_samples(self, X: Any) -> NDArray[np.float64]:
+        return self._fitted().score_samples(_features(X), _seed(self.random_state))
+
+    def get_feature_names_out(self, input_features: ArrayLike | None = None) -> NDArray[np.object_]:
+        width = self._fitted().width
+        if input_features is not None and len(np.asarray(input_features)) != self.n_features_in_:
+            raise ValueError("Expected one name per feature")
+        return np.asarray([f"bernoullirbm{i}" for i in range(width)], dtype=object)
+
+    @property
+    def components_(self) -> NDArray[np.float64]:
+        return self._fitted().components
+
+    @property
+    def intercept_hidden_(self) -> NDArray[np.float64]:
+        return self._fitted().hidden
+
+    @property
+    def intercept_visible_(self) -> NDArray[np.float64]:
+        return self._fitted().visible
+
+    @property
+    def h_samples_(self) -> NDArray[np.float64]:
+        return self._fitted().chain

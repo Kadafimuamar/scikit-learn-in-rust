@@ -46,6 +46,7 @@ mod neighbors;
 mod neural;
 mod nonnegative;
 mod random_projection;
+mod rbm;
 mod reachability;
 mod ridge;
 mod robust;
@@ -384,6 +385,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<gaussian_process::GpKernel>()?;
     m.add_class::<gaussian_process::GpRegression>()?;
     m.add_class::<gaussian_process::GpClassification>()?;
+    m.add_class::<rbm::Rbm>()?;
     #[cfg(feature = "full")]
     {
         m.add_class::<svm::FerroSvc>()?;

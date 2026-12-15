@@ -4,10 +4,77 @@ use numpy::{IntoPyArray, ToPyArray};
 use pyo3::{prelude::*, types::PyDict};
 use sklearn_rust::{
     Matrix, Vector, array,
+    csr::Features,
     neural_network::{
         Activation, BernoulliRBM, MLPClassifier, MLPRegressor, MlpOptions, RbmOptions,
     },
 };
+
+#[test]
+#[ignore = "requires pinned scikit-learn"]
+fn sparse_rbm_matches_chain_and_one_bit_scores() -> PyResult<()> {
+    use rand::{Rng, SeedableRng, rngs::StdRng};
+    Python::initialize();
+    Python::attach(|py| {
+        let mut rng = StdRng::seed_from_u64(158);
+        let mut rows = |n| Matrix::from_shape_fn((n, 127), |_| f64::from(rng.random_bool(0.07)));
+        let (x, q) = (rows(8195), rows(2049));
+        let to_csr = |x: &Matrix| Features::from(x).to_csr().unwrap();
+        let py_csr = |x: &Matrix| {
+            py.import("scipy.sparse")?
+                .getattr("csr_matrix")?
+                .call1((x.to_pyarray(py),))
+        };
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("n_components", 17)?;
+        kwargs.set_item("batch_size", 64)?;
+        kwargs.set_item("n_iter", 2)?;
+        kwargs.set_item("random_state", 158)?;
+        let upstream = py
+            .import("sklearn.neural_network")?
+            .getattr("BernoulliRBM")?
+            .call((), Some(&kwargs))?;
+        upstream.call_method1("fit", (py_csr(&x)?,))?;
+        let model = BernoulliRBM {
+            options: RbmOptions {
+                n_components: 17,
+                batch_size: 64,
+                n_iter: 2,
+                seed: 158,
+                ..Default::default()
+            },
+        }
+        .fit(&to_csr(&x))
+        .unwrap();
+        close(
+            model.components().iter().copied(),
+            matrix_attr(&upstream, "components_")?.into_iter(),
+        );
+        close(
+            model.chain().iter().copied(),
+            matrix_attr(&upstream, "h_samples_")?.into_iter(),
+        );
+        let queries = py_csr(&q)?;
+        let q = to_csr(&q);
+        for (name, got) in [
+            (
+                "transform",
+                model.transform(&q).unwrap().into_iter().collect::<Vec<_>>(),
+            ),
+            (
+                "score_samples",
+                model.score_samples(&q, 158).unwrap().to_vec(),
+            ),
+        ] {
+            let expected: Vec<f64> = upstream
+                .call_method1(name, (&queries,))?
+                .call_method0("ravel")?
+                .extract()?;
+            close(got.into_iter(), expected.into_iter());
+        }
+        Ok(())
+    })
+}
 
 fn close(a: impl Iterator<Item = f64>, b: impl Iterator<Item = f64>) {
     let a: Vec<_> = a.collect();

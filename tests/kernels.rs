@@ -77,3 +77,24 @@ fn all_landmarks_reconstruct_the_rbf_kernel() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn cosine_kernel_handles_extreme_finite_row_scales() -> Result<()> {
+    let x = array![[1e-170, 1e-170], [1e160, 1e160], [-1., -1.], [0., 0.]];
+    let expected = array![
+        [1., 1., -1., 0.],
+        [1., 1., -1., 0.],
+        [-1., -1., 1., 0.],
+        [0., 0., 0., 0.]
+    ];
+    let sparse = Features::Dense(&x).to_csr()?;
+    for actual in [
+        Kernel::Cosine.gram(&x)?,
+        Kernel::Cosine.gram(&sparse)?,
+        Kernel::Cosine.matrix(&x, &sparse)?,
+        Kernel::Cosine.matrix(&sparse, &x)?,
+    ] {
+        assert!((&actual - &expected).iter().all(|v| v.abs() < 1e-14));
+    }
+    Ok(())
+}

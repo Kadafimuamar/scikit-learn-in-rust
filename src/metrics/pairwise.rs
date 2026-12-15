@@ -1,7 +1,7 @@
 //! Kernels on pairs of dense or CSR rows. Projecting onto coefficients
 //! computes the cross-kernel in blocks rather than a test-by-training matrix.
 use crate::{
-    Axis, Matrix, Result, Vector, check,
+    Axis, Matrix, Result, check,
     csr::{CsrMatrix, Features},
 };
 use ndarray::linalg::general_mat_mul;
@@ -125,7 +125,7 @@ fn dense(x: Features<'_>) -> Matrix {
     }
 }
 
-// All supported coordinate functions are symmetric and zero at (0,0).
+// All supported coordinate functions are zero at (0,0).
 // A merged CSR walk visits just the union of the two rows' supports.
 pub(crate) fn sum(
     x: Features<'_>,
@@ -154,15 +154,18 @@ pub(crate) fn sum(
             total + row.map(|(_, v)| term(0., v)).sum::<f64>()
         }
         _ => {
-            let (a, b) = match (x, y) {
-                (Features::Sparse(a), Features::Dense(b)) => (a.row(i), b.row(j)),
-                (Features::Dense(a), Features::Sparse(b)) => (b.row(j), a.row(i)),
+            let (a, b, swapped) = match (x, y) {
+                (Features::Sparse(a), Features::Dense(b)) => (a.row(i), b.row(j), false),
+                (Features::Dense(a), Features::Sparse(b)) => (b.row(j), a.row(i), true),
                 _ => unreachable!(),
             };
             let mut row = a.peekable();
             b.iter()
                 .enumerate()
-                .map(|(k, &v)| term(row.next_if(|&(l, _)| l == k).map_or(0., |(_, u)| u), v))
+                .map(|(k, &v)| {
+                    let u = row.next_if(|&(l, _)| l == k).map_or(0., |(_, u)| u);
+                    if swapped { term(v, u) } else { term(u, v) }
+                })
                 .sum()
         }
     }
@@ -172,11 +175,34 @@ pub(crate) fn squared_distance(x: Features<'_>, i: usize, y: Features<'_>, j: us
     sum(x, i, y, j, |a, b| (a - b).powi(2))
 }
 
+#[derive(Clone, Copy)]
+struct CosineNorm {
+    scale: f64,
+    length: f64,
+}
+
+impl CosineNorm {
+    fn for_row(features: Features<'_>, row: usize) -> Self {
+        // Scale by the largest magnitude before squaring. Dividing directly
+        // also works when the reciprocal of a subnormal scale would overflow.
+        let mut scale = 0.0_f64;
+        features.visit(row, |_, value| scale = scale.max(value.abs()));
+        let mut squares = 0.0_f64;
+        if scale != 0. {
+            features.visit(row, |_, value| squares += (value / scale).powi(2));
+        }
+        Self {
+            scale,
+            length: squares.sqrt(),
+        }
+    }
+}
+
 struct Pairs<'a> {
     x: Features<'a>,
     y: Features<'a>,
     kernel: Kernel,
-    norms: Option<(Vector, Vector)>,
+    norms: Option<(Vec<CosineNorm>, Vec<CosineNorm>)>,
 }
 
 impl Pairs<'_> {
@@ -195,8 +221,13 @@ impl Pairs<'_> {
             Kernel::Linear => dot(),
             Kernel::Cosine => {
                 let (a, b) = self.norms.as_ref().unwrap();
-                let d = a[i] * b[j];
-                if d == 0. { 0. } else { dot() / d }
+                let (a, b) = (a[i], b[j]);
+                if a.scale == 0. || b.scale == 0. {
+                    0.
+                } else {
+                    sum(self.x, i, self.y, j, |u, v| (u / a.scale) * (v / b.scale))
+                        / (a.length * b.length)
+                }
             }
             Kernel::Polynomial {
                 gamma,
@@ -250,12 +281,10 @@ impl Kernel {
         if !valid {
             return Err("invalid kernel parameters");
         }
-        let lengths = |a: Features<'_>| {
-            Vector::from_shape_fn(a.shape().0, |i| {
-                let mut n = 0.0_f64;
-                a.visit(i, |_, v| n += v * v);
-                n.sqrt()
-            })
+        let lengths = |features: Features<'_>| {
+            (0..features.shape().0)
+                .map(|i| CosineNorm::for_row(features, i))
+                .collect()
         };
         let norms = (self == Self::Cosine).then(|| (lengths(x), lengths(y)));
         Ok(Pairs {

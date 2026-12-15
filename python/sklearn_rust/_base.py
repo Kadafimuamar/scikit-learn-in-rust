@@ -44,6 +44,23 @@ def _weight_vector(value: ArrayLike | None, rows: int) -> NDArray[np.float64] | 
     return weights
 
 
+def _class_factors(classes: NDArray[Any], weights: dict[Any, float]) -> list[float]:
+    """Match a dictionary to original labels before indexing by class code."""
+    factors = []
+    missing = []
+    for label in classes:
+        if label in weights:
+            factors.append(weights[label])
+        else:
+            factors.append(1.)
+            missing.append(label)
+    # A subset defaults to unit weights; a superset covers every label.
+    # Missing labels *and* unused keys together indicate a mismatched mapping.
+    if missing and len(weights) > len(classes) - len(missing):
+        raise ValueError(f"The classes, {np.asarray(missing).tolist()}, are not in class_weight")
+    return factors
+
+
 def _require_full(name: str) -> None:
     if not hasattr(_native, "FerroSvc"):
         raise RuntimeError(

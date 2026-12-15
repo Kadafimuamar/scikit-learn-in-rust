@@ -4,7 +4,8 @@ import warnings
 import numpy as np
 
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _features, _integer, _parallel_limit, _Regressor, _responses, _seed
+from ._base import (_array, _class_factors, _Classifier, _Estimator, _features, _integer,
+                    _parallel_limit, _Regressor, _responses, _seed)
 from ._stochastic import Perceptron, SGDClassifier, SGDOneClassSVM, SGDRegressor
 
 
@@ -226,7 +227,7 @@ def _linear_weights(classes, codes, class_weight, sample_weight):
     if w is not None and w.shape != codes.shape:
         raise ValueError("Expected one sample weight per row")
     if isinstance(class_weight, dict):
-        factors = _array([class_weight.get(c, 1.) for c in classes])[codes]
+        factors = _array(_class_factors(classes, class_weight))[codes]
         w = factors if w is None else w * factors
     elif class_weight not in (None, "balanced"):
         raise ValueError("Expected None, 'balanced' or a class-weight dictionary")

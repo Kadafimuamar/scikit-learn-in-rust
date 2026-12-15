@@ -21,6 +21,44 @@ from sklearn.utils.validation import check_is_fitted
 REFERENCE = dict(all_estimators())
 
 
+@pytest.mark.parametrize("name", [
+    "LogisticRegression", "LogisticRegressionCV", "RidgeClassifier", "RidgeClassifierCV",
+    "DecisionTreeClassifier", "ExtraTreeClassifier", "RandomForestClassifier",
+    "ExtraTreesClassifier", "SGDClassifier", "Perceptron",
+])
+def test_class_weight_keys_use_original_labels_and_allow_partial_coverage(name):
+    x = np.arange(36.).reshape(-1, 1)
+    y = np.repeat([7, 29, 103], 12)
+    opts = {"random_state": 7} if name.startswith(("Decision", "Extra", "Random", "SGD", "Perceptron")) else {}
+    if name in ("RandomForestClassifier", "ExtraTreesClassifier"):
+        opts["n_estimators"] = 3
+    if name == "LogisticRegressionCV":
+        opts.update(alphas=[1.], cv=2, max_iter=500)
+    for cls in (REFERENCE[name], getattr(rust, name)):
+        for weights, missing in [({"7": 2., "29": 3.}, [7, 29, 103]), ({29: 3., 19: 2.}, [7, 103])]:
+            with pytest.raises(ValueError, match="class_weight") as err:
+                cls(class_weight=weights, **opts).fit(x, y)
+            assert str(missing) in str(err.value)
+        partial = cls(class_weight={29: 3.}, **opts).fit(x, y)
+        # Extra keys are ignored when every observed class already has a weight.
+        complete = cls(class_weight={7: 1., 29: 3., 103: 1., 19: 0.}, **opts).fit(x, y)
+        assert_array_equal(partial.predict(x), complete.predict(x))
+
+
+@pytest.mark.parametrize("name", ["SGDClassifier", "Perceptron"])
+def test_incremental_class_weights_use_declaration_even_when_a_class_is_absent(name):
+    x = [[1.], [-1.], [2.]]
+    for cls in (REFERENCE[name], getattr(rust, name)):
+        model = cls(class_weight={"late": 3.}, shuffle=False)
+        model.partial_fit(x, ["now"] * 3, classes=["now", "late"])
+        assert_array_equal(model.classes_, ["late", "now"])
+        before = model.decision_function(x).copy()
+        model.set_params(class_weight={"typo": 3.})
+        with pytest.raises(ValueError, match="class_weight"):
+            model.partial_fit(x, ["late"] * 3)
+        assert_array_equal(model.decision_function(x), before)
+
+
 def _build(cls, inner, scaler):
     args = {}
     for p in inspect.signature(cls).parameters.values():

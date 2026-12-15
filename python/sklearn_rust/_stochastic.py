@@ -2,7 +2,7 @@
 import numpy as np
 
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _features, _integer, _Regressor, _seed
+from ._base import _array, _class_factors, _Classifier, _Estimator, _features, _integer, _Regressor, _seed
 
 
 class _Online(_Estimator):
@@ -25,7 +25,7 @@ class _Online(_Estimator):
             labels, y = y, None
             factors = None
             if isinstance(self.class_weight, dict):
-                factors = [self.class_weight.get(c, 1.) for c in classes]
+                factors = _class_factors(classes, self.class_weight)
             elif self.class_weight not in (None, "balanced"):
                 raise ValueError("class_weight must be None, 'balanced' or a dictionary")
             spec = (len(classes), self.class_weight == "balanced", factors)

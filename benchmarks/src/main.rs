@@ -222,6 +222,9 @@ fn main() -> Result<()> {
         environment(true)?;
         return real::profile_neighbors::run();
     }
+    if env::args().nth(1).as_deref() == Some("profile-histogram") {
+        return real::profile_histogram::run();
+    }
     if env::args().nth(1).as_deref() == Some("profile-mlp") {
         return real::profile_mlp::run();
     }

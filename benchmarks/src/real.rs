@@ -25,6 +25,7 @@ mod idx;
 pub mod movielens;
 mod numeric;
 pub mod poker;
+pub mod profile_histogram;
 pub mod profile_mlp;
 pub mod profile_neighbors;
 pub mod profile_pca;

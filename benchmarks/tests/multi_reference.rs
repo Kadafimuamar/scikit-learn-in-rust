@@ -175,7 +175,10 @@ fn one_vs_rest_and_pairwise_decisions() -> PyResult<()> {
         let tied = OneVsRestClassifier::new(DummyClassifier::fit)
             .fit(&tied_x, &tied_y)
             .unwrap();
-        let dummy = py.import("sklearn.dummy")?.getattr("DummyClassifier")?.call0()?;
+        let dummy = py
+            .import("sklearn.dummy")?
+            .getattr("DummyClassifier")?
+            .call0()?;
         let model = fit(
             "sklearn.multiclass",
             "OneVsRestClassifier",

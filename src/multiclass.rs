@@ -117,7 +117,7 @@ impl<M: ClassifierModel> OneVsRestModel<M> {
             let j = if self.classes.len() == 2 {
                 usize::from(row[0] > threshold::<M>())
             } else {
-                (1..row.len()).fold(0, |best, j| if row[j] > row[best] { j } else { best })
+                argmax(row)
             };
             self.classes[j]
         }))

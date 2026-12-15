@@ -66,6 +66,12 @@ impl Options {
             return Ok(());
         };
         let before = hashes(&builds)?;
+        if let [baseline, current] = before.as_slice() {
+            ensure!(
+                baseline["sha256"] != current["sha256"],
+                "identical workers; rebuild one checkout or omit --baseline for repeatability"
+            );
+        }
         let mut runs = Vec::new();
         let mut cases: Vec<_> = jobs.iter().collect();
         let mut order: Vec<_> = builds.iter().collect();

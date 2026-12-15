@@ -2,11 +2,15 @@
 import copy
 import numpy as np
 
-from ._base import _array, _Estimator, _Regressor, _Transformer
+from ._base import _array, _Estimator, _fresh_estimator, _Regressor, _Transformer
 
 
 class ColumnTransformer(_Transformer):
-    """Applies transformers to columns of an array."""
+    """Fit each column branch independently, even when templates are shared.
+
+    Inspect ``transformers_`` for the fitted branches. Supervised encoders may
+    return cross-fitted training values that differ from ``transform(X)``.
+    """
     _params = ("transformers", "remainder")
 
     def __init__(self, transformers, *, remainder="drop"):
@@ -51,28 +55,31 @@ class ColumnTransformer(_Transformer):
         n_cols = arr.shape[1]
         used = set()
         blocks = []
-        self.transformers_ = []
+        fitted = []
         for name, trans, cols in self.transformers:
             idx = self._col_indices(arr, cols)
             used.update(idx)
             if trans == "drop":
-                self.transformers_.append((name, trans, idx))
+                fitted.append((name, trans, idx))
                 continue
             sub = self._select(arr, idx)
             if trans == "passthrough":
                 out = sub
             else:
+                trans = _fresh_estimator(trans)
                 out = np.asarray(trans.fit_transform(sub, y))
                 if out.ndim == 1:
                     out = out[:, None]
             blocks.append(out)
-            self.transformers_.append((name, trans, idx))
+            fitted.append((name, trans, idx))
         rem = [j for j in range(n_cols) if j not in used]
         if rem and self.remainder == "passthrough":
             blocks.append(arr[:, rem])
+        result = np.hstack(blocks) if blocks else np.empty((len(arr), 0))
+        self.transformers_ = fitted
         self._remainder_cols = rem
         self.n_features_in_ = n_cols
-        return np.hstack(blocks) if blocks else np.empty((len(arr), 0))
+        return result
 
     def transform(self, X):
         arr = np.asarray(X)

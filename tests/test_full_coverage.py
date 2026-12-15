@@ -229,6 +229,57 @@ def test_ferro_trees_and_ensembles():
     assert rte.transform(X).shape[0] == 40
 
 
+@pytest.mark.parametrize("method", ["fit", "fit_transform"])
+def test_column_transformer_reused_scaler_fits_each_branch_independently(method):
+    from sklearn.compose import ColumnTransformer
+    from sklearn.preprocessing import StandardScaler
+
+    def branches(scaler):
+        return [("a", scaler, [0]), ("b", scaler, [1])]
+
+    template = sr.StandardScaler()
+    model = sr.ColumnTransformer(branches(template))
+    ref = ColumnTransformer(branches(StandardScaler()))
+    x = np.array([[0., 10.], [2., 14.]])
+    for shift in ([0., 0.], [17., -32.]):
+        train = x + shift
+        query = np.array([[1., 12.], [-1., 16.]]) + shift
+        actual = getattr(model, method)(train)
+        expected = getattr(ref, method)(train)
+        if method == "fit_transform":
+            np.testing.assert_allclose(actual, expected)
+        np.testing.assert_allclose(model.transform(query), ref.transform(query))
+        np.testing.assert_allclose(model.transform(train), ref.transform(train))
+        assert model.transformers_[0][1] is not model.transformers_[1][1]
+        assert not hasattr(template, "n_features_in_")
+
+    # A bad second branch must not replace the first fitted branch.
+    with pytest.raises(IndexError):
+        model.fit(x[:, :1])
+    np.testing.assert_allclose(model.transform(query), ref.transform(query))
+
+
+def test_column_transformer_keeps_cross_fitted_values_and_branch_order():
+    from sklearn.compose import ColumnTransformer
+    from sklearn.model_selection import KFold
+    from sklearn.preprocessing import TargetEncoder
+
+    def branches(encoder):
+        return [("keep", "passthrough", [2]), ("omit", "drop", [1]), ("mean", encoder, [0])]
+
+    x = np.array([[0, 10, 1, 4], [1, 11, 2, 5], [0, 12, 3, 6], [1, 13, 4, 7]])
+    y = np.array([1., 2., 7., 8.])
+    cfg = dict(cv=KFold(2), target_type="continuous", smooth=0.)
+    template = sr.TargetEncoder(**cfg).fit(x[:, :1], -y)
+    model = sr.ColumnTransformer(branches(template), remainder="passthrough")
+    ref = ColumnTransformer(branches(TargetEncoder(**cfg)), remainder="passthrough")
+    training = model.fit_transform(x, y)
+    np.testing.assert_allclose(training, ref.fit_transform(x, y))
+    np.testing.assert_allclose(model.transform(x), ref.transform(x))
+    assert not np.array_equal(training[:, 1], model.transform(x)[:, 1])
+    assert template.target_mean_ == -y.mean()
+
+
 def test_meta_estimators_and_composers():
     rng = np.random.default_rng(11)
     X = rng.normal(size=(45, 4))

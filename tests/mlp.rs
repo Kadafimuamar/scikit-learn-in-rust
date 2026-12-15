@@ -143,6 +143,30 @@ fn flat_loss_at_zero_tolerance_is_not_a_stall() {
     }
     .fit(&x, &y)
     .unwrap();
-    assert_eq!(fit.loss_curve(), [0.5; 12]);
+    assert!(fit.loss_curve()[0] > 0.6);
+    assert_eq!(fit.loss_curve()[1..], [0.5; 11]);
     assert_eq!(fit.predict(&x).unwrap(), array![2., 2., 2., 2.]);
+}
+
+#[test]
+fn short_last_batch_counts_once_and_uses_its_own_starting_bias() {
+    // Zero inputs, no penalty and a unit step set the bias to each batch's
+    // mean. The second epoch starts at 5, then moves to 2 and back to 5.
+    let x = array![[0.], [0.], [0.]];
+    let fit = MLPRegressor {
+        options: MlpOptions {
+            hidden_layer_sizes: vec![],
+            alpha: 0.,
+            learning_rate: 1.,
+            batch_size: 2,
+            max_iter: 2,
+            tol: None,
+            shuffle: false,
+            ..Default::default()
+        },
+    }
+    .fit(&x, &array![1., 3., 5.])
+    .unwrap();
+    assert_eq!(fit.layers()[0].biases[0], 5.);
+    assert_eq!(fit.loss_curve()[1], (4. * 4. + 2. * 2. + 3. * 3.) / 6.);
 }

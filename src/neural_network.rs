@@ -149,54 +149,40 @@ impl Network {
         activations
     }
 
-    // Evaluate the final parameters of the epoch, without storing activations
-    // for the entire dataset or computing another round of gradients.
-    fn loss(&self, x: &Matrix, y: &Matrix, classification: bool) -> f64 {
-        let n = x.nrows() as f64;
-        let mut loss = 0.;
-        let size = self.options.batch_size.min(x.nrows());
-        for (bx, by) in x
-            .axis_chunks_iter(Axis(0), size)
-            .zip(y.axis_chunks_iter(Axis(0), size))
-        {
-            let outputs = self.forward(bx, false);
-            let output = outputs.last().unwrap();
-            if classification {
-                // Compute cross entropy from logits, even for saturated probabilities.
-                for (z, target) in output.rows().into_iter().zip(by.rows()) {
-                    let max = z.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                    let log_sum = z.iter().map(|v| (v - max).exp()).sum::<f64>().ln();
-                    for (&v, &t) in z.iter().zip(target) {
-                        if t != 0. {
-                            loss += t * ((max - v) + log_sum);
-                        }
-                    }
-                }
-            } else {
-                for (a, b) in output.iter().zip(by) {
-                    loss += 0.5 * (a - b).powi(2);
-                }
-            }
+    // Score the very same activations and weights used by the gradient.
+    // Clipping is for reporting log loss only, never for the softmax update.
+    fn batch_loss(&self, output: &Matrix, y: ArrayView2<'_, f64>, classification: bool) -> f64 {
+        let n = output.nrows() as f64;
+        let pairs = output.iter().zip(y);
+        let data = if classification {
+            -pairs
+                .filter(|&(_, &target)| target != 0.)
+                .map(|(&p, &target)| target * p.clamp(f64::EPSILON, 1. - f64::EPSILON).ln())
+                .sum::<f64>()
+                / n
+        } else {
+            0.5 * (pairs.map(|(a, b)| (a - b).powi(2)).sum::<f64>() / n)
+        };
+        if self.options.alpha == 0. {
+            return data;
         }
-        loss /= n;
-        loss += self
+        let squared_norm = self
             .layers
             .iter()
             .map(|l| l.weights.iter().map(|v| v * v).sum::<f64>())
-            .sum::<f64>()
-            * self.options.alpha
-            / (2. * n);
-        loss
+            .sum::<f64>();
+        data + (0.5 * self.options.alpha) * squared_norm / n
     }
 
-    fn gradient(
+    fn backprop(
         &self,
         x: ArrayView2<'_, f64>,
         y: ArrayView2<'_, f64>,
         classification: bool,
-    ) -> Vec<Layer> {
+    ) -> (f64, Vec<Layer>) {
         let mut acts = self.forward(x, classification);
         let mut delta = acts.pop().unwrap();
+        let loss = self.batch_loss(&delta, y, classification);
         delta -= &y;
         let n = x.nrows() as f64;
         let mut gradients = Vec::with_capacity(self.layers.len());
@@ -218,12 +204,13 @@ impl Network {
             }
         }
         gradients.reverse();
-        gradients
+        (loss, gradients)
     }
 
     fn train(&mut self, x: &Matrix, y: &Matrix, classification: bool) -> Result<()> {
         let mut ids = Vec::new();
         for _ in 0..self.options.max_iter {
+            let mut total = 0.;
             if self.options.shuffle {
                 // Start each epoch from canonical row order, including after continuation.
                 ids.clear();
@@ -232,20 +219,26 @@ impl Network {
             }
             for start in (0..x.nrows()).step_by(self.options.batch_size) {
                 let rows = start..start.saturating_add(self.options.batch_size).min(x.nrows());
-                let gradients = if self.options.shuffle {
+                let count = rows.len();
+                let (loss, gradients) = if self.options.shuffle {
                     let batch = &ids[rows];
-                    self.gradient(
+                    self.backprop(
                         x.select(Axis(0), batch).view(),
                         y.select(Axis(0), batch).view(),
                         classification,
                     )
                 } else {
-                    self.gradient(
+                    self.backprop(
                         x.slice_axis(Axis(0), rows.clone().into()),
                         y.slice_axis(Axis(0), rows.into()),
                         classification,
                     )
                 };
+                // The final batch may be shorter than batch_size.
+                total += loss * count as f64;
+                if !total.is_finite() {
+                    return Err("non-finite MLP loss during training");
+                }
                 for (layer, grad) in self.layers.iter_mut().zip(gradients) {
                     layer
                         .weights
@@ -263,10 +256,7 @@ impl Network {
                     return Err("non-finite MLP parameters during training");
                 }
             }
-            let loss = self.loss(x, y, classification);
-            if !loss.is_finite() {
-                return Err("non-finite MLP loss during training");
-            }
+            let loss = total / x.nrows() as f64;
             self.loss_curve.push(loss);
             if let Some(patience) = &mut self.patience
                 && patience.observe(loss) > self.options.n_iter_no_change
@@ -354,6 +344,7 @@ impl MlpRegressorFit {
     pub fn layers(&self) -> &[Layer] {
         &self.network.layers
     }
+    /// Row-weighted mean of the pre-update batch losses for each epoch.
     pub fn loss_curve(&self) -> &[f64] {
         &self.network.loss_curve
     }
@@ -431,6 +422,7 @@ impl MlpClassifierFit {
     pub fn layers(&self) -> &[Layer] {
         &self.network.layers
     }
+    /// Row-weighted mean of the pre-update batch losses for each epoch.
     pub fn loss_curve(&self) -> &[f64] {
         &self.network.loss_curve
     }
@@ -455,7 +447,6 @@ mod tests {
                     hidden_layer_sizes: vec![3],
                     activation,
                     alpha: 0.2,
-                    batch_size: 2, // exercise a partial final batch in the loss
                     ..Default::default()
                 };
                 let mut net = Network::new(2, 2, &options);
@@ -464,7 +455,11 @@ mod tests {
                 } else {
                     array![[0.1, 0.3], [-0.2, 0.5], [0.4, -0.1]]
                 };
-                let grad = net.gradient(x.view(), y.view(), classification);
+                let (_, grad) = net.backprop(x.view(), y.view(), classification);
+                let loss = |net: &Network| {
+                    let output = net.forward(x.view(), classification).pop().unwrap();
+                    net.batch_loss(&output, y.view(), classification)
+                };
                 let eps = 1e-6;
                 for (i, g) in grad.iter().enumerate() {
                     for k in 0..net.layers[i].weights.len() {
@@ -473,17 +468,17 @@ mod tests {
                             k % net.layers[i].weights.ncols(),
                         );
                         net.layers[i].weights[[r, c]] += eps;
-                        let plus = net.loss(&x, &y, classification);
+                        let plus = loss(&net);
                         net.layers[i].weights[[r, c]] -= 2. * eps;
-                        let minus = net.loss(&x, &y, classification);
+                        let minus = loss(&net);
                         net.layers[i].weights[[r, c]] += eps;
                         assert!(((plus - minus) / (2. * eps) - g.weights[[r, c]]).abs() < 1e-7);
                     }
                     for k in 0..net.layers[i].biases.len() {
                         net.layers[i].biases[k] += eps;
-                        let plus = net.loss(&x, &y, classification);
+                        let plus = loss(&net);
                         net.layers[i].biases[k] -= 2. * eps;
-                        let minus = net.loss(&x, &y, classification);
+                        let minus = loss(&net);
                         net.layers[i].biases[k] += eps;
                         assert!(((plus - minus) / (2. * eps) - g.biases[k]).abs() < 1e-7);
                     }
@@ -512,10 +507,9 @@ mod tests {
         net.layers[0].biases = array![1000., -1000.];
         let x = array![[1.]];
         let y = array![[0., 1.]];
-        let loss = net.loss(&x, &y, true);
-        let grad = net.gradient(x.view(), y.view(), true);
-        assert!((loss - 2000.).abs() < 1e-10);
-        assert!(grad[0].biases.iter().all(|v| v.is_finite()));
+        let (loss, grad) = net.backprop(x.view(), y.view(), true);
+        assert_eq!(loss, -f64::EPSILON.ln());
+        assert_eq!(grad[0].biases, array![1., -1.]);
         assert_eq!(
             net.forward(x.view(), true).last().unwrap(),
             &array![[1., 0.]]

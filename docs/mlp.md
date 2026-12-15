@@ -16,16 +16,21 @@ for regression and softmax for classification. Glorot uniform initialization
 uses MT19937; logistic hidden activation uses the smaller logistic bound.
 Biases are initialized uniformly as well and are not regularized.
 
-With `shuffle=true` each epoch shuffles row indices, then processes chunks of at most
-`batch_size`; the last chunk may be shorter. Each batch gradient averages its
-data loss and adds `alpha / batch_size` times the weights. The recorded epoch
-loss is the full-data mean plus `alpha * sum(weights²) / (2 * n_samples)`.
+Each epoch processes chunks of at most `batch_size` rows. For a batch of
+`b` rows the gradient uses the average data loss and adds `alpha / b`
+times the weights. The last chunk may be shorter.
+
+`loss_curve()` records the row-weighted mean of the batch losses **before
+each update**, as in scikit-learn 1.10.0. Earlier versions evaluated all
+rows using the final weights of the epoch, which could change when training
+stopped. Each batch includes `alpha * sum(weights²) / (2 * b)` at its own
+starting weights. Only the reported cross-entropy clips probabilities to
+`[f64::EPSILON, 1 − f64::EPSILON]`; the update uses the original softmax.
+
 An epoch stalls when its loss exceeds the best loss minus `tol`; any other
 epoch resets the count, so a tie with `tol=0` is not a stall. As in
 scikit-learn, training stops once more than `n_iter_no_change` consecutive
-epochs stall. Set `tol=None` for exactly `max_iter` epochs. `loss_curve()`
-records post-update full-data losses. scikit-learn's `loss_curve_` starts
-from the initial parameters instead, so its stopping epoch can be one later.
+epochs stall. Set `tol=None` for exactly `max_iter` epochs.
 
 `fit` starts from scratch. Calling `warm_start` on a fitted model runs up to
 another `max_iter` epochs with the original options, retaining parameters,

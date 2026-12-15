@@ -103,12 +103,12 @@ macro_rules! discrete {
                 self.fit_with_classes(x, y, &labels)
             }
 
-            /// Declare sorted, distinct class IDs before the first batch, including
-            /// classes which will only be observed during later calls to `partial_fit`.
+            /// Declare distinct class IDs in any order, including classes that
+            /// first appear in a later batch. Count rows follow sorted class order.
             pub fn fit_with_classes<'a>(
                 &self, x: impl Into<Features<'a>>, y: &Labels, labels: &[usize],
             ) -> Result<DiscreteModel> {
-                DiscreteModel::train(self.options(), x.into(), y, labels, None)
+                DiscreteModel::train(self.options(), x.into(), y, super::declared_classes(labels)?, None)
             }
         }
     };
@@ -150,7 +150,7 @@ impl DiscreteModel {
     /// Compute new counts and weights off to the side, preserving this fit if
     /// input validation or the likelihood calculation fails.
     pub fn partial_fit<'a>(&mut self, x: impl Into<Features<'a>>, y: &Labels) -> Result<()> {
-        *self = Self::train(self.options, x.into(), y, &self.labels, Some(self))?;
+        *self = Self::train(self.options, x.into(), y, self.labels.clone(), Some(self))?;
         Ok(())
     }
 
@@ -158,7 +158,7 @@ impl DiscreteModel {
         options: Options,
         x: Features<'_>,
         y: &Labels,
-        labels: &[usize],
+        labels: Vec<usize>,
         previous: Option<&Self>,
     ) -> Result<Self> {
         let Options {
@@ -168,9 +168,6 @@ impl DiscreteModel {
         } = options;
         if alpha <= 0. || !alpha.is_finite() {
             return Err("alpha must be finite and positive");
-        }
-        if labels.is_empty() || labels.windows(2).any(|p| p[0] >= p[1]) {
-            return Err("expected nonempty sorted, distinct classes");
         }
         let (nrows, width) = x.shape();
         if nrows != y.len() || previous.is_some_and(|m| m.feature_count.ncols() != width) {
@@ -243,7 +240,7 @@ impl DiscreteModel {
         }
         Ok(Self {
             options,
-            labels: labels.to_vec(),
+            labels,
             class_count,
             feature_count,
             class_log_prior: prior,

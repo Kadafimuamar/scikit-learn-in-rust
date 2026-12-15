@@ -116,6 +116,19 @@ def test_log_probabilities_survive_probability_underflow():
     assert_array_equal(model.predict_proba(query), [[0., 1.]])
 
 
+@pytest.mark.parametrize("name", ["BernoulliNB", "MultinomialNB", "ComplementNB", "CategoricalNB"])
+def test_first_declaration_distinguishes_unsorted_and_duplicate_classes(name):
+    x, y = [[1, 0], [0, 1]], [41, 7]
+    for lib in (rust, naive_bayes):
+        with pytest.raises(ValueError):
+            getattr(lib, name)().partial_fit(x, y, classes=[41, 7, 12, 7])
+        model = getattr(lib, name)().partial_fit(x, y, classes=[41, 7, 12])
+        assert_array_equal(model.classes_, [7, 12, 41])
+        assert_array_equal(model.class_count_, [1., 0., 1.])
+        model.partial_fit(x, [12, 12], classes=[7, 12, 41])
+        assert_array_equal(model.class_count_, [1., 2., 1.])
+
+
 @pytest.mark.parametrize("prior", [False, True])
 def test_categorical_minimum_sizes_and_new_categories(prior):
     x = np.array([[0, 0], [0, 3], [2, 2], [1, 2], [1, 2]])

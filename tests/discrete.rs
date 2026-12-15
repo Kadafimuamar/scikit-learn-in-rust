@@ -42,6 +42,34 @@ fn mixed_batches_and_unseen_classes() -> Result<()> {
 }
 
 #[test]
+fn class_order_is_fixed_before_count_allocation() -> Result<()> {
+    let x = array![[0., 1.], [1., 0.]];
+    let y = array![41, 7];
+    let ids = [41, 7, 12];
+    let options = MultinomialNB::default();
+    let mut counts = options.fit_with_classes(&x, &y, &ids)?;
+    let mut categories = CategoricalNB::default().fit_with_classes(&x, &y, &ids)?;
+    assert_eq!(counts.classes(), &[7, 12, 41]);
+    assert_eq!(counts.classes(), categories.classes());
+    assert_eq!(counts.class_count(), &array![1., 0., 1.]);
+    assert_eq!(counts.class_count(), categories.class_count());
+    assert!(counts.partial_fit(&x, &array![12, 19]).is_err());
+    assert!(categories.partial_fit(&x, &array![12, 19]).is_err());
+    counts.partial_fit(&x, &array![12, 12])?;
+    categories.partial_fit(&x, &array![12, 12])?;
+    assert_eq!(counts.class_count(), &array![1., 2., 1.]);
+    assert_eq!(counts.class_count(), categories.class_count());
+    assert!(options.fit_with_classes(&x, &y, &[]).is_err());
+    assert!(options.fit_with_classes(&x, &y, &[41, 7, 41]).is_err());
+    assert!(
+        CategoricalNB::default()
+            .fit_with_classes(&x, &y, &[7])
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn binary_absences_influence_empty_documents() -> Result<()> {
     let train = array![[0., 0.], [0., 1.], [1., 1.], [1., 1.]];
     let y = array![8, 8, 3, 3];

@@ -43,15 +43,15 @@ impl CategoricalNB {
         self.fit_with_classes(x, y, &classes(x, y)?)
     }
 
+    /// Declare distinct class IDs in any order. Counts and probability
+    /// columns follow sorted order, even for classes absent from this batch.
     pub fn fit_with_classes(
         &self,
         x: &Matrix,
         y: &Labels,
         labels: &[usize],
     ) -> Result<CategoricalModel> {
-        if labels.is_empty() || labels.windows(2).any(|p| p[0] >= p[1]) {
-            return Err("expected sorted distinct class IDs");
-        }
+        let labels = super::declared_classes(labels)?;
         if self.alpha <= 0. || !self.alpha.is_finite() {
             return Err("alpha must be finite and positive");
         }
@@ -64,8 +64,8 @@ impl CategoricalNB {
         let mut model = CategoricalModel {
             alpha: self.alpha,
             fit_prior: self.fit_prior,
-            labels: labels.to_vec(),
             class_count: Vector::zeros(labels.len()),
+            labels,
             n_categories,
             counts: vec![BTreeMap::new(); x.ncols()],
         };

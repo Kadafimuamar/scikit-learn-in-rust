@@ -14,6 +14,17 @@ pub use discrete::{BernoulliNB, ComplementNB, DiscreteModel, MultinomialNB};
 #[cfg(feature = "full")]
 pub use ferrolearn_bayes as backend;
 
+// Sort the caller's declaration once, before assigning count rows. A repeated
+// ID would give one label two slots, unlike repeated observations in `y`.
+fn declared_classes(ids: &[usize]) -> Result<Vec<usize>> {
+    let mut labels = ids.to_vec();
+    labels.sort_unstable();
+    if labels.is_empty() || labels.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err("expected a nonempty list of distinct class IDs");
+    }
+    Ok(labels)
+}
+
 fn normalize_log(mut scores: ArrayViewMut1<'_, f64>) -> Result<()> {
     let best = scores[argmax(scores.view())];
     if !best.is_finite() {

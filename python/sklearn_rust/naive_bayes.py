@@ -21,6 +21,8 @@ class _IncrementalNB(_Classifier, _Estimator):
             if classes is None:
                 raise ValueError("Supply classes for the first batch")
             labels, _ = self._labels(classes)
+            if len(labels) != len(classes):
+                raise ValueError("Declare each class only once")
         else:
             labels = self.classes_
             if classes is not None and not np.array_equal(np.unique(classes), labels):

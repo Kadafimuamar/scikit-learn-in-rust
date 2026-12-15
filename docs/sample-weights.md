@@ -40,6 +40,22 @@ deviance and D² at powers −1, 0, 1, 1.5, 2 and 3. See the [recorded run](reli
 [nonnegative weights](../proofs/Kernels.lean) and [signed neighborhoods](../proofs/Neighbors.lean).
 The tests cover floating-point behavior separately.
 
+### Does the type of zero matter?
+
+In the scikit-learn 1.10.0 Python API, yes. `KernelRidge` sends a
+Python float straight to the solver. With `sample_weight=0.0` the
+fitted coefficients are all zero. Integer `0` and a vector of zeros
+go through vector validation and raise `ValueError`. `DBSCAN` accepts
+nonzero scalar weights, including negative ones, and rejects either form
+of scalar zero. The [binding tests](../tests/test_kernels.py) check
+dual coefficients, held-out predictions and failed refits.
+
+Rust makes the distinction explicit. `fit_targets_with_uniform_weight`
+accepts a finite nonnegative scalar. When it is zero, the fit checks
+the inputs and returns zero duals without forming a square kernel.
+`fit_targets` takes an optional weight vector and requires positive mass
+if supplied. Both paths check the query shape and values on prediction.
+
 ## Two million rows
 
 How much does a shared validation step cost? In the [first comparison](profiles/weights-shared.json)
@@ -105,3 +121,34 @@ cargo run --release --locked -p sklearn-bench --example sample_weight -- \
 
 For the zero batch, start with a build that rejects zero vectors, use a
 fresh output path and append `--zero` to the comparison command.
+
+## Predicting after a zero fit
+
+With 65,536 training rows, 512 queries, four features and two targets,
+the usual linear projection evaluates 33,554,432 pairs in small blocks.
+When every dual coefficient is zero, the answer is already known. A
+scan can replace all those blocks. Rust callers can edit the coefficients
+after fitting, so the check runs on every prediction.
+
+| Coefficients | Before → after, ms | Peak RSS, MiB | Faster pairs |
+| --- | ---: | ---: | ---: |
+| All zero | 85.015 → 0.0094 | 9.36 → 8.10 | 6/6 |
+| Last row, second target only | 84.860 → 84.491 | 9.36 → 9.34 | 4/6 |
+| Dense | 84.957 → 84.525 | 9.38 → 9.36 | 5/6 |
+
+The saving applies to **all-zero** coefficients. The two edited controls
+still take the ordinary path; their timing differences were below 1% and
+extra RSS over the input baseline rose by 0.023 MiB. All 36 fresh workers
+agreed on the 1,024 output values for their case, checked against the
+reassociated product `query · (trainᵀ · dual)` with exact small integers.
+The [measurements](profiles/kernel-projection-zero.json) compare `189c6a1`
+and `30f5489` with the same host, alternating order, thread count, rounds
+and repeats as above. Timing covers prediction only.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example kernel_projection -- \
+  --save-worker target/projection-control
+cargo run --release --locked -p sklearn-bench --example kernel_projection -- \
+  --baseline target/projection-control --rows 65536 --threads 1 \
+  --rounds 6 --repeats 7 --output target/projection.json
+```

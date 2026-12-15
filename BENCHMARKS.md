@@ -219,6 +219,10 @@ pass. [Compare two million rows](docs/sample-weights.md#two-million-rows)
 with mixed weights, one contributor or none. The last case uses a separate
 control that already rejects all-zero vectors before fitting.
 
+[`kernel_projection`](docs/sample-weights.md#predicting-after-a-zero-fit)
+measures held-out prediction after a scalar-zero fit and after editing
+one or all coefficient rows. All three cases check the exact product.
+
 ### Opt-in public datasets
 
 ```sh

@@ -1,22 +1,13 @@
 use crate::{Result, Vector};
 
-/// Constraints beyond one finite weight per sample. Estimators normalize
-/// their weights differently, so scaling stays at each call site.
 #[derive(Clone, Copy)]
 pub(crate) struct Rules {
-    /// scikit-learn accepts negative weights in many estimators, but most
-    /// solvers here take square roots or treat weights as probabilities.
     pub negative: bool,
-    /// A streaming batch may add rows without adding mass.
     pub zero_mass: bool,
-    /// Reject a total that overflows. Sites that divide by the sum need
-    /// this; sites that first divide by the largest weight do not.
     pub finite_total: bool,
 }
 
 impl Rules {
-    /// scikit-learn's default of rejecting all-zero weights, plus the
-    /// nonnegativity this crate requires.
     pub const POSITIVE: Self = Self {
         negative: false,
         zero_mass: false,
@@ -28,8 +19,6 @@ impl Rules {
     };
 }
 
-/// Returns the total weight, or `n` without weights. The total is only
-/// guaranteed finite under [`Rules::finite_total`].
 pub(crate) fn check(w: Option<&Vector>, n: usize, rules: Rules) -> Result<f64> {
     let Some(w) = w else {
         return Ok(n as f64);

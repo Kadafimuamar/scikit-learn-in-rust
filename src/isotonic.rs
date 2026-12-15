@@ -111,8 +111,6 @@ fn pool(stack: &mut Vec<Block>, mut next: Block, increasing: bool) -> Result<()>
     Ok(())
 }
 
-// Block merges check their own sums, so an overflowing total is only an
-// error once two such blocks pool.
 fn validate(y: &Vector, weights: Option<&Vector>) -> Result<()> {
     if y.is_empty() || y.iter().any(|v| !v.is_finite()) {
         return Err("expected finite nonempty targets");

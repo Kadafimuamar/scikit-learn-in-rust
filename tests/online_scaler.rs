@@ -1,5 +1,5 @@
 use ndarray::s;
-use sklearn_rust::{Axis, Result, Vector, array, preprocessing::StandardScaler};
+use sklearn_rust::{Axis, Matrix, Result, Vector, array, preprocessing::StandardScaler};
 
 fn close(actual: &Vector, expected: &Vector) {
     assert_eq!(actual.len(), expected.len());
@@ -138,6 +138,107 @@ fn rejected_rows_leave_moments_and_output_untouched() -> Result<()> {
     }
     scaler.partial_fit_one(&[5., 1.25])?;
     assert_eq!(scaler.mean(), &array![3., 0.75]);
+    Ok(())
+}
+
+#[test]
+fn the_smallest_divisor_accepts_the_last_finite_result_but_not_its_successor() -> Result<()> {
+    let tiny = 2_f64.powi(-537);
+    let scaler = StandardScaler::fit(&array![[-2., -tiny], [2., tiny]])?;
+    assert_eq!(scaler.scale(), array![2., tiny]);
+    let largest = f64::MAX * tiny;
+    let mut out = [0.; 2];
+    scaler.transform_one_into(&[f64::MAX, -largest], &mut out)?;
+    assert_eq!(out, [f64::MAX / 2., -f64::MAX]);
+    for value in [largest.next_up(), -largest.next_up()] {
+        assert_eq!(
+            scaler.transform_one_into(&[1., value], &mut out),
+            Err("standardization overflow")
+        );
+        assert_eq!(out, [f64::MAX / 2., -f64::MAX]);
+    }
+    Ok(())
+}
+
+#[test]
+fn narrow_and_wide_rows_commit_only_after_the_last_feature_passes() -> Result<()> {
+    for width in [1, 8, 16, 17, 97] {
+        let x = Matrix::from_shape_fn((2, width), |(i, _)| if i == 0 { -0.25 } else { 0.25 });
+        let fit = StandardScaler::fit(&x)?;
+        let mut probe = Vector::from_shape_fn(width, |i| i as f64 + 0.5);
+        let mut out = Vector::from_elem(width * 2, -7.);
+        for bad in [f64::MAX, f64::NAN, f64::NEG_INFINITY] {
+            probe[width - 1] = bad;
+            assert!(
+                fit.transform_one_into(probe.view(), out.slice_mut(s![..;-2]))
+                    .is_err()
+            );
+            assert!(out.iter().all(|&v| v == -7.));
+            let mut updated = fit.clone();
+            assert!(
+                updated
+                    .partial_fit(&probe.clone().insert_axis(Axis(0)))
+                    .is_err()
+            );
+            same_state(&updated, &fit);
+        }
+        probe[width - 1] = 5.;
+        fit.transform_one_into(probe.view(), out.slice_mut(s![..;-2]))?;
+        assert_eq!(out.slice(s![..;-2]), &probe * 4.);
+        assert!(out.slice(s![..;2]).iter().all(|&v| v == -7.));
+    }
+    Ok(())
+}
+
+#[test]
+fn nonfinite_samples_and_overflow_in_late_chunks_are_distinct_and_atomic() -> Result<()> {
+    // More than two chunks, with only one row in the last one.
+    let mut x = Matrix::ones((8193, 16));
+    let seed = StandardScaler::fit_one(&[2.; 16])?;
+    let mut fit = seed.clone();
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX] {
+        x[[8192, 15]] = bad;
+        let expected = if bad.is_finite() {
+            "feature moments overflow"
+        } else {
+            "X must be finite"
+        };
+        assert_eq!(fit.partial_fit(&x), Err(expected));
+        same_state(&fit, &seed);
+    }
+    x[[0, 1]] = f64::NAN;
+    assert_eq!(fit.partial_fit(&x), Err("X must be finite"));
+    same_state(&fit, &seed);
+    Ok(())
+}
+
+#[test]
+fn bulk_standardization_matches_single_rows_across_memory_layouts() -> Result<()> {
+    let m = 1e15;
+    let fit = StandardScaler::fit(&array![
+        [m - 0.25, -5., 1., 1.5],
+        [m + 0.25, -5., -3., 2.5],
+        [m - 0.25, -5., 4., 3.5],
+        [m + 0.25, -5., 2., 4.5],
+    ])?;
+    for n in [3, 12_401] {
+        let data = Matrix::from_shape_fn((n, 4), |(i, j)| {
+            let v = ((17 * i + j) % 127) as f64 / 8.;
+            if j == 0 { m + v } else { v }
+        });
+        let expected = fit.transform(&data)?;
+        let transposed = data.t().as_standard_layout().into_owned().reversed_axes();
+        let reversed = transposed.slice_move(s![..;-1, ..]);
+        assert_eq!(fit.transform(&reversed)?, expected.slice(s![..;-1, ..]));
+        let mut in_place = reversed.clone();
+        fit.transform_inplace(&mut in_place)?;
+        assert_eq!(in_place, expected.slice(s![..;-1, ..]));
+        let mut row = [0.; 4];
+        for i in 0..n {
+            fit.transform_one_into(data.row(i), &mut row)?;
+            assert_eq!(expected.row(i), ndarray::ArrayView1::from(&row[..]));
+        }
+    }
     Ok(())
 }
 

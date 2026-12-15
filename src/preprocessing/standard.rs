@@ -1,6 +1,6 @@
 //! Incremental standardization. Keep moments separate from the choice of divisor.
-use crate::{Axis, Matrix, Result, Vector, check, linear_model::LinearModel};
-use ndarray::{ArrayView1, ArrayViewMut1};
+use crate::{Axis, Matrix, Result, Vector, check, check_shape, linear_model::LinearModel};
+use ndarray::{ArrayView1, ArrayViewMut1, Zip};
 use rayon::prelude::*;
 
 /// Running per-feature means and population variances.
@@ -71,7 +71,17 @@ impl StandardScaler {
     }
 
     pub fn fit(x: &Matrix) -> Result<Self> {
-        check(x, x.ncols())?;
+        check_shape(x, x.ncols())?;
+        // NaN or infinity necessarily makes a chunk mean non-finite. The
+        // moment checks below catch both; only rescan on failure to distinguish
+        // bad input from overflow on finite values.
+        Self::fit_chunks(x).or_else(|_| {
+            check(x, x.ncols())?;
+            Err("feature moments overflow")
+        })
+    }
+
+    fn fit_chunks(x: &Matrix) -> Result<Self> {
         let rows = (65536 / x.ncols()).max(1);
         let parts: Vec<_> = x
             .axis_chunks_iter(Axis(0), rows)
@@ -80,7 +90,7 @@ impl StandardScaler {
                 let mean = chunk.mean_axis(Axis(0)).unwrap();
                 let mut m2 = Vector::zeros(chunk.ncols());
                 for row in chunk.rows() {
-                    ndarray::Zip::from(&mut m2)
+                    Zip::from(&mut m2)
                         .and(row)
                         .and(&mean)
                         .for_each(|sum, &v, &m| *sum += (v - m).powi(2));
@@ -142,16 +152,18 @@ impl StandardScaler {
                 old_m2 + m2(j) + weight * delta.powi(2),
             )
         };
-        // Preflight every feature, then recompute rather than allocate scratch
-        // vectors or leave a partial update on a late overflow.
+        // A nonfinite input mean also makes the combined moments nonfinite.
+        // Keep the common path branch-free and diagnose only rejected rows.
+        let mut finite = true;
         for j in 0..mean.len() {
-            if !mean[j].is_finite() {
+            let (m, s) = combine(j, self.mean[j], self.m2[j]);
+            finite &= m.is_finite() & s.is_finite();
+        }
+        if !finite {
+            if mean.iter().any(|v| !v.is_finite()) {
                 return Err("X must be finite");
             }
-            let (m, s) = combine(j, self.mean[j], self.m2[j]);
-            if !m.is_finite() || !s.is_finite() {
-                return Err("feature moments overflow");
-            }
+            return Err("feature moments overflow");
         }
         Ok(move || {
             for j in 0..mean.len() {
@@ -162,6 +174,9 @@ impl StandardScaler {
     }
 
     pub fn partial_fit(&mut self, x: &Matrix) -> Result<()> {
+        if x.nrows() == 1 && x.ncols() == self.mean.len() {
+            return self.partial_fit_one(x.row(0));
+        }
         self.merge(&Self::fit(x)?)
     }
 
@@ -191,13 +206,13 @@ impl StandardScaler {
         self.count
     }
 
-    fn feature_scale(&self, j: usize) -> f64 {
+    fn divisor(&self, mean: f64, m2: f64) -> f64 {
         let n = self.count as f64;
-        let variance = self.m2[j] / n;
+        let variance = m2 / n;
         // scikit-learn's _is_constant_feature: bound the error of the
         // two-pass variance estimate. Never replace the stored scatter.
         let eps = n * f64::EPSILON;
-        if variance <= eps * variance + (eps * self.mean[j]).powi(2) {
+        if variance <= eps * variance + (eps * mean).powi(2) {
             1.
         } else {
             variance.sqrt()
@@ -208,7 +223,9 @@ impl StandardScaler {
     /// variance is indistinguishable from zero at the current mean and count.
     /// These features are still centered and retain their measured variance.
     pub fn scale(&self) -> Vector {
-        Vector::from_shape_fn(self.mean.len(), |j| self.feature_scale(j))
+        Zip::from(&self.mean)
+            .and(&self.m2)
+            .map_collect(|&mean, &m2| self.divisor(mean, m2))
     }
 
     /// Express a linear prediction fitted on `self`'s standardized features in
@@ -237,8 +254,8 @@ impl StandardScaler {
         let mut intercept = model.intercept;
         let mut correction = 0.;
         for (j, &w) in model.coef.iter().enumerate() {
-            let scale = self.feature_scale(j);
-            let next_scale = next.feature_scale(j);
+            let scale = self.divisor(self.mean[j], self.m2[j]);
+            let next_scale = next.divisor(next.mean[j], next.m2[j]);
             // Divide first to preserve identity even for extreme weights.
             // Reorder if the ratio alone overflows or loses precision.
             let rescale = |value: f64| {
@@ -295,25 +312,42 @@ impl StandardScaler {
         if row.len() != self.mean.len() || out.len() != row.len() {
             return Err("row and output must match the feature count");
         }
-        let standardize = |j: usize| (row[j] - self.mean[j]) / self.feature_scale(j);
-        for j in 0..row.len() {
-            if !row[j].is_finite() {
-                return Err("X must be finite");
-            }
-            if !standardize(j).is_finite() {
-                return Err("standardization overflow");
+        // The smallest possible divisor is sqrt(the least positive f64) =
+        // 2^-537. Multiplying MAX by that power of two is exact. Only larger
+        // differences need an actual division to rule out overflow before
+        // writing to the caller's buffer. NaN also fails the <= check.
+        let limit = f64::MAX * f64::from_bits(1).sqrt();
+        let centered = Zip::from(row).and(&self.mean);
+        let safe = centered.fold(true, |ok, &x, &m| ok & ((x - m).abs() <= limit));
+        let standardize = |x: f64, m: f64, m2: f64| (x - m) / self.divisor(m, m2);
+        if !safe {
+            for (j, &x) in row.iter().enumerate() {
+                if !x.is_finite() {
+                    return Err("X must be finite");
+                }
+                if !standardize(x, self.mean[j], self.m2[j]).is_finite() {
+                    return Err("standardization overflow");
+                }
             }
         }
-        for (j, value) in out.iter_mut().enumerate() {
-            *value = standardize(j);
-        }
+        Zip::from(&mut out)
+            .and(row)
+            .and(&self.mean)
+            .and(&self.m2)
+            .for_each(|v, &x, &m, &m2| *v = standardize(x, m, m2));
         Ok(())
     }
 
     pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
-        let mut out = x.clone();
-        self.transform_inplace(&mut out)?;
-        Ok(out)
+        check(x, self.mean.len())?;
+        let scale = self.scale();
+        let values = Zip::from(x).and_broadcast(&self.mean).and_broadcast(&scale);
+        let standardize = |&v: &f64, &mean: &f64, &scale: &f64| (v - mean) / scale;
+        Ok(if x.len() < 16_384 {
+            values.map_collect(standardize)
+        } else {
+            values.par_map_collect(standardize)
+        })
     }
 
     pub fn transform_inplace(&self, x: &mut Matrix) -> Result<()> {

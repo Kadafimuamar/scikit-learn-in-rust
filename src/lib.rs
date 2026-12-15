@@ -76,10 +76,15 @@ fn finite_matrix(x: ndarray::ArrayView2<'_, f64>) -> bool {
     }
 }
 
-fn check(x: &Matrix, width: usize) -> Result<()> {
+fn check_shape(x: &Matrix, width: usize) -> Result<()> {
     if x.is_empty() || x.ncols() != width {
         return Err("expected non-empty X with matching feature count");
     }
+    Ok(())
+}
+
+fn check(x: &Matrix, width: usize) -> Result<()> {
+    check_shape(x, width)?;
     if !finite_matrix(x.view()) {
         return Err("X must be finite");
     }

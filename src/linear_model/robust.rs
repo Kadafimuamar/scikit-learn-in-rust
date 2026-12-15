@@ -38,6 +38,8 @@ fn median(values: &mut [f64]) -> f64 {
 #[derive(Clone, Copy, Debug)]
 pub struct TheilSenRegressor {
     pub max_subpopulation: usize,
+    /// Direct sampling uses all 64 bits. Sampled NumPy permutations require
+    /// `0..=u32::MAX`. Exhaustive enumeration ignores the seed.
     pub seed: u64,
 }
 

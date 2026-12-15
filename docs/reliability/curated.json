@@ -100,6 +100,16 @@
           "status": "passed",
           "test": "frozen_lloyd_centers_and_later_distances",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference seed_reference",
+          "date": "2026-12-16",
+          "options": "Five clusters, six CSR features and a single k-means++ start. Compare centers (rtol 1e-11, atol 1e-12) and all 257 held-out labels at seeds 0, 1 and 2³²−1. Reject 2³², 2³²+1 and 2⁶⁴−1.",
+          "report": "docs/reliability/runs/seeds-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "kmeans_seed_boundaries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "source": [
@@ -107,6 +117,7 @@
       ],
       "tests": [
         "tests/cluster.rs",
+        "benchmarks/tests/seed_reference.rs",
         "benchmarks/tests/sensor_reference.rs"
       ],
       "theorems": [
@@ -1876,6 +1887,24 @@
           "name": "row_step_at",
           "path": "proofs/Streaming.lean",
           "scope": "With a fixed step and unique column indices, updating coordinates in order gives the same values as reading each original coefficient."
+        }
+      ]
+    },
+    {
+      "module": "linear_model",
+      "name": "TheilSenRegressor",
+      "source": ["src/linear_model/robust.rs"],
+      "tests": ["tests/linear.rs", "tests/test_robust.py", "benchmarks/tests/seed_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference seed_reference",
+          "date": "2026-12-16",
+          "options": "Six features, outliers every eleventh row, 129 subsets of 12 rows sampled by NumPy-compatible permutations. Compare 257 held-out predictions at seeds 0, 1 and 2³²−1 (atol and rtol 1e-10). Reject 2³², 2³²+1 and 2⁶⁴−1.",
+          "report": "docs/reliability/runs/seeds-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "theil_sen_permutation_seed_boundaries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
     },

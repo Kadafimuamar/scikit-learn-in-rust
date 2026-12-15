@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 73,
-  "unknown_count": 134,
+  "imported_count": 74,
+  "unknown_count": 133,
   "untested_count": 0,
-  "passed_count": 73,
+  "passed_count": 74,
   "failed_count": 0,
   "estimators": [
     {
@@ -208,6 +208,7 @@
       ],
       "tests": [
         "tests/cluster.rs",
+        "benchmarks/tests/seed_reference.rs",
         "benchmarks/tests/sensor_reference.rs"
       ],
       "theorems": [
@@ -227,6 +228,16 @@
           "options": "Fintraffic prefixes of 12 and 24 rows. One Lloyd fit per prefix, initialized at rows 9, 1 and 2, tolerance zero. Check centers, assignments, inertia, later labels, distances and score on 23 and 11 queries.",
           "command": "cargo xtask reference sensor_reference",
           "report": "docs/reliability/runs/sensor-2026-12-15.txt"
+        },
+        {
+          "test": "kmeans_seed_boundaries",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "Five clusters, six CSR features and a single k-means++ start. Compare centers (rtol 1e-11, atol 1e-12) and all 257 held-out labels at seeds 0, 1 and 2³²−1. Reject 2³², 2³²+1 and 2⁶⁴−1.",
+          "command": "cargo xtask reference seed_reference",
+          "report": "docs/reliability/runs/seeds-2026-12-16.txt"
         }
       ],
       "benchmarks": [
@@ -6079,14 +6090,29 @@
       "name": "TheilSenRegressor",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/linear_model/robust.rs"
       ],
-      "tests": [],
+      "tests": [
+        "tests/linear.rs",
+        "tests/test_robust.py",
+        "benchmarks/tests/seed_reference.rs"
+      ],
       "theorems": [],
-      "checks": [],
+      "checks": [
+        {
+          "test": "theil_sen_permutation_seed_boundaries",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4096,
+          "options": "Six features, outliers every eleventh row, 129 subsets of 12 rows sampled by NumPy-compatible permutations. Compare 257 held-out predictions at seeds 0, 1 and 2³²−1 (atol and rtol 1e-10). Reject 2³², 2³²+1 and 2⁶⁴−1.",
+          "command": "cargo xtask reference seed_reference",
+          "report": "docs/reliability/runs/seeds-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {

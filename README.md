@@ -450,8 +450,10 @@ responses share an inlier mask. [Weighted consensus checks →](tests/ransac.rs)
 `TheilSenRegressor` takes the spatial median of many small least-squares
 fits. `TheilSenOptions` controls subset size, intercept and stopping
 tolerance. The native sampler draws small subsets directly; the optional
-`permutation` mode reproduces NumPy's seeded shuffles. Only a bounded
-batch of row indices is held at once.
+`permutation` mode reproduces NumPy's seeded shuffles. Direct sampling
+uses a 64-bit seed, shuffling requires a 32-bit seed, and exhaustive
+enumeration ignores the seed. Only a bounded batch of row indices is
+held at once.
 
 ## 📉 Regression with uncertainty
 
@@ -644,7 +646,8 @@ updates each center with the weighted mean of the rows assigned to it,
 including the weight accumulated in earlier batches. Both accept dense
 and CSR matrices, explicit starting centers, random rows or greedy
 k-means++ initialization. `transform` returns distances to all centers;
-`score` returns negative inertia.
+`score` returns negative inertia. `KMeans` accepts seeds from 0 through
+4,294,967,295, the same range as NumPy's `RandomState`.
 
 ```rust
 use sklearn_rust::{array, cluster::MiniBatchKMeans};

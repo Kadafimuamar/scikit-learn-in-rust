@@ -5,6 +5,7 @@ use sklearn_rust::{
         AlphaGrid, ElasticNet, ElasticNetCV, Lasso, LassoCV, MultiTaskElasticNet,
         MultiTaskElasticNetCV, MultiTaskLasso, MultiTaskLassoCV, PathOptions,
     },
+    model_selection::Split,
 };
 
 fn data() -> (Matrix, Matrix, Vector) {
@@ -212,6 +213,52 @@ fn unequal_folds_use_training_only_means_and_weighted_test_errors() -> Result<()
         .with_tol(1e-11)
         .fit_with_sample_weight(&x, &y, &w)?;
     assert!((&fit.coef - &direct.coef).mapv(f64::abs).sum() < 1e-9);
+    Ok(())
+}
+
+#[test]
+fn reversed_sparse_window_preserves_local_zero_weights_and_implicit_rows() -> Result<()> {
+    use ndarray::s;
+    let (x, y, w) = data();
+    let mut x = x.slice_move(s![..;-1, ..;2]);
+    let y = y.slice_move(s![.., ..;-1]);
+    let w = w.slice_move(s![..;-1]);
+    // The first column is complete only among rows with positive weight.
+    for (i, value) in x.column_mut(0).iter_mut().enumerate() {
+        *value = if w[i] == 0. { 0. } else { 10. + *value };
+    }
+    let rows = Split {
+        train: (0..60).rev().step_by(2).collect(),
+        test: vec![73, 65, 62, 70, 69],
+    };
+    let cfg = MultiTaskLassoCV {
+        options: PathOptions {
+            alphas: AlphaGrid::Fixed(vec![0.03]),
+            tol: 1e-11,
+            ..Default::default()
+        },
+    };
+    let independent = MultiTaskLasso::new()
+        .with_alpha(0.03)
+        .with_tol(1e-11)
+        .fit_with_sample_weight(
+            &x.select(Axis(0), &rows.train),
+            &y.select(Axis(0), &rows.train),
+            &w.select(Axis(0), &rows.train),
+        )?;
+    let residual = independent.predict(&x)? - &y;
+    let expected = rows
+        .test
+        .iter()
+        .map(|&i| w[i] * residual.row(i).dot(&residual.row(i)))
+        .sum::<f64>()
+        / rows.test.iter().map(|&i| w[i]).sum::<f64>()
+        / y.ncols() as f64;
+    let csr = Features::from(&x).to_csr()?;
+    for design in [Features::from(&x), Features::from(&csr)] {
+        let fit = cfg.fit_with_splits(design, &y, std::slice::from_ref(&rows), Some(&w))?;
+        assert!((fit.paths[0].mse[[0, 0]] - expected).abs() < 1e-9);
+    }
     Ok(())
 }
 

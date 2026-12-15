@@ -112,14 +112,36 @@ impl<const ALLOW_NAN: bool> CsrMatrix<ALLOW_NAN> {
         for &j in &self.indices {
             offsets[j + 1] += 1;
         }
+        self.scatter_columns(offsets, 0..self.shape().0)
+    }
+
+    /// Transpose a validated row selection directly into column storage.
+    /// Positions within the selection become the new sorted column indices.
+    pub(crate) fn transpose_rows(&self, rows: &[usize]) -> Self {
+        let mut offsets = vec![0; self.width + 1];
+        for &i in rows {
+            for &j in &self.indices[self.offsets[i]..self.offsets[i + 1]] {
+                offsets[j + 1] += 1;
+            }
+        }
+        self.scatter_columns(offsets, rows.iter().copied())
+    }
+
+    fn scatter_columns(
+        &self,
+        mut offsets: Vec<usize>,
+        rows: impl ExactSizeIterator<Item = usize>,
+    ) -> Self {
+        let width = rows.len();
         for j in 0..self.width {
             offsets[j + 1] += offsets[j];
         }
         let mut next = offsets[..self.width].to_vec();
-        let mut indices = vec![0; self.nnz()];
-        let mut values = vec![0.; self.nnz()];
-        for i in 0..self.shape().0 {
-            for (j, v) in self.row(i) {
+        let nnz = offsets[self.width];
+        let mut indices = vec![0; nnz];
+        let mut values = vec![0.; nnz];
+        for (i, row) in rows.enumerate() {
+            for (j, v) in self.row(row) {
                 let pos = next[j];
                 indices[pos] = i;
                 values[pos] = v;
@@ -127,7 +149,7 @@ impl<const ALLOW_NAN: bool> CsrMatrix<ALLOW_NAN> {
             }
         }
         Self {
-            width: self.shape().0,
+            width,
             offsets,
             indices,
             values,

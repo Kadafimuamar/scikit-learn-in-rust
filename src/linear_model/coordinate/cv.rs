@@ -4,7 +4,6 @@ use crate::{
     Axis, Matrix, Result, Vector,
     csr::Features,
     folds::{Partition, Plan},
-    metrics::pairwise::Basis,
     model_selection::Split,
     parallel::try_map_bounded,
 };
@@ -203,17 +202,13 @@ impl Validation<'_> {
         test: impl Iterator<Item = usize> + Clone,
         grids: &[(f64, Vector)],
     ) -> Result<Vec<f64>> {
-        let mut solver = {
-            let x = Basis::select(self.x, Some(ids))?;
-            let y = self.y.select(Axis(0), ids);
-            let w = self.weight.as_ref().map(|w| w.select(Axis(0), ids));
-            Solver::new(
-                x.view().unwrap(),
-                y.view(),
-                w.as_ref(),
-                self.options.fit_intercept,
-            )?
-        };
+        let mut solver = Solver::fold(
+            self.x,
+            self.y,
+            self.weight.as_ref(),
+            self.options.fit_intercept,
+            ids,
+        )?;
         let initial = (grids.len() > 1).then(|| solver.residual.clone());
         let mut errors = Vec::new();
         for (r, (ratio, alphas)) in grids.iter().enumerate() {

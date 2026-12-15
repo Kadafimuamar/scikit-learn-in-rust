@@ -55,19 +55,44 @@ impl Solver {
             return Err("expected one row of finite targets per observation");
         }
         let w = design::weights(w, n)?;
+        Self::pack(x, y, w, intercept, None)
+    }
+
+    /// Called after `new` has checked the full input and the validation
+    /// plan has checked the indices. Only training weights are normalized.
+    pub(super) fn fold(
+        x: Features<'_>,
+        y: ArrayView2<'_, f64>,
+        w: Option<&Vector>,
+        intercept: bool,
+        rows: &[usize],
+    ) -> Result<Self> {
+        let selected = w.map(|w| Vector::from_iter(rows.iter().map(|&i| w[i])));
+        let w = design::weights(selected.as_ref(), rows.len())?;
+        Self::pack(x, y, w, intercept, Some(rows))
+    }
+
+    fn pack(
+        x: Features<'_>,
+        y: ArrayView2<'_, f64>,
+        w: Option<Vector>,
+        intercept: bool,
+        order: Option<&[usize]>,
+    ) -> Result<Self> {
+        let p = x.shape().1;
         let anchor = intercept.then(|| design::anchor(w.as_ref()));
-        let (residual, target_mean) = design::dense(y, anchor, w.as_ref());
+        let (residual, target_mean) = design::dense(y, order, anchor, w.as_ref());
         let mut norms = Vector::zeros(p);
         let (columns, mean, center) = match x {
             Features::Dense(a) => {
-                let (xt, mean) = design::dense(a.view(), anchor, w.as_ref());
+                let (xt, mean) = design::dense(a.view(), order, anchor, w.as_ref());
                 for (j, col) in xt.rows().into_iter().enumerate() {
                     norms[j] = col.dot(&col);
                 }
                 (Columns::Dense(xt), mean, None)
             }
             Features::Sparse(a) => {
-                let (xt, mean, center) = design::sparse(a, anchor, w, &mut norms);
+                let (xt, mean, center) = design::sparse(a, order, anchor, w, &mut norms);
                 (Columns::Sparse(xt), mean, center)
             }
         };

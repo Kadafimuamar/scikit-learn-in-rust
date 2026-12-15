@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 57,
-  "unknown_count": 150,
+  "imported_count": 59,
+  "unknown_count": 148,
   "untested_count": 0,
-  "passed_count": 57,
+  "passed_count": 59,
   "failed_count": 0,
   "estimators": [
     {
@@ -616,14 +616,34 @@
       "name": "IncrementalPCA",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/decomposition/projection/incremental.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/decompose.rs",
+        "benchmarks/tests/moment_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "corrected_scatter",
+          "scope": "The corrected sum of squared deviations is independent of the center in exact arithmetic. This applies to the feature moments, not the SVD."
+        }
+      ],
+      "checks": [
+        {
+          "test": "incremental_pca_tracks_the_corrected_variance_at_each_boundary",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 6,
+          "options": "One retained component, two features, two rows then four more. Check the population variances of adjacent high-offset readings and a zero-offset control at each boundary, absolute tolerance 1e-18. Does not compare the singular vectors.",
+          "command": "cargo xtask reference moment_reference",
+          "report": "docs/reliability/runs/moments-2026-12-15.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -1864,14 +1884,28 @@
       "name": "VarianceThreshold",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/feature_selection.rs"
       ],
-      "tests": [],
+      "tests": [
+        "tests/preprocess.rs",
+        "benchmarks/tests/moment_reference.rs"
+      ],
       "theorems": [],
-      "checks": [],
+      "checks": [
+        {
+          "test": "variance_mask_uses_ordinary_population_variance_at_a_positive_threshold",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 2,
+          "options": "Two adjacent readings at 1e15 and a zero-offset control. Check ordinary population variances, retained column and transformed values at threshold 0.005.",
+          "command": "cargo xtask reference moment_reference",
+          "report": "docs/reliability/runs/moments-2026-12-15.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -5959,6 +5993,7 @@
       ],
       "tests": [
         "tests/online_gaussian.rs",
+        "benchmarks/tests/moment_reference.rs",
         "benchmarks/tests/online_gaussian_reference.rs",
         "benchmarks/tests/stream_reference.rs",
         "benchmarks/tests/stream_reference/changes/blend.rs",
@@ -5997,6 +6032,16 @@
         }
       ],
       "checks": [
+        {
+          "test": "gaussian_likelihoods_use_deviations_from_the_rounded_mean",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4,
+          "options": "Two classes, one high-offset feature with adjacent readings. Check both posterior probabilities at three probes, absolute tolerance 1e-12. The class variances use deviations from the rounded mean.",
+          "command": "cargo xtask reference moment_reference",
+          "report": "docs/reliability/runs/moments-2026-12-15.txt"
+        },
         {
           "test": "gaussian_probabilities_after_mixed_updates_and_restarts",
           "status": "passed",
@@ -7929,6 +7974,7 @@
       "imported": true,
       "source": [
         "src/preprocessing/standard.rs",
+        "src/preprocessing/standard/moments.rs",
         "src/preprocessing/standard/matrix.rs"
       ],
       "tests": [
@@ -7940,6 +7986,7 @@
         "benchmarks/tests/online_rebase_reference.rs",
         "benchmarks/tests/preprocessing_reference.rs",
         "benchmarks/tests/scaler_precision_reference.rs",
+        "benchmarks/tests/moment_reference.rs",
         "benchmarks/tests/scaler_inverse_reference.rs"
       ],
       "theorems": [
@@ -7972,6 +8019,11 @@
           "path": "proofs/Streaming.lean",
           "name": "scaler_round_trip",
           "scope": "Using the same snapshot to encode and decode a rational score recovers the original reading in exact arithmetic."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "corrected_scatter",
+          "scope": "For an arbitrary finite list of integers, subtracting the residual correction yields a scatter independent of the chosen center, after clearing the denominator."
         }
       ],
       "checks": [
@@ -8044,6 +8096,16 @@
           "options": "Restore three independent three-feature scores after four and eight observations, including constant and near-constant measurements. Compare both storage modes and counts exactly; reject a one-column input.",
           "command": "cargo xtask reference scaler_inverse_reference",
           "report": "docs/reliability/runs/scaler-inverse-2026-12-15.txt"
+        },
+        {
+          "test": "corrected_scaler_scatter_survives_an_unequal_merge",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 6,
+          "options": "Two adjacent values near 1e15 and a zero-offset control with 1:1 and 3:1 frequencies. Compare both fits and an unequal merge with partial_fit, absolute tolerance 1e-18.",
+          "command": "cargo xtask reference moment_reference",
+          "report": "docs/reliability/runs/moments-2026-12-15.txt"
         }
       ],
       "benchmarks": [
@@ -8111,6 +8173,71 @@
           "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
           "report": "docs/benchmarks/report.json",
           "command": "cargo xtask benchmark scale --seed 42 --threads 1 --repeats 7"
+        },
+        {
+          "case": "scale",
+          "revision": "7b391f7",
+          "model": "StandardScaler",
+          "dataset": "Sensor calibration",
+          "train": 2000000,
+          "test": 50000,
+          "features": 16,
+          "seed": 42,
+          "threads": 4,
+          "repeats": 11,
+          "train_prefix": 2000000,
+          "batch_rows": null,
+          "average": null,
+          "fetch": null,
+          "options": "Center and scale, transform held-out rows",
+          "prepare_ms": null,
+          "rust": {
+            "fit": {
+              "median_ms": 5.302792,
+              "peak_mib": 251.484375,
+              "extra_mib": 0.671875
+            },
+            "inference": {
+              "median_ms": 0.13729200000000003,
+              "peak_mib": 264.015625,
+              "extra_mib": 6.234375
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 81.14775,
+              "peak_mib": 623.328125,
+              "extra_mib": 274.765625
+            },
+            "inference": {
+              "median_ms": 0.781667,
+              "peak_mib": 635.59375,
+              "extra_mib": 6.125
+            }
+          },
+          "scores": [
+            {
+              "name": "Max |mean|",
+              "higher_is_better": false,
+              "rust": 0.007352738685909558,
+              "python": 0.007352738685848132,
+              "dummy": null
+            },
+            {
+              "name": "Max |std − 1|",
+              "higher_is_better": false,
+              "rust": 0.005838247889052406,
+              "python": 0.005838247889049297,
+              "dummy": null
+            }
+          ],
+          "output_gap_name": "Max absolute gap",
+          "output_gap": 1.965538842796377e-12,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/scale-2m-corrected.json",
+          "command": "cargo xtask benchmark scale --seed 42 --threads 4 --repeats 11 --train-rows 2000000"
         },
         {
           "case": "scale",

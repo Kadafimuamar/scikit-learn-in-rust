@@ -1,0 +1,10 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+cargo xtask reference moment_reference
+
+running 4 tests
+test corrected_scaler_scatter_survives_an_unequal_merge ... ok
+test gaussian_likelihoods_use_deviations_from_the_rounded_mean ... ok
+test incremental_pca_tracks_the_corrected_variance_at_each_boundary ... ok
+test variance_mask_uses_ordinary_population_variance_at_a_positive_threshold ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s

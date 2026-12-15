@@ -92,6 +92,67 @@ optimized build the 192 control ratios had median 1.0003 and middle half
 0.9972–1.0071. The [raw pairs](profiles/scale-matched.json) also retain
 the slower precision-only build (`348b070`) and executable hashes.
 
+## Can a rounded mean double the variance?
+
+At `m = 1e15`, the next larger `f64` is `m + 0.125`. The midpoint of
+those two numbers cannot be stored: it rounds down to `m`. The squared
+deviations from that rounded mean are `0` and `0.015625`. Their average,
+`0.0078125`, is **twice** the population variance. Try subtracting `m`
+from both inputs first: the midpoint of `0` and `0.125` is representable.
+
+The clue is that the residuals `d = x − mean` do not add up to zero.
+For a block of `n` readings, use
+
+```text
+scatter = sum(d²) − sum(d)² / n
+variance = scatter / n
+         = (0.015625 − 0.125² / 2) / 2 = 0.00390625
+```
+
+The [Lean identity](../proofs/Streaming.lean) proves that this corrected
+scatter is independent of the chosen center in exact arithmetic. The
+[Rust implementation](../src/preprocessing/standard/moments.rs) collects
+both sums in one pass over the deviations, using one extra vector per
+active chunk. It divides first when squaring the sum would overflow.
+Rounding of the means during a later merge is still possible; batch
+boundaries can matter.
+
+Which calculation should an estimator use? The
+[four reference probes](../benchmarks/tests/moment_reference.rs) follow
+scikit-learn 1.10.0. `StandardScaler` and `IncrementalPCA` correct the
+residual sum. `GaussianNB` and dense `VarianceThreshold` use ordinary
+deviations around the rounded mean. A cutoff of `0.005` therefore keeps
+the high-offset feature and drops its zero-offset twin. The scaler’s
+choice of a unit divisor is a separate decision.
+
+```sh
+cargo xtask reference moment_reference
+cargo test --locked --test online_scaler
+```
+
+### What did the extra sum cost?
+
+The [matched release builds](profiles/scale-corrected.json) use the same
+2,000,000 × 16 training matrix, 50,000-row holdout, four threads and
+11 timed calls per fresh process. The first correction cost about a
+millisecond. Adding packed rows as slices avoids setting up an array
+operation for every row while retaining the same order of additions.
+Single columns and strided inputs keep the original reduction.
+
+| Fit comparison | Median times | Median paired ratio | Second faster |
+|---|---:|---:|---:|
+| Original `bc75434` → correction `09cd4e1` | 5.325 → 6.348 ms | 0.84× | 0/4 |
+| Correction `09cd4e1` → packed `7b391f7` | 5.924 → 4.747 ms | 1.25× | 8/8 |
+| Original `bc75434` → packed `7b391f7` | 5.004 → 4.810 ms | 1.04× | 6/8 |
+
+The packed implementation recovered the initial overhead. The smaller
+difference from the original varied across pairs. Both had median fit
+peak RSS of 251.56 MiB and all 800,000 held-out scores matched bit for
+bit. The adjacent-number example above deliberately changes the fitted
+variance; the generated sensors do not expose that rounding error.
+The [separate pinned comparison](reliability/runs/scale-2m-corrected.json)
+found a maximum absolute difference of `1.97e-12` from scikit-learn.
+
 ## Can a score recover the original reading?
 
 Only if you know which scaler produced it. Learn from 8 and 12 °C.

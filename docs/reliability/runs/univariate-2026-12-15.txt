@@ -10,4 +10,4 @@ test top_fifth_count_features ... ok
 test top_five_count_features ... ok
 test unadjusted_count_features ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s

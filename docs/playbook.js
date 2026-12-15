@@ -1771,6 +1771,35 @@ for rule in (SelectKBest(scores, k=2), SelectPercentile(scores, percentile=40)):
     fit = rule.fit([[0, 0, 0, 0, 0]])
     print(fit.get_support(indices=True), fit.transform(test))
 # [1 3] [[20. 40.]] then [0 1] [[10. 20.]]`
+  },
+  {
+    title: "Did the sensor count zero, or did it go offline?",
+    text: "The first sensor reports 10, then goes quiet. A sparse count table treats the empty slot as zero. With readings 10 and 0, the sensor varies. A dense NaN means no observation, so only the 10 remains. The second sensor varies in both tables. The third was constant during training.",
+    try: "Which columns will each mask keep? Compare the restored rows. The last sensor now reads 99, yet both answers end in zero. Why can’t inverse selection recover that reading?",
+    imports: "csr::Features, feature_selection::VarianceThreshold",
+    rust: `let counts = array![[10., 1., 7.], [0., 2., 7.]];
+let sparse = Features::from(&counts).to_csr()?;
+let mut offline = counts;
+offline[[1, 0]] = f64::NAN;
+let test = Features::from(&array![[5., 4., 99.]]).to_csr()?;
+let rule = VarianceThreshold(0.);
+for fit in [rule.fit(&sparse)?, rule.fit(&offline)?] {
+    let z = fit.transform_sparse(&test)?;
+    let row = fit.inverse_transform_sparse(&z)?;
+    println!("{:?}: {}", fit.indices(), row.to_dense());
+} // [0, 1]: [[5, 4, 0]] then [1]: [[0, 4, 0]]`,
+    python: `from scipy.sparse import csr_matrix
+from sklearn_rust.feature_selection import VarianceThreshold
+
+counts = csr_matrix([[10., 1., 7.], [0., 2., 7.]])
+offline = [[10., 1., 7.], [float("nan"), 2., 7.]]
+test = csr_matrix([[5., 4., 99.]])
+for train in (counts, offline):
+    fit = VarianceThreshold().fit(train)
+    z = fit.transform(test)
+    row = fit.inverse_transform(z)
+    print(fit.get_support(indices=True), row.toarray())
+# [0 1] [[5. 4. 0.]] then [1] [[0. 4. 0.]]`
   }
 ];
 

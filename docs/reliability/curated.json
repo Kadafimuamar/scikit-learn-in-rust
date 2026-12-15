@@ -445,7 +445,7 @@
         {
           "command": "cargo xtask reference univariate_reference",
           "date": "2026-12-15",
-          "options": "Generic k_best with k=7 and χ² scoring on three classes and 37 count features. Compare scores, p-values, indices, dense and sparse transforms and dense inverse on 5,003 held-out rows.",
+          "options": "Generic k_best with k=7 and χ² scoring on three classes and 37 count features. Compare scores, p-values, indices, dense and sparse transforms and inverses on 5,003 held-out rows.",
           "report": "docs/reliability/runs/univariate-2026-12-15.txt",
           "samples": 4097,
           "status": "passed",
@@ -532,7 +532,7 @@
         {
           "command": "cargo xtask reference univariate_reference",
           "date": "2026-12-15",
-          "options": "χ², alpha 0.05, three classes and 37 features. Compare statistics, indices, dense and sparse transforms and dense inverse on 5,003 held-out rows.",
+          "options": "χ², alpha 0.05, three classes and 37 features. Compare statistics, indices, dense and sparse transforms and inverses on 5,003 held-out rows.",
           "report": "docs/reliability/runs/univariate-2026-12-15.txt",
           "samples": 4097,
           "status": "passed",
@@ -559,7 +559,7 @@
         {
           "command": "cargo xtask reference univariate_reference",
           "date": "2026-12-15",
-          "options": "Unadjusted χ² tests at alpha 0.05. Three classes and 37 features, dense and CSR. Compare scores, p-values, support, transforms and dense inverse on 5,003 new rows.",
+          "options": "Unadjusted χ² tests at alpha 0.05. Three classes and 37 features, dense and CSR. Compare scores, p-values, support, transforms and inverses on 5,003 new rows.",
           "report": "docs/reliability/runs/univariate-2026-12-15.txt",
           "samples": 4097,
           "status": "passed",
@@ -605,7 +605,7 @@
         {
           "command": "cargo xtask reference univariate_reference",
           "date": "2026-12-15",
-          "options": "Bonferroni χ² tests at alpha 0.05. Compare statistics, indices, dense and sparse transforms and dense inverse on 5,003 held-out rows with 37 count features.",
+          "options": "Bonferroni χ² tests at alpha 0.05. Compare statistics, indices, dense and sparse transforms and inverses on 5,003 held-out rows with 37 count features.",
           "report": "docs/reliability/runs/univariate-2026-12-15.txt",
           "samples": 4097,
           "status": "passed",
@@ -634,7 +634,7 @@
         {
           "command": "cargo xtask reference univariate_reference",
           "date": "2026-12-15",
-          "options": "Five highest χ² scores of 37 features, three classes. Check statistics, indices, dense and sparse transforms and dense inverse on 5,003 independent rows.",
+          "options": "Five highest χ² scores of 37 features, three classes. Check statistics, indices, dense and sparse transforms and inverses on 5,003 independent rows.",
           "report": "docs/reliability/runs/univariate-2026-12-15.txt",
           "samples": 4097,
           "status": "passed",
@@ -671,7 +671,7 @@
         {
           "command": "cargo xtask reference univariate_reference",
           "date": "2026-12-15",
-          "options": "Top 20% of 37 χ² scores, three classes. Compare dense and sparse fits, ordered support, transforms and dense inverse on 5,003 independent rows.",
+          "options": "Top 20% of 37 χ² scores, three classes. Compare dense and sparse fits, ordered support, transforms and inverses on 5,003 independent rows.",
           "report": "docs/reliability/runs/univariate-2026-12-15.txt",
           "samples": 4097,
           "status": "passed",
@@ -735,6 +735,7 @@
       "tests": [
         "tests/preprocess.rs",
         "tests/variance_threshold.rs",
+        "tests/test_feature_selection.py",
         "benchmarks/tests/moment_reference.rs",
         "benchmarks/tests/variance_threshold_reference.rs"
       ],
@@ -750,12 +751,67 @@
           "scope": "A prefix range that already covers the variance certifies that the full range cannot reduce it. Exact integer arithmetic."
         },
         {
+          "name": "observed_scatter",
+          "path": "proofs/Streaming.lean",
+          "scope": "Counting only present observations and zeroing missing contributions gives the same sum and scatter as filtering first, for any chosen integer center."
+        },
+        {
+          "name": "sparse_corrected_scatter",
+          "path": "proofs/Streaming.lean",
+          "scope": "Accounting for implicit zeros in the residual sum and sum of squares gives corrected scatter over the full column. Denominators cleared, integer arithmetic."
+        },
+        {
+          "name": "sparse_projection_inverse",
+          "path": "proofs/Streaming.lean",
+          "scope": "If the column maps are inverses on selected positions, restoring a projected sparse row gives the original retained entries in order."
+        },
+        {
           "name": "projection_blocks",
           "path": "proofs/Streaming.lean",
           "scope": "For a fixed list of valid column indices, projecting blocks of rows and joining them in order gives the same values as projecting all rows together."
         }
       ],
       "checks": [
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Four rows, seven CSR features, four cutoffs. Adjacent readings near 1e15, implicit and stored zeros, full and partial columns. Compare statistics, indices and CSR parts after selection and inverse on four held-out rows.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "sparse_variance_includes_implicit_zeros_and_corrects_rounded_centers",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "8,191 sparse rows with 73 columns including empty rows. Compare exact training statistics and support at three cutoffs and both directions on 513 dense queries.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 8191,
+          "status": "passed",
+          "test": "sparse_empty_rows_and_dense_held_out_inverse",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Four rows, six columns and four cutoffs. Partial and entirely missing features, undefined ranges, constant roundoff, two held-out rows with NaNs and rejection of a nonfinite dense inverse.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "missing_columns_observed_counts_and_held_out_nans",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Three two-row matrices with a missing reading and either a positive infinity, a negative infinity or no variation. Both fits reject each matrix.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 6,
+          "status": "passed",
+          "test": "missing_data_still_rejects_infinite_training_values_and_no_variation",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
         {
           "command": "cargo xtask reference variance_threshold_reference",
           "date": "2026-12-15",

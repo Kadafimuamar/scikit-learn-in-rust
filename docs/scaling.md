@@ -184,6 +184,117 @@ and why a prefix covering every measured variance lets us skip the
 remaining range scan. The proof uses exact integers, given the measured
 variance and bounds.
 
+### Is an absent reading zero?
+
+It depends on what the absence means. Imagine a sensor sends a `10`
+and then falls silent. In a sparse count table an absent entry is a
+**zero**. In a dense table a `NaN` marks a **missing observation**.
+
+| Two rows | Observations used | Mean | Population variance | Statistic at cutoff 0 |
+|---|---|---:|---:|---:|
+| CSR, only the first row stores a 10 | 10, 0 | 5 | 25 | 10 |
+| Dense, second row contains NaN | 10 | 10 | 0 | 0 |
+
+The CSR column survives; the incomplete dense column does not. Both
+selectors need at least one surviving column. An entirely missing dense
+column reports NaN and drops out. There is another subtlety: a single
+NaN makes the range undefined. For `[-10, 10, NaN]` the selector uses the
+observed variance **100**, even at cutoff zero. The fully observed
+`[-10, 10]` instead reports **20**. These rules come from `nanvar`,
+`ptp` and `nanmin` in the pinned reference.
+
+Try **Zero or missing?** in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+Before running the example, predict which mask will turn `[5, 4, 99]`
+into `[0, 4, 0]`. Why does the last reading disappear in both cases?
+
+Fit on training rows only. A new reading can change the output values
+but cannot bring back a dropped sensor. `inverse_transform` puts the
+retained columns back in their original positions and fills the gaps
+with zeros. It cannot recover discarded values. Dense selection passes
+through NaNs; dense inverse needs finite values. This library rejects
+infinities even in discarded columns at transform time. The pinned
+selector accepts them at that step. Native CSR stores finite values
+only, and the sparse inverse leaves the inserted zeros implicit.
+
+### How much do missing readings cost?
+
+In the [missing-data run](profiles/variance-missing.json), six of 16
+columns lose one pair of readings in 16: **750,000 missing values**
+across two million rows. Removing both readings from a pair preserves
+the known mean and variance. The independent 50,000-row holdout has
+NaNs in different positions. The first implementation (`b91eb05`)
+skipped individual cells. The [revised loop](../src/feature_selection/variance/missing.rs)
+(`43a5f33`) adds zero for a missing contribution and updates each
+column’s observation count separately. It can work across adjacent
+columns without changing the order in which each sensor is summed.
+[Lean](../proofs/Streaming.lean) verifies that these counts, sums and
+squared deviations agree with first filtering out missing observations.
+
+| Cutoff | Layout | Fit (ms) | Paired speedup | Transform (ms) |
+|---:|---|---:|---:|---:|
+| 0 | Packed | 45.799 → 23.502 | 1.89× | 0.147 → 0.150 |
+| 0 | Padded | 45.687 → 24.156 | 1.91× | 0.156 → 0.149 |
+| 1 | Packed | 42.983 → 20.309 | 2.11× | 0.114 → 0.110 |
+| 1 | Padded | 42.078 → 20.652 | 2.08× | 0.118 → 0.111 |
+
+Six alternating pairs per case, seven calls per worker, four threads
+available. Fit was faster in 24/24 pairs; median fit peak RSS rose by
+at most 0.024 MiB. Transform changed little. All selected values,
+including NaNs, matched bit for bit.
+
+The [complete-data control](profiles/variance-finite.json) instead
+compares `4300d44` (before missing-value support) to `43a5f33` with
+nine calls per worker. The same fitted statistics, indices and holdout
+digests were required. The packed zero-cutoff transform slowed in all
+six pairs, from 0.148 to 0.153 ms. The other three transform medians
+fell. Fit medians ranged from 4.31 to 9.25 ms in the new build. The
+complete-data path still uses parallel block moments. A late first NaN
+can require a second pass through that path’s input before counting
+observations, so the table applies to the stated missing pattern.
+
+### What does a trillion-byte matrix cost?
+
+Two million rows of 65,536 `f64` readings would take 1,048,576,000,000
+bytes in a dense array. The [sparse experiment](../benchmarks/examples/sparse_variance.rs)
+stores **15,483,856 entries**. It draws one column per bank of sensors,
+with eight banks, and leaves every 31st pair of rows empty. Opposite
+readings make the training means zero. Counting each sensor's observations
+gives an independent check on every variance. The 100,000 held-out rows
+use a different seed and can vary even in discarded columns.
+
+The [paired measurements](profiles/variance-sparse.json) compare the
+first CSR implementation (`46d59d2`) with `7628250`. Both are native
+Rust, on one thread. Each cell gives median milliseconds across six
+alternating fresh-process pairs, seven calls per worker after a separate
+memory pass. The positive cutoff is `72 / width`.
+
+| Width | Cutoff | Kept | Fit (ms) | Select (ms) | Restore (ms) |
+|---:|---|---:|---:|---:|---:|
+| 4,096 | Zero | 3,584 | 48.36 → 22.77 | 3.38 → 1.24 | 3.02 → 0.28 |
+| 4,096 | Positive | 1,536 | 38.76 → 17.68 | 2.40 → 1.77 | 1.20 → 0.12 |
+| 65,536 | Zero | 57,344 | 63.09 → 30.07 | 3.58 → 1.47 | 3.07 → 0.34 |
+| 65,536 | Positive | 24,576 | 51.32 → 22.49 | 2.80 → 2.11 | 1.29 → 0.15 |
+
+All three phases were faster in all 24 pairs. The largest median fit
+peak was **257.70 MiB**; fit peak increased by up to 0.64 MiB. Counting
+the retained entries before allocating cut extra selection RSS from
+15.10 to 11.16 MiB at the wider zero cutoff. Inverse peak RSS fell from
+328.76 to 291.24 MiB there, though the increase *over its own starting
+RSS* grew from 5.23 to 10.38 MiB. The process retains allocations across
+phases, so those increments are not independent allocation counts.
+
+The [fit](../src/feature_selection/variance/sparse.rs) visits stored
+entries in row order and keeps each column's sums together. If `z` zeros
+are implicit, they contribute `−z × mean` to the residual sum and
+`z × mean²` to the sum of squares. Including both gives the corrected
+scatter used by the sparse reference. The [inverse](../src/csr/columns.rs)
+only changes column numbers. [Lean](../proofs/Streaming.lean) checks
+the scatter identity and that the two column maps preserve exactly the
+retained entries, given an inverse on those columns. The workers checked
+every position and value bit for bit, including signed zeros.
+[Run it yourself](../BENCHMARKS.md).
+
 ### How much does the range check cost?
 
 The [paired measurements](profiles/variance-range.json) use 2,000,000

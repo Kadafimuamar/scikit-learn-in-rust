@@ -144,17 +144,17 @@ fn extract_seq(items: &Bound<'_, PyAny>) -> PyResult<Vec<CatVal>> {
 }
 
 fn extract_rows(items: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<CatVal>>> {
-    let outer: Vec<Bound<'_, PyAny>> = items.extract()?;
-    if outer.is_empty() {
+    // Finish a row before advancing the outer iterator: it may yield a
+    // generator, or reuse the same mutable container for the next row.
+    let mut rows = Vec::new();
+    for row in items.try_iter()? {
+        let values = row?.try_iter()?.map(|v| extract_cat(&v?));
+        rows.push(values.collect::<PyResult<Vec<_>>>()?);
+    }
+    if rows.is_empty() {
         return Err(invalid("expected non-empty rows"));
     }
-    outer
-        .iter()
-        .map(|row| {
-            let inner: Vec<Bound<'_, PyAny>> = row.extract()?;
-            inner.iter().map(extract_cat).collect()
-        })
-        .collect()
+    Ok(rows)
 }
 
 fn extract_table(items: &Bound<'_, PyAny>) -> PyResult<Array2<CatVal>> {
@@ -285,14 +285,37 @@ impl LabelBin {
 #[pyclass(frozen)]
 pub struct MultiLabelBin(MultiLabelBinarizer<CatVal>);
 
+impl MultiLabelBin {
+    fn encode<'py>(
+        &self,
+        py: Python<'py>,
+        rows: &[Vec<CatVal>],
+        sparse: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let indicators = py
+            .detach(|| self.0.transform_sparse(rows))
+            .map_err(invalid)?;
+        output(py, indicators, sparse)
+    }
+}
+
 #[pymethods]
 impl MultiLabelBin {
-    #[new]
-    fn new(py: Python<'_>, rows: &Bound<'_, PyAny>) -> PyResult<Self> {
+    /// `None` learns only the vocabulary. Otherwise reuse the same owned
+    /// labels for the indicator matrix without a second Python traversal.
+    #[staticmethod]
+    fn fit<'py>(
+        py: Python<'py>,
+        rows: &Bound<'_, PyAny>,
+        sparse: Option<bool>,
+    ) -> PyResult<(Self, Option<Bound<'py, PyAny>>)> {
         let rows = extract_rows(rows)?;
-        py.detach(|| MultiLabelBinarizer::fit(&rows))
-            .map(Self)
-            .map_err(invalid)
+        let model = Self(
+            py.detach(|| MultiLabelBinarizer::fit(&rows))
+                .map_err(invalid)?,
+        );
+        let z = sparse.map(|s| model.encode(py, &rows, s)).transpose()?;
+        Ok((model, z))
     }
 
     fn classes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
@@ -305,15 +328,7 @@ impl MultiLabelBin {
         rows: &Bound<'_, PyAny>,
         sparse: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let rows = extract_rows(rows)?;
-        if sparse {
-            let z = py
-                .detach(|| self.0.transform_sparse(&rows))
-                .map_err(invalid)?;
-            return output(py, z, true);
-        }
-        let z = py.detach(|| self.0.transform(&rows)).map_err(invalid)?;
-        Ok(z.into_pyarray(py).into_any())
+        self.encode(py, &extract_rows(rows)?, sparse)
     }
 
     fn inverse<'py>(&self, py: Python<'py>, x: &Input) -> PyResult<Bound<'py, PyList>> {

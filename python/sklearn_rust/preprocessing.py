@@ -402,19 +402,22 @@ class MultiLabelBinarizer(_Transformer):
     def __init__(self, *, sparse_output=False):
         self.sparse_output = sparse_output
 
-    def fit(self, y):
-        rows = [list(r) for r in y]
-        model = _native.MultiLabelBin(rows)
+    def _fit(self, y, sparse):
+        model, output = _native.MultiLabelBin.fit(y, sparse)
+        z = _unpack(output)
         self.classes_ = np.asarray(model.classes())
         self._model = model
+        return z
+
+    def fit(self, y):
+        self._fit(y, None)
         return self
 
     def transform(self, y):
-        rows = [list(r) for r in y]
-        return _unpack(self._fitted().transform(rows, bool(self.sparse_output)))
+        return _unpack(self._fitted().transform(y, bool(self.sparse_output)))
 
     def fit_transform(self, y):
-        return self.fit(y).transform(y)
+        return self._fit(y, bool(self.sparse_output))
 
     def inverse_transform(self, yt):
         return [tuple(r) for r in self._fitted().inverse(_features(yt))]

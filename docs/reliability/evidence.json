@@ -7993,6 +7993,16 @@
           "report": "docs/reliability/runs/preprocessing-reference-2026-12-15.txt"
         },
         {
+          "test": "standard_scaler_constant_to_varying_partial_fit_matches_sklearn",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.3",
+          "samples": 8,
+          "options": "Four initial rows plus two two-row batches, four features. One constant feature begins varying in the last batch; another stays constant. Compare count, means, population variances, scales and two fixed probes at each boundary, absolute tolerance 1e-12.",
+          "command": "cargo xtask reference preprocessing_reference",
+          "report": "docs/reliability/runs/preprocessing-partial-fit-reference-2026-12-15.txt"
+        },
+        {
           "test": "near_constant_scale_changes_without_discarding_variance",
           "status": "passed",
           "date": "2026-12-15",

@@ -1,0 +1,10 @@
+cargo xtask reference preprocessing_reference
+Date: 2026-12-15
+rustc 1.100.1 (20ddd0171 2026-11-25)
+Python 3.12.3
+scikit-learn 1.10.0 | NumPy 2.3.5
+
+running 2 tests
+test standard_scaler_constant_column_matches_sklearn ... ok
+test standard_scaler_constant_to_varying_partial_fit_matches_sklearn ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.25s

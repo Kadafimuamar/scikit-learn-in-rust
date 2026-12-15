@@ -59,8 +59,8 @@ impl Bins {
         } else {
             (rows, weights)
         };
-        let mut values = Vec::new();
-        let mut pairs = Vec::new();
+        let mut values = Vec::with_capacity(if weights.is_none() { fit_rows.len() } else { 0 });
+        let mut pairs = Vec::with_capacity(if weights.is_some() { fit_rows.len() } else { 0 });
         let mut edges = Vec::with_capacity(x.ncols());
         let mut columns = Vec::with_capacity(x.ncols());
         for col in x.columns() {

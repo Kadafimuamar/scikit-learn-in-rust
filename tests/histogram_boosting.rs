@@ -204,6 +204,41 @@ fn zero_mass_binary_prior_is_clipped_and_holdout_needs_two_contributing_sets() -
 }
 
 #[test]
+fn blocked_scans_keep_feature_order_and_rare_curvature() -> Result<()> {
+    // The best column and its duplicate are in different blocks. The last
+    // row has enough curvature for a leaf, but adding it to 1e18 erases it.
+    let x = Matrix::from_shape_fn((32, 9), |(i, j)| match j {
+        3 | 8 => {
+            if i == 31 {
+                f64::NAN
+            } else {
+                0.
+            }
+        }
+        4 => f64::NAN,
+        _ => (i % (j + 1)) as f64,
+    });
+    let y = Vector::from_shape_fn(32, |i| if i == 31 { 9. } else { 0. });
+    let weights = Vector::from_shape_fn(32, |i| if i == 31 { 1. } else { 1e18 });
+    let fit = regressor().fit_with_sample_weight(&x, &y, &weights)?;
+    assert!(matches!(
+        fit.trees()[0].nodes()[0],
+        HistNode::Split { feature: 3, .. }
+    ));
+    close(fit.predict(&x)?[31], 9.);
+    // With the tied feature removed, only the scalar tail can isolate NaN.
+    let mut tail = x.clone();
+    tail.column_mut(3).fill(0.);
+    let tail_fit = regressor().fit_with_sample_weight(&tail, &y, &weights)?;
+    assert!(matches!(
+        tail_fit.trees()[0].nodes()[0],
+        HistNode::Split { feature: 8, .. }
+    ));
+    assert_eq!(fit.predict(&x)?, tail_fit.predict(&tail)?);
+    Ok(())
+}
+
+#[test]
 fn best_first_growth_spends_the_last_leaf_on_the_larger_gain() -> Result<()> {
     let x = array![[0.], [1.], [2.], [3.]];
     let y = array![0., 2., 10., 16.];

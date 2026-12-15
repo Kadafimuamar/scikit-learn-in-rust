@@ -8,7 +8,7 @@ mod tree;
 
 use crate::{
     Array2, Axis, Labels, Matrix, Result, Vector, argmax,
-    logit::{likelihood, log_probabilities},
+    logit::{binary_loss, likelihood, log_probabilities},
     mt19937::Mt19937,
     sample_weight::{self, Rules},
 };
@@ -267,22 +267,40 @@ enum Target<'a> {
     Classes(&'a Labels, usize),
 }
 
+// Tree zero can consume its Newton statistics directly. Only multiclass
+// boosting needs to save additional, pre-stage gradients for later trees.
+struct Gradients {
+    current: Vec<(f64, f64)>,
+    later: Matrix,
+}
+
+fn weighted_logit(g: f64, weight: f64) -> (f64, f64) {
+    // |p - indicator| * (1 - |p - indicator|) = p*(1-p).
+    (weight * g, weight * (g.abs() * (1. - g.abs())))
+}
+
+fn weight(w: Option<&Vector>, i: usize) -> f64 {
+    w.map_or(1., |v| v[i])
+}
+
 impl Target<'_> {
-    fn initial(self, rows: &[usize], w: &Vector) -> Result<Vector> {
-        let contributors = rows.iter().copied().filter(|&i| w[i] > 0.);
+    fn initial(self, rows: &[usize], w: Option<&Vector>) -> Result<Vector> {
+        let contributors = rows.iter().copied().filter(|&i| weight(w, i) > 0.);
         let first = contributors.clone().next().ok_or("zero training weight")?;
-        let mass: f64 = contributors.clone().map(|i| w[i]).sum();
+        let mass: f64 = contributors.clone().map(|i| weight(w, i)).sum();
         Ok(match self {
             Self::Numbers(y) => {
                 // Do not subtract a zero-weight outlier: even 0 * inf is NaN.
                 let origin = y[first];
-                let offset: f64 = contributors.map(|i| (y[i] - origin) * (w[i] / mass)).sum();
+                let offset: f64 = contributors
+                    .map(|i| (y[i] - origin) * (weight(w, i) / mass))
+                    .sum();
                 Vector::from_vec(vec![origin + offset])
             }
             Self::Classes(y, k) => {
                 let mut priors = Vector::zeros(k);
                 for i in contributors {
-                    priors[y[i]] += w[i];
+                    priors[y[i]] += weight(w, i);
                 }
                 if k == 2 {
                     // The binomial link uses a wider boundary than softmax.
@@ -301,36 +319,52 @@ impl Target<'_> {
     fn evaluate(
         self,
         rows: &[usize],
-        w: &Vector,
+        w: Option<&Vector>,
         scores: &Matrix,
-        grad: &mut Matrix,
+        grad: &mut Gradients,
     ) -> Result<f64> {
         let mut mass = 0.;
         let mut total = 0.;
+        // Both workspaces are packed, regardless of the caller's X layout.
+        let width = scores.ncols();
+        let scores = scores.as_slice().unwrap();
+        let mut logits = vec![0.; width];
+        let later = grad.later.as_slice_mut().unwrap();
         for &i in rows {
             // The gradient workspace starts at zero and weights never change.
-            if w[i] == 0. {
+            let wi = weight(w, i);
+            if wi == 0. {
                 continue;
             }
             let loss = match self {
                 Self::Numbers(y) => {
-                    let g = scores[[i, 0]] - y[i];
-                    grad[[i, 0]] = g;
+                    let g = scores[i] - y[i];
+                    grad.current[i] = (wi * g, wi);
                     0.5 * g * g
                 }
-                Self::Classes(y, _) => {
-                    let mut row = grad.row_mut(i);
-                    row.assign(&scores.row(i));
+                Self::Classes(y, 2) => {
                     // A correct but infinite binary margin has zero log loss;
                     // reject the overflow before the stable loss can mask it.
-                    if row.iter().any(|v| !v.is_finite()) {
+                    if !scores[i].is_finite() {
                         return Err("histogram logit overflow");
                     }
-                    likelihood(row.as_slice_mut().unwrap(), y[i])
+                    let (loss, g) = binary_loss(scores[i], y[i]);
+                    grad.current[i] = weighted_logit(g, wi);
+                    loss
+                }
+                Self::Classes(y, k) => {
+                    logits.copy_from_slice(&scores[i * k..(i + 1) * k]);
+                    if logits.iter().any(|v| !v.is_finite()) {
+                        return Err("histogram logit overflow");
+                    }
+                    let loss = likelihood(&mut logits, y[i]);
+                    grad.current[i] = weighted_logit(logits[0], wi);
+                    later[i * (k - 1)..(i + 1) * (k - 1)].copy_from_slice(&logits[1..]);
+                    loss
                 }
             };
-            total += w[i] * loss;
-            mass += w[i];
+            total += wi * loss;
+            mass += wi;
         }
         if mass == 0. {
             return Err("zero weight in histogram loss");
@@ -359,17 +393,9 @@ fn train(
     // The split and the cut sampler start independent streams from the
     // same derived seed. Feature subsampling has its own stream.
     let split_seed = Mt19937::new(seed).interval(u32::MAX as usize - 1) as u32;
-    let ones;
-    let w = match weights {
-        Some(w) => w,
-        None => {
-            ones = Vector::ones(x.nrows());
-            &ones
-        }
-    };
     // Stratification and min_samples_leaf count observations. Cuts, losses
     // and Newton statistics use their weights instead.
-    let mut rows: Vec<_> = (0..w.len()).collect();
+    let mut rows: Vec<_> = (0..x.nrows()).collect();
     let mut rng = StdRng::seed_from_u64(cfg.random_state);
     let stopping = cfg.early_stopping.unwrap_or(rows.len() > 10_000);
     let held = if stopping && let Some(fraction) = cfg.validation_fraction {
@@ -377,33 +403,33 @@ fn train(
     } else {
         Vec::new()
     };
-    let init = y.initial(&rows, w)?;
+    let init = y.initial(&rows, weights)?;
+    // Release the sorting and resampling scratch before allocating scores.
+    let bins = bins::Bins::fit(x, weights, &rows, cfg.max_bins, split_seed)?;
     let mut scores = start(x.nrows(), &init);
-    let mut grad = Matrix::zeros(scores.dim());
-    let mut derivatives = vec![(0., 0.); x.nrows()];
-    let mut train_loss = vec![y.evaluate(&rows, w, &scores, &mut grad)?];
+    let mut grad = Gradients {
+        current: vec![(0., 0.); x.nrows()],
+        later: Matrix::zeros((x.nrows(), init.len() - 1)),
+    };
+    let mut train_loss = vec![y.evaluate(&rows, weights, &scores, &mut grad)?];
     let mut validation_loss = if held.is_empty() {
         None
     } else {
-        Some(vec![y.evaluate(&held, w, &scores, &mut grad)?])
+        Some(vec![y.evaluate(&held, weights, &scores, &mut grad)?])
     };
-    let bins = bins::Bins::fit(x, weights, &rows, cfg.max_bins, split_seed)?;
     let mut trees = Vec::new();
     let mut importance = Vector::zeros(x.ncols());
     let mut stopped_early = false;
     for iter in 0..cfg.max_iter {
         let first = trees.len();
-        for col in grad.columns() {
-            for &i in &rows {
-                let g = col[i];
-                // |p - indicator| * (1 - |p - indicator|) = p*(1-p).
-                let h = match y {
-                    Target::Numbers(_) => 1.,
-                    Target::Classes(..) => g.abs() * (1. - g.abs()),
-                };
-                derivatives[i] = (w[i] * g, w[i] * h);
+        for j in 0..init.len() {
+            if j > 0 {
+                let col = grad.later.column(j - 1);
+                for &i in &rows {
+                    grad.current[i] = weighted_logit(col[i], weight(weights, i));
+                }
             }
-            let tree = tree::grow(&bins, &rows, &derivatives, cfg, &mut rng)?;
+            let tree = tree::grow(&bins, &rows, &grad.current, cfg, &mut rng)?;
             for node in tree.nodes() {
                 if let HistNode::Split { feature, gain, .. } = node {
                     importance[*feature] += *gain;
@@ -412,9 +438,9 @@ fn train(
             trees.push(tree);
         }
         update(x, &mut scores, &trees[first..]);
-        train_loss.push(y.evaluate(&rows, w, &scores, &mut grad)?);
+        train_loss.push(y.evaluate(&rows, weights, &scores, &mut grad)?);
         if let Some(loss) = &mut validation_loss {
-            loss.push(y.evaluate(&held, w, &scores, &mut grad)?);
+            loss.push(y.evaluate(&held, weights, &scores, &mut grad)?);
         }
         // Keep the last fitted stage. Compare the entire patience window
         // to the loss immediately before it, including the initial baseline.

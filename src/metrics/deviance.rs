@@ -113,10 +113,12 @@ impl<'a> Targets<'a> {
             return Err("expected one finite prediction per target, positive for nonzero power");
         }
         let mut loss = 0.;
-        for (i, (&y, &mu)) in self.y.iter().zip(predicted).enumerate() {
+        // The domain checks above include excluded rows. For the loss
+        // itself, read the pair only if its normalized weight contributes.
+        for i in 0..self.y.len() {
             let w = self.weight(i);
             if w > 0. {
-                loss += w * half(y, mu, self.power);
+                loss += w * half(self.y[i], predicted[i], self.power);
             }
         }
         let result = 2. * loss;

@@ -56,16 +56,18 @@ fn strided_one_target_keeps_the_same_weighted_history_as_a_column() -> Result<()
     })
     .slice_move(s![..;-2]);
     let both = RegressionStats::from_weighted(&y, &p, &w)?;
-    let mut one = y.slice_move(s![.., 1..]);
+    let one = y.slice_move(s![.., 1..]);
     let predicted = p.slice_move(s![.., 1..]).as_standard_layout().into_owned();
-    let single = RegressionStats::from_weighted(&one, &predicted, &w)?;
-    assert_eq!(single.weight_sum(), both.weight_sum());
-    for metric in [Mae, Pinball(0.93), Mse, Rmse, Mape, R2, ExplainedVariance] {
-        assert_eq!(single.score(metric)?, both.raw_values(metric, true)?[1]);
-    }
     assert_eq!(w[n - 1], 0.);
-    one[[n - 1, 0]] = f64::NAN;
-    assert!(RegressionStats::from_weighted(&one, &predicted, &w).is_err());
+    for mut target in [one.as_standard_layout().into_owned(), one] {
+        let single = RegressionStats::from_weighted(&target, &predicted, &w)?;
+        assert_eq!(single.weight_sum(), both.weight_sum());
+        for metric in [Mae, Pinball(0.93), Mse, Rmse, Mape, R2, ExplainedVariance] {
+            assert_eq!(single.score(metric)?, both.raw_values(metric, true)?[1]);
+        }
+        target[[n - 1, 0]] = f64::NAN;
+        assert!(RegressionStats::from_weighted(&target, &predicted, &w).is_err());
+    }
     Ok(())
 }
 

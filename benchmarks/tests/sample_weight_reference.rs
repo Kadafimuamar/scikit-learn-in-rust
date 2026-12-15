@@ -4,11 +4,85 @@
 use anyhow::{Error, Result};
 use numpy::ToPyArray;
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
-use sklearn_rust::{Matrix, Vector, array, cluster::DBSCAN, kernel_ridge::KernelRidge};
+use sklearn_rust::{
+    Axis, Matrix, Vector, array,
+    cluster::DBSCAN,
+    kernel_ridge::KernelRidge,
+    metrics::native::{
+        RegressionMetric, RegressionStats, d2_tweedie_score_with_sample_weight,
+        mean_tweedie_deviance_with_sample_weight,
+    },
+};
 
 fn check_zero_error(py: Python<'_>, error: PyErr) {
     assert!(error.is_instance_of::<PyValueError>(py));
     assert!(error.to_string().contains("at least one non-zero"));
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn weighted_losses_and_zero_mass_shard() -> Result<()> {
+    let n = 65_537;
+    let y = Vector::from_shape_fn(n, |i| 0.5 + (i % 31) as f64 / 8.);
+    let mut p = Vector::from_shape_fn(n, |i| 1. + (i % 13) as f64 / 4.);
+    p.invert_axis(Axis(0));
+    let mut w = Vector::from_shape_fn(n, |i| (i % 4) as f64 / 2.);
+    w.invert_axis(Axis(0));
+    Python::initialize();
+    Python::attach(|py| -> Result<()> {
+        let metrics = py.import("sklearn.metrics")?;
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("sample_weight", w.to_pyarray(py))?;
+        let (a, b) = (y.to_pyarray(py), p.to_pyarray(py));
+        let compare = |name: &str, actual: f64| -> Result<()> {
+            let expected: f64 = metrics
+                .call_method(name, (&a, &b), Some(&kwargs))?
+                .extract()?;
+            assert!(
+                (actual - expected).abs() < 1e-11,
+                "{name}: {actual} vs {expected}"
+            );
+            Ok(())
+        };
+        for power in [-1., 0., 1., 1.5, 2., 3.] {
+            kwargs.set_item("power", power)?;
+            compare(
+                "mean_tweedie_deviance",
+                mean_tweedie_deviance_with_sample_weight(&y, &p, power, &w).map_err(Error::msg)?,
+            )?;
+            compare(
+                "d2_tweedie_score",
+                d2_tweedie_score_with_sample_weight(&y, &p, power, &w).map_err(Error::msg)?,
+            )?;
+        }
+        kwargs.del_item("power")?;
+        // The first zero-weight reading is a complete, unscorable batch.
+        // After merging, compare the whole history to a single sklearn call.
+        let mut state =
+            RegressionStats::from_weighted(&array![[y[0]]], &array![[p[0]]], &array![w[0]])
+                .map_err(Error::msg)?;
+        assert!(state.score(RegressionMetric::Mse).is_err());
+        let rest = |mut v: Vector| {
+            v.slice_axis_inplace(Axis(0), (1..).into());
+            v
+        };
+        state
+            .partial_fit_with_sample_weight(
+                &rest(y).insert_axis(Axis(1)),
+                &rest(p).insert_axis(Axis(1)),
+                &rest(w),
+            )
+            .map_err(Error::msg)?;
+        assert_eq!(state.count(), n);
+        compare(
+            "mean_squared_error",
+            state.score(RegressionMetric::Mse).map_err(Error::msg)?,
+        )?;
+        compare(
+            "r2_score",
+            state.score(RegressionMetric::R2).map_err(Error::msg)?,
+        )
+    })
 }
 
 #[test]

@@ -101,6 +101,7 @@ impl Output {
 
     // Check even excluded rows, but skip their residuals: two finite
     // values can have a difference outside the range of f64.
+    #[inline]
     fn observe(&mut self, y: f64, p: f64, weight: f64, mass: f64, fraction: f64) -> Result<()> {
         if !(y.is_finite() & p.is_finite()) {
             return Err("expected finite observations and predictions");
@@ -214,12 +215,16 @@ impl RegressionStats {
         };
         // A single target needs no row views or inner column loop. Keep
         // logical order even when one of the inputs has a negative stride.
-        if let [out] = state.outputs.as_mut_slice() {
-            for (i, (&v, &u)) in y.iter().zip(p).enumerate() {
+        if let ([out], Some(a), Some(b)) =
+            (state.outputs.as_mut_slice(), y.as_slice(), p.as_slice())
+        {
+            let mut summary = Output::default();
+            for (i, (&v, &u)) in a.iter().zip(b).enumerate() {
                 let (weight, mass, fraction) = step(i, state.mass);
-                out.observe(v, u, weight, state.mass, fraction)?;
+                summary.observe(v, u, weight, state.mass, fraction)?;
                 state.mass = mass;
             }
+            *out = summary;
         } else {
             for (i, (a, b)) in y.rows().into_iter().zip(p.rows()).enumerate() {
                 let (weight, mass, fraction) = step(i, state.mass);

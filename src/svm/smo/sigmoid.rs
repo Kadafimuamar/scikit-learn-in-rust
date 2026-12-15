@@ -3,20 +3,48 @@
 //! nonpositive curvature and retrying the same pair can stall forever.
 use super::{KernelOptions, Result, Rows, Solution, SolverStatus, Variable, coefficients};
 
+// Match LIBSVM's training precision, including when streaming. Diagonal
+// values for pair selection and the prediction expansion remain f64.
+fn pack(k: f64) -> f32 {
+    k as f32
+}
+
+fn initial_scores(rows: &mut Rows<'_, f32>, vars: &[Variable], diagonal: &[f64]) -> Vec<f64> {
+    // fill() puts all the initial mass on a prefix of the positive caps.
+    let active = vars.partition_point(|v| v.u > 0.);
+    let mut scores = vec![0.; vars.len()];
+    for (i, v) in vars[..active].iter().enumerate() {
+        if active <= rows.capacity {
+            // Warm the cache when all these rows can be reused.
+            rows.visit(i, pack, |j, k| scores[j] += v.u * f64::from(k));
+            continue;
+        }
+        // Otherwise visit the active triangle once. Earlier rows have
+        // already contributed to score i. Finish it in the same order as
+        // the full sum, adding Kij to both gradients before discarding it.
+        let mut score = scores[i] + v.u * f64::from(pack(diagonal[i]));
+        for j in i + 1..active {
+            let k = f64::from(pack(rows.entry(i, j)));
+            scores[j] += v.u * k;
+            score += vars[j].u * k;
+        }
+        scores[i] = score;
+        for (j, s) in scores.iter_mut().enumerate().skip(active) {
+            *s += v.u * f64::from(pack(rows.entry(i, j)));
+        }
+    }
+    scores
+}
+
 pub(super) fn solve(
-    rows: &mut Rows<'_>,
+    rows: &mut Rows<'_, f32>,
     vars: &mut [Variable],
     options: KernelOptions,
 ) -> Result<Solution> {
     let n = vars.len();
     let diagonal: Vec<_> = (0..n).map(|i| rows.entry(i, i)).collect();
-    let mut scores = vec![0.; n];
-    for (i, v) in vars.iter().enumerate() {
-        if v.u != 0. {
-            rows.add(i, v.u, &mut scores);
-        }
-    }
-    let mut row = vec![0.; n];
+    let mut scores = initial_scores(rows, vars, &diagonal);
+    let mut row = vec![0f32; n];
     let mut n_iter = 0;
     loop {
         // All one-class coordinates are nonnegative, with one per row.
@@ -61,7 +89,7 @@ pub(super) fn solve(
             });
         }
 
-        rows.visit(i, |j, k| row[j] = k);
+        rows.visit(i, pack, |j, k| row[j] = k);
         let mut best = None;
         let mut gain = -1.;
         for (j, v) in vars.iter().enumerate() {
@@ -69,7 +97,7 @@ pub(super) fn solve(
             if v.u == 0. || gap <= 0. {
                 continue;
             }
-            let curvature = diagonal[i] + diagonal[j] - 2. * row[j];
+            let curvature = diagonal[i] + diagonal[j] - 2. * f64::from(row[j]);
             // A small positive denominator ranks indefinite directions.
             // The actual step below uses the exact feasible interval.
             let decrease = gap * gap / if curvature > 0. { curvature } else { 1e-12 };
@@ -104,7 +132,9 @@ pub(super) fn solve(
         if di == 0. && dj == 0. {
             return Err("sigmoid pair step below floating-point resolution");
         }
-        rows.visit(j, |k, v| scores[k] += row[k] * di + v * dj);
+        rows.visit(j, pack, |k, v| {
+            scores[k] += f64::from(row[k]) * di + f64::from(v) * dj
+        });
         n_iter += 1;
     }
 }

@@ -1,5 +1,6 @@
+use ndarray::ShapeBuilder;
 use sklearn_rust::{
-    array,
+    Matrix, Vector, array,
     csr::Features,
     svm::{Kernel, OneClassSVM},
 };
@@ -113,5 +114,41 @@ fn sigmoid_preserves_weight_caps_and_sparse_row_ids_without_a_cache() -> sklearn
     }
     solver.options.tol = 0.;
     assert!(solver.fit(&x).is_err());
+    Ok(())
+}
+
+#[test]
+fn weighted_sigmoid_triangle_matches_cached_rows_at_each_budget() -> sklearn_rust::Result<()> {
+    let x = Matrix::from_shape_fn((29, 5), |(i, j)| ((17 * i + 13 * j) % 31) as f64 / 30.);
+    let columns = Matrix::from_shape_fn(x.dim().f(), |index| x[index]);
+    let csr = Features::from(&x).to_csr()?;
+    let weights = Vector::from_shape_fn(29, |i| (i % 7) as f64 / 5.);
+    let mut solver = OneClassSVM::new(0.47).with_kernel(Kernel::Sigmoid {
+        gamma: 0.32,
+        coef0: -0.2,
+    });
+    // The initial point includes a fractional row. Compare the offset
+    // before any updates, after one pair and after convergence.
+    for budget in [0, 1, 500] {
+        solver.options.max_iter = budget;
+        solver.options.cache_bytes = usize::MAX;
+        let cached = solver.fit_with_sample_weight(&x, &weights)?;
+        assert_eq!(cached.model.status.converged, budget == 500);
+        let expected = cached.decision_function(&x)?;
+        let row_bytes = weights.iter().filter(|&&w| w > 0.).count() * size_of::<f32>();
+        for (features, cache) in [
+            (Features::from(&x), 0),
+            (Features::from(&columns), row_bytes),
+            (Features::from(&csr), 2 * row_bytes),
+        ] {
+            solver.options.cache_bytes = cache;
+            let fit = solver.fit_with_sample_weight(features, &weights)?;
+            assert_eq!(fit.model.support, cached.model.support);
+            assert_eq!(fit.model.dual_coef, cached.model.dual_coef);
+            assert_eq!(fit.offset(), cached.offset());
+            assert_eq!(fit.model.status.violation, cached.model.status.violation);
+            assert_eq!(fit.decision_function(features)?, expected);
+        }
+    }
     Ok(())
 }

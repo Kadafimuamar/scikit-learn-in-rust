@@ -51,7 +51,23 @@ pub(super) fn value(kernel: Kernel, x: Features<'_>, i: usize, y: Features<'_>, 
             degree,
             coef0,
         } => (gamma * dot() + coef0).powi(degree as i32),
-        Kernel::Sigmoid { gamma, coef0 } => (gamma * dot() + coef0).tanh(),
+        Kernel::Sigmoid { gamma, coef0 } => {
+            // Preserve feature order: even small rounding differences in
+            // the diagonal can change a nonconvex solver's working set.
+            let product = if let (Features::Dense(a), Features::Dense(b)) = (x, y)
+                && let (Some(u), Some(v)) = (a.as_slice(), b.as_slice())
+            {
+                let p = a.ncols();
+                u[i * p..][..p]
+                    .iter()
+                    .zip(&v[j * p..][..p])
+                    .map(|(a, b)| a * b)
+                    .sum()
+            } else {
+                dot()
+            };
+            (gamma * product + coef0).tanh()
+        }
         Kernel::Rbf(g) => (-g * squared_distance(x, i, y, j)).exp(),
         Kernel::Laplacian(g) => (-g * sum(x, i, y, j, |u, v| (u - v).abs())).exp(),
         Kernel::Precomputed => entry(x, i, j),

@@ -24,6 +24,7 @@ pub enum CentroidInit {
 pub struct KMeans {
     pub n_clusters: usize,
     pub max_iter: usize,
+    /// NumPy-compatible random state. `fit` accepts `0..=u32::MAX`.
     pub seed: u64,
 }
 
@@ -572,7 +573,8 @@ impl KMeans {
             return Err("max_iter must be positive");
         }
         let threshold = batch.tolerance(tol)?;
-        let mut rng = Mt19937::new((self.seed ^ (self.seed >> 32)) as u32);
+        let seed: u32 = self.seed.try_into().map_err(|_| "expected 32-bit seed")?;
+        let mut rng = Mt19937::new(seed);
         let mut best: Option<Clusters> = None;
         for _ in 0..restarts(init, n_init, 10)? {
             let start = batch.initialize(init, self.n_clusters, &mut rng)?;

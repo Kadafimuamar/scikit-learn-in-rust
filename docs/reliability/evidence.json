@@ -1193,12 +1193,31 @@
       "status": "passed",
       "imported": true,
       "source": [
-        "src/ensemble/histogram.rs"
+        "src/ensemble/histogram.rs",
+        "bindings/src/histogram.rs",
+        "python/sklearn_rust/_histogram.py"
       ],
       "tests": [
+        "tests/histogram_boosting.rs",
+        "tests/test_histogram.py",
         "benchmarks/tests/histogram_reference.rs"
       ],
       "theorems": [
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "histogram_masked_rows",
+          "scope": "Zero weights leave an integer weighted sum unchanged while contributing to the row count."
+        },
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "histogram_cut_rank",
+          "scope": "For positive integer rank numerator r and bin count b, (r−1)/b locates the first zero-based order statistic reaching r/b."
+        },
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "histogram_mask_walk",
+          "scope": "Given the split decisions for 64 queries, each active bit reaches exactly the leaf selected by a single-row walk. Inactive bits reach no leaf."
+        },
         {
           "path": "proofs/Baselines.lean",
           "name": "histogram_newton_bound",
@@ -1212,17 +1231,205 @@
       ],
       "checks": [
         {
+          "test": "zero_weight_labels_still_select_the_loss_and_probability_width",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "One masked class in three label spaces, four stages, two leaves, 4,097 independent queries per fit. Exact labels and probability shapes; relative error ≤ 1e-7, even for the masked class.",
+          "command": "cargo xtask reference histogram_reference",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
+        },
+        {
+          "test": "stopping_partitions_precede_weighting_and_bin_sampling",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 10005,
+          "options": "Three equally frequent classes, one with zero mass. Compare exact training cuts after the automatic stratified holdout, including randomized quota ties.",
+          "command": "cargo xtask reference histogram_reference",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
+        },
+        {
+          "test": "single_observed_label_uses_the_binary_link",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4,
+          "options": "One observed label, two iterations, one NaN. Compare classes, predictions and both probability columns with relative tolerance 1e-12.",
+          "command": "cargo xtask reference histogram_reference",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
+        },
+        {
           "test": "missing_bin_on_both_sides_of_a_cut",
           "status": "passed",
-          "date": "2026-12-14",
+          "date": "2026-12-16",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
           "samples": 6,
           "options": "Two bins, one tree, min leaf 2, L2 2, rate 0.75; three queries including NaN.",
           "command": "cargo xtask reference histogram_reference",
-          "report": "docs/reliability/runs/reference-2026-12-14.txt"
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
         }
       ],
       "benchmarks": [
+        {
+          "case": "adult-hist",
+          "revision": "b2ab6fd",
+          "model": "HistGradientBoostingClassifier",
+          "dataset": "UCI Adult Income",
+          "train": 32561,
+          "test": 16281,
+          "features": 108,
+          "seed": 42,
+          "threads": 1,
+          "repeats": 3,
+          "train_prefix": null,
+          "batch_rows": null,
+          "average": null,
+          "fetch": "cargo xtask dataset fetch adult",
+          "options": "40 stages, η = 0.1, 64 bins, ≤15 leaves, min 20 rows, L2 = 1, no early stopping",
+          "prepare_ms": 65.574459,
+          "rust": {
+            "fit": {
+              "median_ms": 828.627875,
+              "peak_mib": 39.28125,
+              "extra_mib": 5.21875
+            },
+            "inference": {
+              "median_ms": 13.653916,
+              "peak_mib": 53.03125,
+              "extra_mib": 0.015625
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 464.996125,
+              "peak_mib": 161.75,
+              "extra_mib": 10.3125
+            },
+            "inference": {
+              "median_ms": 22.858667,
+              "peak_mib": 175.59375,
+              "extra_mib": 0.0
+            }
+          },
+          "scores": [
+            {
+              "name": "Log loss",
+              "higher_is_better": false,
+              "rust": 0.30184798477581015,
+              "python": 0.30184798474936586,
+              "dummy": 0.5467485574653612
+            },
+            {
+              "name": "Accuracy",
+              "higher_is_better": true,
+              "rust": 0.8649960076162397,
+              "python": 0.8649960076162397,
+              "dummy": 0.7637737239727289
+            },
+            {
+              "name": "F1",
+              "higher_is_better": true,
+              "rust": 0.677334116265414,
+              "python": 0.677334116265414,
+              "dummy": 0.0
+            },
+            {
+              "name": "Balanced accuracy",
+              "higher_is_better": true,
+              "rust": 0.7734242083796741,
+              "python": 0.7734242083796741,
+              "dummy": 0.5
+            }
+          ],
+          "output_gap_name": "Max absolute gap",
+          "output_gap": 5.227951849207102e-9,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/adult-hist-blocks.json",
+          "command": "cargo xtask benchmark adult-hist --seed 42 --threads 1 --repeats 3"
+        },
+        {
+          "case": "adult-hist",
+          "revision": "a674098",
+          "model": "HistGradientBoostingClassifier",
+          "dataset": "UCI Adult Income",
+          "train": 32561,
+          "test": 16281,
+          "features": 108,
+          "seed": 42,
+          "threads": 1,
+          "repeats": 3,
+          "train_prefix": null,
+          "batch_rows": null,
+          "average": null,
+          "fetch": "cargo xtask dataset fetch adult",
+          "options": "40 stages, η = 0.1, 64 bins, ≤15 leaves, min 20 rows, L2 = 1, no early stopping",
+          "prepare_ms": 66.043584,
+          "rust": {
+            "fit": {
+              "median_ms": 2696.188125,
+              "peak_mib": 40.390625,
+              "extra_mib": 6.3125
+            },
+            "inference": {
+              "median_ms": 12.006875,
+              "peak_mib": 54.109375,
+              "extra_mib": 0.0
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 445.629875,
+              "peak_mib": 161.296875,
+              "extra_mib": 10.40625
+            },
+            "inference": {
+              "median_ms": 25.283958,
+              "peak_mib": 174.828125,
+              "extra_mib": 0.0
+            }
+          },
+          "scores": [
+            {
+              "name": "Log loss",
+              "higher_is_better": false,
+              "rust": 0.30184798477581015,
+              "python": 0.30184798474936586,
+              "dummy": 0.5467485574653612
+            },
+            {
+              "name": "Accuracy",
+              "higher_is_better": true,
+              "rust": 0.8649960076162397,
+              "python": 0.8649960076162397,
+              "dummy": 0.7637737239727289
+            },
+            {
+              "name": "F1",
+              "higher_is_better": true,
+              "rust": 0.677334116265414,
+              "python": 0.677334116265414,
+              "dummy": 0.0
+            },
+            {
+              "name": "Balanced accuracy",
+              "higher_is_better": true,
+              "rust": 0.7734242083796741,
+              "python": 0.7734242083796741,
+              "dummy": 0.5
+            }
+          ],
+          "output_gap_name": "Max absolute gap",
+          "output_gap": 5.227951849207102e-9,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/adult-hist-cdf.json",
+          "command": "cargo xtask benchmark adult-hist --seed 42 --threads 1 --repeats 3"
+        },
         {
           "case": "adult-hist",
           "revision": null,
@@ -1312,12 +1519,31 @@
       "status": "passed",
       "imported": true,
       "source": [
-        "src/ensemble/histogram.rs"
+        "src/ensemble/histogram.rs",
+        "bindings/src/histogram.rs",
+        "python/sklearn_rust/_histogram.py"
       ],
       "tests": [
+        "tests/histogram_boosting.rs",
+        "tests/test_histogram.py",
         "benchmarks/tests/histogram_reference.rs"
       ],
       "theorems": [
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "histogram_masked_rows",
+          "scope": "Zero weights leave an integer weighted sum unchanged while contributing to the row count."
+        },
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "histogram_cut_rank",
+          "scope": "For positive integer rank numerator r and bin count b, (r−1)/b locates the first zero-based order statistic reaching r/b."
+        },
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "histogram_mask_walk",
+          "scope": "Given the split decisions for 64 queries, each active bit reaches exactly the leaf selected by a single-row walk. Inactive bits reach no leaf."
+        },
         {
           "path": "proofs/Baselines.lean",
           "name": "histogram_newton_bound",
@@ -1331,17 +1557,211 @@
       ],
       "checks": [
         {
+          "test": "capped_training_draw_uses_weights_once_and_shares_rows_across_columns",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 200001,
+          "options": "Eight bins, seed 196. Exact cuts for two features with omitted, unit or unequal weights at 200,001 rows; also 222,224 rows with a 10% validation split.",
+          "command": "cargo xtask reference histogram_reference",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
+        },
+        {
+          "test": "zero_weight_rows_count_toward_min_samples_leaf_but_not_bin_cuts",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4,
+          "options": "One zero-weight row makes a two-by-two split possible. Check four queries, including equality and a missing value, within 1e-12.",
+          "command": "cargo xtask reference histogram_reference",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
+        },
+        {
+          "test": "three_bins_route_queries_between_distinct_training_values",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8,
+          "options": "Three bins on values 0–7, three weighting policies. Compare exact cut positions and five query predictions within 1e-6.",
+          "command": "cargo xtask reference histogram_reference",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
+        },
+        {
+          "test": "stopping_partitions_precede_weighting_and_bin_sampling",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 10005,
+          "options": "Exact training cut positions after the automatic randomized regression holdout; seed 196, 64 bins, unequal and zero weights.",
+          "command": "cargo xtask reference histogram_reference",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
+        },
+        {
+          "test": "infinities_are_observed_and_only_missing_splits_use_positive_infinity",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4,
+          "options": "Both infinities, 1e300 upper cut limit, NaNs and undefined interpolations. Compare usable cuts and 84 query predictions over 12 fits within 1e-12.",
+          "command": "cargo xtask reference histogram_reference",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
+        },
+        {
           "test": "missing_bin_on_both_sides_of_a_cut",
           "status": "passed",
-          "date": "2026-12-14",
+          "date": "2026-12-16",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
           "samples": 6,
           "options": "Two bins, one tree, min leaf 2, L2 2, rate 0.75; three queries including NaN.",
           "command": "cargo xtask reference histogram_reference",
-          "report": "docs/reliability/runs/reference-2026-12-14.txt"
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt"
         }
       ],
       "benchmarks": [
+        {
+          "case": "bike-hist",
+          "revision": "b2ab6fd",
+          "model": "HistGradientBoostingRegressor",
+          "dataset": "UCI Bike Sharing",
+          "train": 8645,
+          "test": 8734,
+          "features": 68,
+          "seed": 42,
+          "threads": 1,
+          "repeats": 3,
+          "train_prefix": null,
+          "batch_rows": null,
+          "average": null,
+          "fetch": "cargo xtask dataset fetch bike",
+          "options": "40 stages, η = 0.1, 64 bins, ≤15 leaves, min 20 rows, L2 = 1, no early stopping",
+          "prepare_ms": 7.564667,
+          "rust": {
+            "fit": {
+              "median_ms": 223.964708,
+              "peak_mib": 12.921875,
+              "extra_mib": 1.65625
+            },
+            "inference": {
+              "median_ms": 12.407458,
+              "peak_mib": 17.71875,
+              "extra_mib": 0.0
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 67.705666,
+              "peak_mib": 130.6875,
+              "extra_mib": 1.859375
+            },
+            "inference": {
+              "median_ms": 11.449209,
+              "peak_mib": 135.53125,
+              "extra_mib": 0.0
+            }
+          },
+          "scores": [
+            {
+              "name": "RMSE",
+              "higher_is_better": false,
+              "rust": 156.1402924217332,
+              "python": 156.14029240231213,
+              "dummy": 227.80800899708092
+            },
+            {
+              "name": "MAE",
+              "higher_is_better": false,
+              "rust": 110.88238945503595,
+              "python": 110.88238943697277,
+              "dummy": 168.2519267819481
+            },
+            {
+              "name": "R²",
+              "higher_is_better": true,
+              "rust": 0.4413274492459882,
+              "python": 0.44132744938496604,
+              "dummy": -0.18922856895347695
+            }
+          ],
+          "output_gap_name": "Max absolute gap",
+          "output_gap": 1.1463675946288276e-6,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/bike-hist-blocks.json",
+          "command": "cargo xtask benchmark bike-hist --seed 42 --threads 1 --repeats 3"
+        },
+        {
+          "case": "bike-hist",
+          "revision": "a674098",
+          "model": "HistGradientBoostingRegressor",
+          "dataset": "UCI Bike Sharing",
+          "train": 8645,
+          "test": 8734,
+          "features": 68,
+          "seed": 42,
+          "threads": 1,
+          "repeats": 3,
+          "train_prefix": null,
+          "batch_rows": null,
+          "average": null,
+          "fetch": "cargo xtask dataset fetch bike",
+          "options": "40 stages, η = 0.1, 64 bins, ≤15 leaves, min 20 rows, L2 = 1, no early stopping",
+          "prepare_ms": 7.558584,
+          "rust": {
+            "fit": {
+              "median_ms": 787.859458,
+              "peak_mib": 13.109375,
+              "extra_mib": 1.828125
+            },
+            "inference": {
+              "median_ms": 11.378584,
+              "peak_mib": 17.9375,
+              "extra_mib": 0.0
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 61.983666,
+              "peak_mib": 130.953125,
+              "extra_mib": 1.75
+            },
+            "inference": {
+              "median_ms": 9.926792,
+              "peak_mib": 135.546875,
+              "extra_mib": 0.0
+            }
+          },
+          "scores": [
+            {
+              "name": "RMSE",
+              "higher_is_better": false,
+              "rust": 156.1402924217332,
+              "python": 156.14029240231213,
+              "dummy": 227.80800899708092
+            },
+            {
+              "name": "MAE",
+              "higher_is_better": false,
+              "rust": 110.88238945503595,
+              "python": 110.88238943697277,
+              "dummy": 168.2519267819481
+            },
+            {
+              "name": "R²",
+              "higher_is_better": true,
+              "rust": 0.4413274492459882,
+              "python": 0.44132744938496604,
+              "dummy": -0.18922856895347695
+            }
+          ],
+          "output_gap_name": "Max absolute gap",
+          "output_gap": 1.1463675946288276e-6,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/bike-hist-cdf.json",
+          "command": "cargo xtask benchmark bike-hist --seed 42 --threads 1 --repeats 3"
+        },
         {
           "case": "bike-hist",
           "revision": null,

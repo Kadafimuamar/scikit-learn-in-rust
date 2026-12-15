@@ -1,0 +1,129 @@
+{
+  "unix_seconds": 1797360720,
+  "quick": false,
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+  "experiments": [
+    {
+      "case": "adult-hist",
+      "train": 32561,
+      "test": 16281,
+      "features": 108,
+      "seed": 42,
+      "threads": 1,
+      "repeats": 3,
+      "name": "UCI Adult Income",
+      "model": "HistGradientBoostingClassifier",
+      "parameters": "40 stages, η = 0.1, 64 bins, ≤15 leaves, min 20 rows, L2 = 1, no early stopping",
+      "dataset": {
+        "id": "adult",
+        "shape": "48,842 rows × 14 predictors",
+        "source": "https://archive.ics.uci.edu/dataset/2/adult",
+        "terms": "UCI · CC BY 4.0",
+        "files": [
+          {
+            "url": "https://archive.ics.uci.edu/ml/machine-learning-databases/adult/adult.data",
+            "bytes": 3974305,
+            "sha256": "5b00264637dbfec36bdeaab5676b0b309ff9eb788d63554ca0a249491c86603d"
+          },
+          {
+            "url": "https://archive.ics.uci.edu/ml/machine-learning-databases/adult/adult.test",
+            "bytes": 2003153,
+            "sha256": "a2a9044bc167a35b2361efbabec64e89d69ce82d9790d2980119aac5fd7e9c05"
+          }
+        ]
+      },
+      "prepare_ms": 65.574459,
+      "prepare_peak_mib": 102.3125,
+      "prepare_extra_mib": 95.046875,
+      "rust": {
+        "fit": {
+          "trials_ms": [
+            831.2134169999999,
+            822.0011659999999,
+            828.627875
+          ],
+          "median_ms": 828.627875,
+          "rows_per_second": 39295.081643252706,
+          "baseline_mib": 34.0625,
+          "peak_mib": 39.28125,
+          "extra_mib": 5.21875
+        },
+        "inference": {
+          "trials_ms": [
+            13.653916,
+            13.220832999999999,
+            13.751707999999999
+          ],
+          "median_ms": 13.653916,
+          "rows_per_second": 1192405.1678653948,
+          "baseline_mib": 53.015625,
+          "peak_mib": 53.03125,
+          "extra_mib": 0.015625
+        }
+      },
+      "python": {
+        "fit": {
+          "trials_ms": [
+            466.755042,
+            463.596208,
+            464.996125
+          ],
+          "median_ms": 464.996125,
+          "rows_per_second": 70024.23944930724,
+          "baseline_mib": 151.4375,
+          "peak_mib": 161.75,
+          "extra_mib": 10.3125
+        },
+        "inference": {
+          "trials_ms": [
+            25.146667,
+            22.793459,
+            22.858667
+          ],
+          "median_ms": 22.858667,
+          "rows_per_second": 712246.2565293068,
+          "baseline_mib": 175.59375,
+          "peak_mib": 175.59375,
+          "extra_mib": 0.0
+        }
+      },
+      "fit_ratio": 0.5611639905307313,
+      "inference_ratio": 1.6741473288688753,
+      "scores": [
+        {
+          "name": "Log loss",
+          "higher_is_better": false,
+          "rust": 0.30184798477581015,
+          "python": 0.30184798474936586,
+          "dummy": 0.5467485574653612
+        },
+        {
+          "name": "Accuracy",
+          "higher_is_better": true,
+          "rust": 0.8649960076162397,
+          "python": 0.8649960076162397,
+          "dummy": 0.7637737239727289
+        },
+        {
+          "name": "F1",
+          "higher_is_better": true,
+          "rust": 0.677334116265414,
+          "python": 0.677334116265414,
+          "dummy": 0.0
+        },
+        {
+          "name": "Balanced accuracy",
+          "higher_is_better": true,
+          "rust": 0.7734242083796741,
+          "python": 0.7734242083796741,
+          "dummy": 0.5
+        }
+      ],
+      "comparison": {
+        "name": "Max absolute gap",
+        "value": 5.227951849207102e-9
+      }
+    }
+  ]
+}

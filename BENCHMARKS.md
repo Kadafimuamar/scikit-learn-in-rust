@@ -408,7 +408,7 @@ identical inputs; it does not independently validate the preprocessing.
 ```sh
 cargo xtask dataset fetch adult
 cargo xtask benchmark adult --repeats 3
-cargo xtask benchmark adult-hist --repeats 3
+cargo xtask benchmark adult-hist --seed 42 --threads 1 --repeats 3
 ```
 
 [Adult](https://doi.org/10.24432/C5XW20) by Barry Becker and Ronny Kohavi
@@ -425,7 +425,7 @@ describe a historical US census sample, not current or individual prospects.
 ```sh
 cargo xtask dataset fetch bike
 cargo xtask benchmark bike --repeats 3
-cargo xtask benchmark bike-hist --repeats 3
+cargo xtask benchmark bike-hist --seed 42 --threads 1 --repeats 3
 ```
 
 [Bike Sharing](https://doi.org/10.24432/C5W894) by Hadi Fanaee-T (UCI,
@@ -440,19 +440,99 @@ The `-hist` cases swap the linear estimator for a histogram gradient
 booster on the same dense inputs: 40 stages, learning rate 0.1, at most
 64 bins and 15 leaves, minimum leaf size 20, L2 penalty 1 and no early
 stopping. On one Apple M5 Pro thread (seed 42, three trials), both engines
-scored **86.50%** on Adult, with log losses 0.301848 and a largest probability
-difference of 0.00489. Bike RMSE was **156.14** in both, worse than Ridge
+scored **86.50%** on Adult, with log losses 0.301848. Correcting the
+[cut locations](docs/sample-weights.md#what-determines-the-cut) reduced
+the largest probability difference from [0.00489](docs/reliability/runs/adult-hist.json)
+to **5.23e-9**. Bike RMSE was **156.14** in both, worse than Ridge
 (149.36) but better than the constant baseline (227.81). The largest
 prediction difference was 1.15e-6 rentals.
 
 | Workload | Fit ms, Rust / scikit-learn | Prediction ms | Fit peak MiB | Extra fit MiB |
 |---|---:|---:|---:|---:|
-| Adult, 108 inputs | 3,412 / 481 | 18.39 / 27.18 | 40.73 / 164.00 | 6.72 / 11.81 |
-| Bike, 68 inputs | 852 / 74.7 | 13.88 / 13.43 | 13.08 / 130.77 | 1.89 / 2.09 |
+| [Adult, 108 inputs](docs/reliability/runs/adult-hist-blocks.json) | 828.63 / 465.00 | 13.65 / 22.86 | 39.28 / 161.75 | 5.22 / 10.31 |
+| [Bike, 68 inputs](docs/reliability/runs/bike-hist-blocks.json) | 223.96 / 67.71 | 12.41 / 11.45 | 12.92 / 130.69 | 1.66 / 1.86 |
 
-The lower process peaks include different runtime overheads. The Rust
-implementation scans the rows at each candidate node and is slower to fit.
-See [how missing values choose a branch](examples/histogram_boosting.rs).
+These are `b2ab6fd` results. Process peaks include different runtime
+overheads. Rust fits remain slower than scikit-learn. Compared with the
+corrected `a674098` controls on [Adult](docs/reliability/runs/adult-hist-cdf.json)
+and [Bike](docs/reliability/runs/bike-hist-cdf.json), Rust fit times fell
+from 2,696.19 and 787.86 ms. Prediction times **rose** from 12.01 and
+11.38 ms. These are separate runs with identical settings, scores and
+maximum gaps. They do not isolate a cause for the prediction difference.
+
+#### How much work can four histograms share?
+
+The [training worker](benchmarks/examples/histogram_fit.rs) uses 262,144
+rows × 8 columns with NaNs and a separate 32,769-row query set. Both cases
+use explicit weights. In the second, every fifth training row introduces
+a third label with zero mass. It still occupies a probability column.
+Fit eight stages with at most 12 leaves, without early stopping.
+
+```sh
+# Save the corrected a674098 build, then run the second command at b2ab6fd.
+cargo run --release --locked -p sklearn-bench --example histogram_fit -- --save-worker target/histogram-cdf
+cargo run --release --locked -p sklearn-bench --example histogram_fit -- --rows 262144 --threads 1 --rounds 6 --repeats 5 --baseline target/histogram-cdf --output target/histogram-blocks.json
+```
+
+| Labels | Fit ms, before → after | Fit peak MiB | Extra MiB | Correct / 32,769 |
+| --- | ---: | ---: | ---: | ---: |
+| Binary | 165.97 → 127.91 | 41.84 → 39.56 | 19.83 → 17.55 | 28,761 |
+| Three, middle label masked | 303.91 → 235.13 | 49.94 → 47.67 | 27.92 → 25.65 | 28,811 |
+
+The [24 fresh workers](docs/profiles/histogram-blocks.json) alternate
+build and case order. Times are medians of six worker medians, each
+from five calls after a separate memory pass. Fit time and peak RSS fell
+in all 12 pairs. The worker checks executable hashes and matches the
+inputs, cuts, tree nodes, losses, feature importances, labels and
+probabilities bit for bit within each case.
+
+The [split search](src/ensemble/histogram/tree.rs) reads a row’s
+derivatives once per four columns while preserving the order of additions
+to each bin. Independent left and right sums protect a light child from
+subtraction error. The first tree uses its derivatives directly. Later
+class trees share the same pre-stage scores. See [how missing values
+choose a branch](examples/histogram_boosting.rs).
+
+#### Can several trees share a prediction step?
+
+On Bike, many trees ask the same question about an hour or weekday.
+The [batch predictor](src/ensemble/histogram/batch.rs) answers each
+distinct question once for 64 rows, packing the answers into one word.
+The key includes the missing-value direction: two splits at 0.5 can
+agree everywhere except on NaN. A node sends its active bits left by
+intersecting with the answer word, and right by intersecting with the
+complement. Each row still gets one leaf value per tree in the original
+order. [Lean](proofs/Baselines.lean) checks that routing invariant given
+the split decisions, including the inactive bits in a short final batch.
+
+The plan covers at most 64 trees at a time. Small requests (under 256
+rows or eight trees), strided inputs, models with a tree larger than
+32 leaves, and staged predictions use individual row walks.
+
+Use the verified Adult and Bike files above. Save the first worker at
+`a14faec`, then compare at `426c875` in the same checkout:
+
+```sh
+cargo xtask profile-histogram --save-worker target/hist-public-base
+cargo xtask profile-histogram --baseline target/hist-public-base --rounds 6 --repeats 5 --output target/hist-public-masks.json
+```
+
+| Holdout | Prediction ms, walks → masks | Speedup | Prediction peak MiB | Fit ms | Fit peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Adult, 16,281 people | 10.803 → 2.691 | 4.01× | 53.23 → 53.41 | 830.75 → 830.86 | 39.23 → 39.54 |
+| Bike, 8,734 hours | 11.043 → 0.626 | 17.64× | 17.74 → 17.80 | 223.24 → 224.14 | 12.88 → 12.88 |
+
+The [24-worker report](docs/profiles/histogram-masks.json) uses the
+same 40-stage settings as the reference runs. The [coordinator](benchmarks/src/real/profile_histogram.rs)
+hashes the prepared inputs and both executables before and after, reverses
+case and build order each round and checks all 32,562 probabilities
+and 8,734 forecasts bit for bit. Medians summarize six one-thread
+workers per build and case, each timing five calls after a separate
+memory pass. The masks reduced prediction time in all 12 pairs.
+Median extra prediction RSS rose by 0.016 MiB on each dataset. The
+0.5 ms RSS sampler can miss short-lived allocations. Fit medians rose
+by less than 0.5%. These timings compare Rust builds on this host;
+the earlier scikit-learn measurements came from a separate run.
 
 #### Poker Hand: evaluate a million predictions in small batches
 

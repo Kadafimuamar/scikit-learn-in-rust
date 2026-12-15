@@ -368,15 +368,55 @@
       "benchmarks": [
         {
           "case": "adult-hist",
+          "revision": "b2ab6fd",
+          "report": "docs/reliability/runs/adult-hist-blocks.json"
+        },
+        {
+          "case": "adult-hist",
+          "revision": "a674098",
+          "report": "docs/reliability/runs/adult-hist-cdf.json"
+        },
+        {
+          "case": "adult-hist",
           "report": "docs/reliability/runs/adult-hist.json"
         }
       ],
       "checks": [
         {
           "command": "cargo xtask reference histogram_reference",
-          "date": "2026-12-14",
+          "date": "2026-12-16",
+          "options": "One masked class in three label spaces, four stages, two leaves, 4,097 independent queries per fit. Exact labels and probability shapes; relative error ≤ 1e-7, even for the masked class.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "zero_weight_labels_still_select_the_loss_and_probability_width",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "Three equally frequent classes, one with zero mass. Compare exact training cuts after the automatic stratified holdout, including randomized quota ties.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 10005,
+          "status": "passed",
+          "test": "stopping_partitions_precede_weighting_and_bin_sampling",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "One observed label, two iterations, one NaN. Compare classes, predictions and both probability columns with relative tolerance 1e-12.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "single_observed_label_uses_the_binary_link",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
           "options": "Two bins, one tree, min leaf 2, L2 2, rate 0.75; three queries including NaN.",
-          "report": "docs/reliability/runs/reference-2026-12-14.txt",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
           "samples": 6,
           "status": "passed",
           "test": "missing_bin_on_both_sides_of_a_cut",
@@ -385,10 +425,24 @@
       ],
       "module": "ensemble",
       "name": "HistGradientBoostingClassifier",
-      "tests": [
-        "benchmarks/tests/histogram_reference.rs"
-      ],
+      "source": ["src/ensemble/histogram.rs", "bindings/src/histogram.rs", "python/sklearn_rust/_histogram.py"],
+      "tests": ["tests/histogram_boosting.rs", "tests/test_histogram.py", "benchmarks/tests/histogram_reference.rs"],
       "theorems": [
+        {
+          "name": "histogram_masked_rows",
+          "path": "proofs/Baselines.lean",
+          "scope": "Zero weights leave an integer weighted sum unchanged while contributing to the row count."
+        },
+        {
+          "name": "histogram_cut_rank",
+          "path": "proofs/Baselines.lean",
+          "scope": "For positive integer rank numerator r and bin count b, (r−1)/b locates the first zero-based order statistic reaching r/b."
+        },
+        {
+          "name": "histogram_mask_walk",
+          "path": "proofs/Baselines.lean",
+          "scope": "Given the split decisions for 64 queries, each active bit reaches exactly the leaf selected by a single-row walk. Inactive bits reach no leaf."
+        },
         {
           "name": "histogram_newton_bound",
           "path": "proofs/Baselines.lean",
@@ -405,15 +459,75 @@
       "benchmarks": [
         {
           "case": "bike-hist",
+          "revision": "b2ab6fd",
+          "report": "docs/reliability/runs/bike-hist-blocks.json"
+        },
+        {
+          "case": "bike-hist",
+          "revision": "a674098",
+          "report": "docs/reliability/runs/bike-hist-cdf.json"
+        },
+        {
+          "case": "bike-hist",
           "report": "docs/reliability/runs/bike-hist.json"
         }
       ],
       "checks": [
         {
           "command": "cargo xtask reference histogram_reference",
-          "date": "2026-12-14",
+          "date": "2026-12-16",
+          "options": "Eight bins, seed 196. Exact cuts for two features with omitted, unit or unequal weights at 200,001 rows; also 222,224 rows with a 10% validation split.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 200001,
+          "status": "passed",
+          "test": "capped_training_draw_uses_weights_once_and_shares_rows_across_columns",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "One zero-weight row makes a two-by-two split possible. Check four queries, including equality and a missing value, within 1e-12.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "zero_weight_rows_count_toward_min_samples_leaf_but_not_bin_cuts",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "Three bins on values 0–7, three weighting policies. Compare exact cut positions and five query predictions within 1e-6.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "three_bins_route_queries_between_distinct_training_values",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "Exact training cut positions after the automatic randomized regression holdout; seed 196, 64 bins, unequal and zero weights.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 10005,
+          "status": "passed",
+          "test": "stopping_partitions_precede_weighting_and_bin_sampling",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "Both infinities, 1e300 upper cut limit, NaNs and undefined interpolations. Compare usable cuts and 84 query predictions over 12 fits within 1e-12.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "infinities_are_observed_and_only_missing_splits_use_positive_infinity",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
           "options": "Two bins, one tree, min leaf 2, L2 2, rate 0.75; three queries including NaN.",
-          "report": "docs/reliability/runs/reference-2026-12-14.txt",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
           "samples": 6,
           "status": "passed",
           "test": "missing_bin_on_both_sides_of_a_cut",
@@ -422,10 +536,24 @@
       ],
       "module": "ensemble",
       "name": "HistGradientBoostingRegressor",
-      "tests": [
-        "benchmarks/tests/histogram_reference.rs"
-      ],
+      "source": ["src/ensemble/histogram.rs", "bindings/src/histogram.rs", "python/sklearn_rust/_histogram.py"],
+      "tests": ["tests/histogram_boosting.rs", "tests/test_histogram.py", "benchmarks/tests/histogram_reference.rs"],
       "theorems": [
+        {
+          "name": "histogram_masked_rows",
+          "path": "proofs/Baselines.lean",
+          "scope": "Zero weights leave an integer weighted sum unchanged while contributing to the row count."
+        },
+        {
+          "name": "histogram_cut_rank",
+          "path": "proofs/Baselines.lean",
+          "scope": "For positive integer rank numerator r and bin count b, (r−1)/b locates the first zero-based order statistic reaching r/b."
+        },
+        {
+          "name": "histogram_mask_walk",
+          "path": "proofs/Baselines.lean",
+          "scope": "Given the split decisions for 64 queries, each active bit reaches exactly the leaf selected by a single-row walk. Inactive bits reach no leaf."
+        },
         {
           "name": "histogram_newton_bound",
           "path": "proofs/Baselines.lean",

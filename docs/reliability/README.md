@@ -44,6 +44,18 @@ Record a fresh dated log and update the associated mappings to publish
 new outcomes. See [coverage](../coverage.md) for option boundaries and
 [scaling](../scaling.md) for how to read the memory measurements.
 
+For histogram boosting, reproduce the [eight comparisons](runs/histogram-2026-12-16.txt)
+with `cargo xtask reference histogram_reference`. The [fourth row](../sample-weights.md#can-a-row-with-zero-weight-unlock-a-split)
+explains why a masked reading can change the predictions. Lean checks the
+weighted sum, the integer rank calculation and the routing of 64 queries
+given the decisions at each split. The reference tests exercise floating-point
+cuts, seeded draws and missing-value routing.
+For Adult and Bike, `a674098` is the corrected binning control and
+`b2ab6fd` changes the training loop. The earlier reports are retained
+to show the effect of the cut correction on held-out predictions.
+The [paired prediction study](../../BENCHMARKS.md#can-several-trees-share-a-prediction-step)
+compares two Rust executables against each other on those holdouts.
+
 For the streaming experiments, start with the [one-row checks](runs/online-2026-12-15.txt)
 and the [benchmark notes](../streams/online.md). Some checks cover metrics
 or order statistics rather than an estimator, so they appear in the log

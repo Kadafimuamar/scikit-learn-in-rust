@@ -356,8 +356,8 @@
         {
           "command": "cargo xtask reference stacking_reference",
           "date": "2026-12-15",
-          "options": "Two RidgeClassifier bases, three noncontiguous labels, explicit folds of 4/4/3 and width two. Compare every held-out and refitted one-hot block and five predicted labels exactly. Reference uses hard votes and an explicit OneHotEncoder before the final RidgeClassifier.",
-          "report": "docs/reliability/runs/stacking-2026-12-15.txt",
+          "options": "Two RidgeClassifier bases, three labels in mixed order, integer cv=3 (StratifiedKFold), width two. Compare 66 held-out and 30 refitted one-hot entries and five predicted labels exactly. The reference uses hard votes and OneHotEncoder before the final RidgeClassifier.",
+          "report": "docs/reliability/runs/stacking-kfold-2026-12-15.txt",
           "samples": 11,
           "status": "passed",
           "test": "classification_hard_vote_blocks_refits_and_predictions",
@@ -365,19 +365,15 @@
         }
       ],
       "tests": [
+        "tests/compose.rs",
         "tests/stacking.rs",
         "benchmarks/tests/stacking_reference.rs"
       ],
       "theorems": [
         {
-          "name": "stack_fold_cover",
+          "name": "fold_partition",
           "path": "proofs/Baselines.lean",
-          "scope": "After sorting, each row has a unique round-robin fold and position."
-        },
-        {
-          "name": "stack_swap_slot",
-          "path": "proofs/Baselines.lean",
-          "scope": "Advancing the held-out slot by one changes the corresponding compact training position."
+          "scope": "Given one valid fold ID per row, partitioning holds the row out in exactly that fold and trains on it in every other fold."
         }
       ]
     },
@@ -388,8 +384,8 @@
         {
           "command": "cargo xtask reference stacking_reference",
           "date": "2026-12-15",
-          "options": "Two Ridge bases (α = 0.2 and 50), explicit folds of 4/4/3, final Ridge (α = 1), width two. Compare every out-of-fold training feature, ten refitted base predictions and five final predictions to absolute tolerance 1e-10.",
-          "report": "docs/reliability/runs/stacking-2026-12-15.txt",
+          "options": "Two Ridge bases (α = 0.2 and 50), integer cv=3 (KFold blocks of 4/4/3), final Ridge (α = 1), width two. Compare 22 out-of-fold features, ten refitted base predictions and five final predictions to absolute tolerance 1e-10.",
+          "report": "docs/reliability/runs/stacking-kfold-2026-12-15.txt",
           "samples": 11,
           "status": "passed",
           "test": "regression_fold_features_refits_and_predictions",
@@ -397,24 +393,30 @@
         }
       ],
       "tests": [
+        "tests/compose.rs",
         "tests/stacking.rs",
         "benchmarks/tests/stacking_reference.rs"
       ],
       "theorems": [
         {
-          "name": "stack_fold_index",
+          "name": "fold_boundaries",
           "path": "proofs/Baselines.lean",
-          "scope": "Scattering a held-out prediction recovers its fold index and position."
+          "scope": "The validation blocks span zero to n, with one extra row in each of the first n mod k folds."
         },
         {
-          "name": "stack_fold_cover",
+          "name": "fold_block_cover",
           "path": "proofs/Baselines.lean",
-          "scope": "Every training row has exactly one round-robin held-out position, including a short final group."
+          "scope": "Every row belongs to exactly one contiguous validation block."
         },
         {
-          "name": "stack_swap_slot",
+          "name": "fold_scatter",
           "path": "proofs/Baselines.lean",
-          "scope": "The compact training slot maps to adjacent input rows as the omission advances."
+          "scope": "A held-out row is absent from the training slices and its local prediction index maps back to its original position."
+        },
+        {
+          "name": "fold_exchange",
+          "path": "proofs/Baselines.lean",
+          "scope": "Swapping adjacent equal-sized blocks restores the previous block in order and holds out exactly the next one."
         }
       ]
     },

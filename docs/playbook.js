@@ -1823,6 +1823,39 @@ x = csr_matrix((values, [0, 1, 0, 1], [0, 2, 4, 4]), shape=(3, 2))
 fit = VarianceThreshold(3.75).fit(x)
 print(x.nnz, "stored, keep", fit.get_support(indices=True))
 # 4 stored, keep [0]`
+  },
+  {
+    title: "Which readings did the model see?",
+    text: "A mean predictor ignores its input and averages the readings it trained on. With seven readings and three folds, the first fold holds out 1, 2 and 3. That leaves 4, 5, 6 and 7, so the first three predictions are all 5.5. The final model learns from these held-out predictions. After the refit, the mean is 4.",
+    try: "Change the last reading from 7 to 70. Which two held-out predictions stay the same? Work out the new refit mean before you run it.",
+    imports: "Matrix, dummy::{DummyRegressor, Statistic}, ensemble::StackingRegressor, linear_model::Ridge",
+    rust: `let x = Matrix::zeros((7, 1));
+let y = array![1., 2., 3., 4., 5., 6., 7.];
+let fit = StackingRegressor {
+    folds: 3,
+    base: vec![Box::new(|x, y| {
+        let mean = DummyRegressor::fit(x, y, Statistic::Mean)?;
+        Ok(Box::new(move |q| mean.predict(q)))
+    })],
+    final_estimator: Box::new(|z, y| {
+        println!("Held out: {}", z.column(0));
+        let ridge = Ridge::new(1.).fit(z, y)?;
+        Ok(Box::new(move |q| ridge.predict(q)))
+    }),
+}.fit(&x, &y)?;
+println!("Refit: {}", fit.transform(&x)?.column(0));`,
+    python: `from sklearn_rust import DummyRegressor, Ridge, StackingRegressor
+
+class Trace(Ridge):
+    def fit(self, X, y):
+        print("Held out:", X[:, 0])
+        return super().fit(X, y)
+
+x = [[0.]] * 7
+y = [1, 2, 3, 4, 5, 6, 7]
+base = [("mean", DummyRegressor())]
+fit = StackingRegressor(base, final_estimator=Trace(), cv=3).fit(x, y)
+print("Refit:", fit.transform(x)[:, 0])`
   }
 ];
 

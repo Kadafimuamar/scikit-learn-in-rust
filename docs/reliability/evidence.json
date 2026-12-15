@@ -1455,19 +1455,15 @@
         "src/ensemble/stacking.rs"
       ],
       "tests": [
+        "tests/compose.rs",
         "tests/stacking.rs",
         "benchmarks/tests/stacking_reference.rs"
       ],
       "theorems": [
         {
           "path": "proofs/Baselines.lean",
-          "name": "stack_fold_cover",
-          "scope": "After sorting, each row has a unique round-robin fold and position."
-        },
-        {
-          "path": "proofs/Baselines.lean",
-          "name": "stack_swap_slot",
-          "scope": "Advancing the held-out slot by one changes the corresponding compact training position."
+          "name": "fold_partition",
+          "scope": "Given one valid fold ID per row, partitioning holds the row out in exactly that fold and trains on it in every other fold."
         }
       ],
       "checks": [
@@ -1477,9 +1473,9 @@
           "date": "2026-12-15",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
           "samples": 11,
-          "options": "Two RidgeClassifier bases, three noncontiguous labels, explicit folds of 4/4/3 and width two. Compare every held-out and refitted one-hot block and five predicted labels exactly. Reference uses hard votes and an explicit OneHotEncoder before the final RidgeClassifier.",
+          "options": "Two RidgeClassifier bases, three labels in mixed order, integer cv=3 (StratifiedKFold), width two. Compare 66 held-out and 30 refitted one-hot entries and five predicted labels exactly. The reference uses hard votes and OneHotEncoder before the final RidgeClassifier.",
           "command": "cargo xtask reference stacking_reference",
-          "report": "docs/reliability/runs/stacking-2026-12-15.txt"
+          "report": "docs/reliability/runs/stacking-kfold-2026-12-15.txt"
         }
       ],
       "benchmarks": []
@@ -1495,24 +1491,30 @@
         "src/ensemble/stacking.rs"
       ],
       "tests": [
+        "tests/compose.rs",
         "tests/stacking.rs",
         "benchmarks/tests/stacking_reference.rs"
       ],
       "theorems": [
         {
           "path": "proofs/Baselines.lean",
-          "name": "stack_fold_index",
-          "scope": "Scattering a held-out prediction recovers its fold index and position."
+          "name": "fold_boundaries",
+          "scope": "The validation blocks span zero to n, with one extra row in each of the first n mod k folds."
         },
         {
           "path": "proofs/Baselines.lean",
-          "name": "stack_fold_cover",
-          "scope": "Every training row has exactly one round-robin held-out position, including a short final group."
+          "name": "fold_block_cover",
+          "scope": "Every row belongs to exactly one contiguous validation block."
         },
         {
           "path": "proofs/Baselines.lean",
-          "name": "stack_swap_slot",
-          "scope": "The compact training slot maps to adjacent input rows as the omission advances."
+          "name": "fold_scatter",
+          "scope": "A held-out row is absent from the training slices and its local prediction index maps back to its original position."
+        },
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "fold_exchange",
+          "scope": "Swapping adjacent equal-sized blocks restores the previous block in order and holds out exactly the next one."
         }
       ],
       "checks": [
@@ -1522,9 +1524,9 @@
           "date": "2026-12-15",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
           "samples": 11,
-          "options": "Two Ridge bases (α = 0.2 and 50), explicit folds of 4/4/3, final Ridge (α = 1), width two. Compare every out-of-fold training feature, ten refitted base predictions and five final predictions to absolute tolerance 1e-10.",
+          "options": "Two Ridge bases (α = 0.2 and 50), integer cv=3 (KFold blocks of 4/4/3), final Ridge (α = 1), width two. Compare 22 out-of-fold features, ten refitted base predictions and five final predictions to absolute tolerance 1e-10.",
           "command": "cargo xtask reference stacking_reference",
-          "report": "docs/reliability/runs/stacking-2026-12-15.txt"
+          "report": "docs/reliability/runs/stacking-kfold-2026-12-15.txt"
         }
       ],
       "benchmarks": []

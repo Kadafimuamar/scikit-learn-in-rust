@@ -204,6 +204,13 @@ cargo xtask dataset fetch year
 cargo xtask profile-stacking --train-rows 10000 --rounds 1 --repeats 3
 ```
 
+To compare two implementations of the same folds, freeze the first build
+with `cargo xtask profile-stacking --save-worker target/stack-before`.
+After the change, run `cargo xtask profile-stacking --baseline target/stack-before
+--rounds 4 --output target/stack-pairs.json`. Each round reverses both width
+and build order. The report records worker hashes and requires bit-for-bit
+agreement across builds and widths. Use fresh paths for both files.
+
 ### Opt-in public datasets
 
 ```sh

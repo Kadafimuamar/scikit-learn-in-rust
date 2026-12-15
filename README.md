@@ -1135,4 +1135,10 @@ estimators remain available via `sklearn_rust::neighbors::backend`.
 - [Contributing](CONTRIBUTING.md) · Next: more reference datasets, sparse classifiers
   and additional bindings. Changes land by feature.
 
+## 🤝 Contributors
+
+- **[Diego Marinho](https://github.com/dmoliveira)** — project maintainer.
+- **[Community contributors](https://github.com/dmoliveira/scikit-learn-in-rust/graphs/contributors)** — code, tests and documentation.
+- **GPT (OpenAI)** — AI assistant for drafting this README.
+
 [MIT](LICENSE) · Independent project, unaffiliated with scikit-learn.

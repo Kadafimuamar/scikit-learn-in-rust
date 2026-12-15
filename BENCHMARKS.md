@@ -239,6 +239,61 @@ PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo build --release --locked -p
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONNOUSERSITE=1 PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example dictionary_binding -- --extension target/release/lib_native.dylib --rows 65536 --threads 1 --repeats 5 --rounds 6 --baseline target/dictionary-dense --output target/dictionary-direct.json
 ```
 
+### Does a large vocabulary need a different update?
+
+Each [Rust worker](benchmarks/examples/discrete_batches.rs) learns from
+eight consecutive batches of 32,768 sparse documents. Each document has
+eight stored terms and one of twelve labels. The first term carries a
+noisy class signal. Seed 174 generates training data and 175 generates
+16,385 independent queries. Smoothing stays at 0.75.
+
+The first revision (`3fe7177`) reused likelihood buffers, cached logarithms
+of common smoothed counts and split work by class. It helped the wide
+tables with [four threads](docs/profiles/discrete-reuse.json) and
+[one thread](docs/profiles/discrete-reuse-serial.json), but **all 18
+[128-term pairs](docs/profiles/discrete-reuse-narrow.json) regressed**
+in both time and peak RSS. A minimum chunk size still starts the worker
+pool. The next revision (`2e2de20`) runs tables below 32,768 entries or
+with one class on the calling thread. Sorted labels `0..k` also index the
+counts directly; gapped labels still use binary search.
+
+| Terms · threads | Method | Eight batches, ms | Peak RSS, MiB | Faster pairs |
+|---|---|---:|---:|---:|
+| [128 · 1](docs/profiles/discrete-compact-narrow.json) | Multinomial | 2.035 → 1.855 | 38.406 → 38.375 | 5/6 |
+| 128 · 1 | Bernoulli | 1.813 → 1.536 | 38.430 → 38.391 | 6/6 |
+| 128 · 1 | Complement | 2.065 → 1.787 | 38.383 → 38.391 | 6/6 |
+| [65,536 · 1](docs/profiles/discrete-compact-serial.json) | Multinomial | 34.205 → 12.827 | 62.430 → 57.016 | 6/6 |
+| 65,536 · 1 | Bernoulli | 50.287 → 14.097 | 74.469 → 62.523 | 6/6 |
+| 65,536 · 1 | Complement | 28.445 → 22.203 | 62.945 → 57.508 | 6/6 |
+| [65,536 · 4](docs/profiles/discrete-compact.json) | Multinomial | 31.802 → 8.363 | 62.438 → 57.055 | 6/6 |
+| 65,536 · 4 | Bernoulli | 48.022 → 7.951 | 74.453 → 62.609 | 6/6 |
+| 65,536 · 4 | Complement | 25.245 → 13.671 | 62.930 → 57.578 | 6/6 |
+
+Measured 16 December 2026 on an Apple M5 Pro, macOS arm64, Rust 1.100.1.
+Each entry compares the original `a2fab09` with `2e2de20`. Take the median
+of six fresh workers per build and case, each with a separate memory pass
+and five timed fits. Reverse both build and method order each round. All
+36 wide pairs used less peak RSS. **Compact memory was mixed**: peak RSS
+rose slightly for Complement and median extra RSS above the starting
+point rose by 0.008–0.055 MiB across the three methods.
+
+For each case the input, fitted count and log tables, and held-out
+probability hashes agreed bit for bit across builds. Each worker also
+checked its streamed fit against a single fit on the same integer counts.
+The [independent reference](benchmarks/tests/continuation_reference.rs)
+changes settings between calls and includes fractional counts.
+
+```sh
+# Freeze these two builds with the same Cargo profile and target directory.
+# At a2fab09:
+cargo run --release --locked -p sklearn-bench --example discrete_batches -- --save-worker target/discrete-original
+# At 2e2de20:
+cargo run --release --locked -p sklearn-bench --example discrete_batches -- --save-worker target/discrete-compact
+target/discrete-compact --baseline target/discrete-original --batch-rows 32768 --width 128 --threads 1 --rounds 6 --repeats 5 --output target/discrete-compact-narrow.json
+target/discrete-compact --baseline target/discrete-original --batch-rows 32768 --width 65536 --threads 1 --rounds 6 --repeats 5 --output target/discrete-compact-serial.json
+target/discrete-compact --baseline target/discrete-original --batch-rows 32768 --width 65536 --threads 4 --rounds 6 --repeats 5 --output target/discrete-compact.json
+```
+
 ### Continuous learning
 
 For a short edit–measure cycle, save a baseline, change the implementation,

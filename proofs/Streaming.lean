@@ -528,6 +528,31 @@ theorem projection_blocks {α : Type} {width : Nat}
       blocks.flatten.map (fun row => indices.map row) := by
   rw [List.map_flatten]
 
+-- Benjamini–Hochberg: rank r passes if at least r p-values are at or
+-- below its threshold. The count need not change by just one at a tie.
+-- Use integer ranks of the values; cut may be any nondecreasing rule.
+def fdrCount (p : List Nat) (cut : Nat → Nat) (r : Nat) :=
+  p.countP (fun x => decide (x ≤ cut r))
+
+-- Start with k = family size, including tests with undefined p-values,
+-- and list only defined values in p. Each recount lowers the upper bound
+-- or stops. No qualifying rank is lost, so a fixed point is the maximum.
+theorem fdr_tighten (p : List Nat) (cut : Nat → Nat) (k : Nat)
+    (grows : ∀ i j, i ≤ j → cut i ≤ cut j)
+    (covers : ∀ r, r ≤ fdrCount p cut r → r ≤ k) :
+    fdrCount p cut k ≤ k ∧
+    (∀ r, r ≤ fdrCount p cut r → r ≤ fdrCount p cut k) := by
+  have mono (i j : Nat) (le : i ≤ j) : fdrCount p cut i ≤ fdrCount p cut j := by
+    apply List.countP_mono_left
+    intro x _ hx
+    exact decide_eq_true (Nat.le_trans (of_decide_eq_true hx) (grows i j le))
+  constructor
+  · by_cases h : k ≤ fdrCount p cut k
+    · exact covers _ (mono _ _ h)
+    · omega
+  · intro r hr
+    exact Nat.le_trans hr (mono _ _ (covers r hr))
+
 -- Exact form of the near-constant test for epsilon = 1/D, after clearing
 -- D². A change of measurement units multiplies the mean by k and the
 -- variance by k²; it cannot change the decision in exact arithmetic.

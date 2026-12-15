@@ -142,3 +142,50 @@ fn multiple_testing_step_up_and_tie_policies() -> Result<()> {
     assert!(SelectFdr(f64::NAN).fit(&x, &(), stats).is_err());
     Ok(())
 }
+
+#[test]
+fn false_discoveries_use_the_original_denominator_and_inclusive_bound() -> Result<()> {
+    let selected = |alpha, p: Vector| {
+        GenericUnivariateSelect::Fdr(alpha)
+            .select(Vector::ones(p.len()), p)
+            .map(|model| model.indices)
+    };
+    let alpha = 0.05_f64;
+    for last in [alpha.next_down(), alpha] {
+        assert_eq!(selected(alpha, array![last, 0.01, 0.02])?, [0, 1, 2]);
+    }
+    assert_eq!(
+        selected(alpha, array![alpha.next_up(), 0.01, 0.02])?,
+        [1, 2]
+    );
+    // The first rank fails, but the second admits both tied values.
+    // Omitting the undefined test from the denominator would admit 0.04 too.
+    assert_eq!(selected(alpha, array![0.02, f64::NAN, 0.04, 0.02])?, [0, 3]);
+    assert_eq!(selected(0., array![-0., 0., f64::NAN, 1.])?, [0, 1]);
+    assert_eq!(selected(1., array![1., 0.9, 0.9])?, [0, 1, 2]);
+    assert!(selected(1., array![f64::NAN])?.is_empty());
+    assert!(selected(0.05, array![1., f64::INFINITY]).is_err());
+    assert!(selected(0.05, array![0., -0.5]).is_err());
+    Ok(())
+}
+
+#[test]
+fn false_discovery_staircase_preserves_original_column_order() -> Result<()> {
+    // Ranks 1..=9 pass together at 9. Every larger p-value is halfway
+    // between its own threshold and the next one. Counting at rank k
+    // therefore removes only one test per pass until rank 9.
+    let p = Vector::from_shape_fn(256, |i| {
+        let rank = 1 + ((i / 2) * 37) % 128;
+        if i % 2 != 0 {
+            -1.
+        } else if rank <= 9 {
+            9. / 256.
+        } else {
+            (rank as f64 + 0.5) / 256.
+        }
+    })
+    .slice_move(s![..;2]);
+    let fit = GenericUnivariateSelect::Fdr(0.5).select(Vector::ones(128), p)?;
+    assert_eq!(fit.indices, [0, 7, 14, 45, 52, 59, 90, 97, 104]);
+    Ok(())
+}

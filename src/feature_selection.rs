@@ -6,6 +6,7 @@ use crate::{
 mod projection;
 mod scores;
 mod selectors;
+mod univariate;
 mod variance;
 pub use scores::{chi2, f_classif, f_regression, r_regression};
 pub use selectors::FeatureSelection;
@@ -134,61 +135,7 @@ impl GenericUnivariateSelect {
     /// Reuse precomputed statistics across thresholds. Undefined scores are
     /// ranked last; tests with an undefined p-value are never discoveries.
     pub fn select(&self, scores: Vector, pvalues: Vector) -> Result<Selected> {
-        let width = scores.len();
-        if width == 0
-            || pvalues.len() != width
-            || pvalues
-                .iter()
-                .any(|v| !v.is_nan() && !(0.0..=1.0).contains(v))
-        {
-            return Err("invalid univariate scores");
-        }
-        let mut indices: Vec<_> = (0..width).collect();
-        let rank = |i: usize| {
-            if scores[i].is_nan() {
-                f64::NEG_INFINITY
-            } else {
-                scores[i]
-            }
-        };
-        match *self {
-            Self::KBest(k) if k < width => {
-                // The tail of a stable increasing argsort prefers later ties.
-                indices.select_nth_unstable_by(k, |&i, &j| {
-                    rank(j).total_cmp(&rank(i)).then(j.cmp(&i))
-                });
-                indices.truncate(k);
-            }
-            Self::KBest(_) => (),
-            Self::Percentile(q) if (0.0..=100.).contains(&q) => {
-                indices.sort_by(|&i, &j| rank(j).total_cmp(&rank(i)));
-                let pos = (width - 1) as f64 * q / 100.;
-                let hi = pos.ceil() as usize;
-                let lo = pos.floor() as usize;
-                // A fractional cutoff between distinct scores keeps everything
-                // above it. At a tie, take the earliest columns up to the quota.
-                let keep = if rank(indices[lo]) == rank(indices[hi]) {
-                    (width as f64 * q / 100.) as usize
-                } else {
-                    hi
-                };
-                indices.truncate(keep);
-            }
-            Self::Fpr(a) | Self::Fdr(a) | Self::Fwe(a) if (0.0..=1.).contains(&a) => match self {
-                Self::Fpr(_) => indices.retain(|&i| pvalues[i] < a),
-                Self::Fwe(_) => indices.retain(|&i| pvalues[i] < a / width as f64),
-                _ => {
-                    indices.retain(|&i| !pvalues[i].is_nan());
-                    indices.sort_unstable_by(|&i, &j| pvalues[i].total_cmp(&pvalues[j]));
-                    let keep = (1..=indices.len())
-                        .rev()
-                        .find(|&k| pvalues[indices[k - 1]] <= a * k as f64 / width as f64);
-                    indices.truncate(keep.unwrap_or(0));
-                }
-            },
-            _ => return Err("invalid selection threshold"),
-        }
-        indices.sort_unstable();
+        let indices = univariate::support(*self, &scores, &pvalues)?;
         Ok(Selected {
             indices,
             scores,
@@ -204,6 +151,8 @@ pub struct SelectPercentile(pub f64);
 /// Reject each null hypothesis with p-value strictly below alpha.
 pub struct SelectFpr(pub f64);
 /// Benjamini–Hochberg step-up control of false discovery rate.
+/// At rank `k` the inclusive bound is `(alpha / width) * k`. Undefined
+/// tests count toward the original width but are never selected.
 pub struct SelectFdr(pub f64);
 /// Bonferroni correction for family-wise error.
 pub struct SelectFwe(pub f64);

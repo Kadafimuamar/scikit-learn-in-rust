@@ -100,6 +100,9 @@ impl KernelRidge {
             if w.len() != n || w.iter().any(|v| !v.is_finite() || *v < 0.) {
                 return Err("expected one finite nonnegative weight per sample");
             }
+            if !w.iter().any(|v| *v > 0.) {
+                return Err("sample weights must have positive mass");
+            }
             Some(w.mapv(f64::sqrt))
         } else {
             None

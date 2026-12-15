@@ -512,6 +512,21 @@ theorem sparse_corrected_scatter (xs : List Int) (z : Nat) (m : Int) :
   rw [h₁, h₂]
   grind
 
+-- Missing dense inputs are not the implicit zeros of a sparse column.
+-- Accumulating zero for a missing summand and for its squared deviation
+-- agrees with removing the missing observations, provided the divisor
+-- counts only present values. The center m may already be rounded.
+theorem observed_scatter (xs : List (Option Int)) (m : Int) :
+    let seen := xs.filterMap id
+    xs.countP Option.isSome = seen.length ∧
+    (xs.map (fun x => x.getD 0)).sum = seen.sum ∧
+    (xs.map (fun x => (x.getD m - m)*(x.getD m - m))).sum =
+      (seen.map (fun x => (x-m)*(x-m))).sum := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    cases x <;> simp at * <;> grind
+
 -- At cutoff zero, the measured variance must be positive AND the
 -- training column must contain distinct values. Even if the calculated
 -- variance of a constant is positive, its observed range is zero.

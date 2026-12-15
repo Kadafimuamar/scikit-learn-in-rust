@@ -1,17 +1,21 @@
 //! Dense nanvar: omit missing values from both the sum and the divisor.
 //! Keep ordinary deviations about the rounded mean, as for complete data.
 use crate::{Matrix, Result, Vector};
+use ndarray::Zip;
 
 pub(super) fn variances(x: &Matrix, cap: bool) -> Result<Vector> {
     let mut counts = vec![0usize; x.ncols()];
-    let mut means = vec![0.; x.ncols()];
+    let mut means = Vector::zeros(x.ncols());
+    // Mask the two contributions independently. This keeps accumulation
+    // in row order, while adjacent features can be processed together.
     for row in x.rows() {
-        for (j, &v) in row.iter().enumerate() {
-            if !v.is_nan() {
-                means[j] += v;
-                counts[j] += 1;
-            }
-        }
+        Zip::from(&mut means)
+            .and(counts.as_mut_slice())
+            .and(row)
+            .for_each(|sum, n, &value| {
+                *sum += if value.is_nan() { 0. } else { value };
+                *n += usize::from(!value.is_nan());
+            });
     }
     for (mean, &n) in means.iter_mut().zip(&counts) {
         if !mean.is_finite() {
@@ -23,11 +27,13 @@ pub(super) fn variances(x: &Matrix, cap: bool) -> Result<Vector> {
     }
     let mut v = Vector::zeros(x.ncols());
     for row in x.rows() {
-        for (j, &value) in row.iter().enumerate() {
-            if !value.is_nan() {
-                v[j] += (value - means[j]).powi(2);
-            }
-        }
+        Zip::from(&mut v)
+            .and(&means)
+            .and(row)
+            .for_each(|sum, &mean, &value| {
+                let d = if value.is_nan() { 0. } else { value - mean };
+                *sum += d * d;
+            });
     }
     for (sum, &n) in v.iter_mut().zip(&counts) {
         if !sum.is_finite() {

@@ -145,6 +145,33 @@ def test_randomized_search_caps_budget_and_rejects_empty_values():
             model.set_params(param_distributions=invalid).fit(x, y)
 
 
+@pytest.mark.parametrize("alphas", [
+    [1., 1., 10.],   # tie for first place
+    [1., 10., 10.],  # tie for a later place
+    [1., 1., 1.],    # every candidate tied
+    [.1, 1., 10.],   # untied control
+])
+def test_search_ranks_tied_scores_equally(alphas):
+    x = np.arange(12.)[:, None]
+    y = 2 * x[:, 0] + 1
+    grid = {"alpha": alphas}
+    expected = ref.GridSearchCV(Ridge(), grid, cv=3).fit(x, y)
+    actual = rust.GridSearchCV(rust.Ridge(), grid, cv=3).fit(x, y)
+    assert actual.cv_results_["params"] == [{"alpha": a} for a in alphas]
+    assert_array_equal(actual.cv_results_["rank_test_score"],
+                       expected.cv_results_["rank_test_score"])
+    # The first candidate with the best score is the one refit.
+    assert actual.best_params_ == {"alpha": alphas[int(np.argmin(
+        actual.cv_results_["rank_test_score"]))]}
+    opts = dict(n_iter=len(alphas), random_state=0)
+    expected = ref.RandomizedSearchCV(Ridge(), grid, cv=3, **opts).fit(x, y)
+    actual = rust.RandomizedSearchCV(rust.Ridge(), grid, cv=3, **opts).fit(x, y)
+    assert actual.cv_results_["params"] == expected.cv_results_["params"]
+    assert_array_equal(actual.cv_results_["rank_test_score"],
+                       expected.cv_results_["rank_test_score"])
+    assert actual.best_params_ == expected.best_params_
+
+
 def test_randomized_search_distributions_still_draw_with_replacement():
     from scipy.stats import uniform
     space = {"alpha": uniform(.1, 2.), "fit_intercept": [True]}

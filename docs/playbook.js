@@ -1655,6 +1655,35 @@ base = [("light", Ridge(alpha=1)), ("heavy", Ridge(alpha=50))]
 fit = StackingRegressor(base, final_estimator=Ridge(alpha=1), cv=6).fit(x, y)
 print("Refits:", fit.transform([[4]]))
 print("Stack:", fit.predict([[4]]))`
+  },
+  {
+    title: "Why is the scale one when the variance is positive?",
+    text: "Two sensors fluctuate by a quarter of a unit. One reads around zero, the other around a quadrillion. The second sensor’s spread is small enough to fall within the variance calculation’s error bound. StandardScaler still subtracts its mean, but divides by one. The original spread still counts when new readings arrive.",
+    try: "Predict which sensor will score a half-unit rise as 2. Then lower the offset to 1e12 and try again. What changed about the variance? What changed about the divisor?",
+    imports: "preprocessing::StandardScaler",
+    rust: `let m = 1e15;
+let batch = |d: f64| array![
+    [-0.25, m-d], [0.25, m+d],
+    [-0.25, m-d], [0.25, m+d],
+];
+let mut fit = StandardScaler::fit(&batch(0.25))?;
+println!("Variance: {}", fit.variance());
+println!("Divisor: {}", fit.scale());
+println!("Scores: {}", fit.transform_one(&[0.5, m+0.5])?);
+fit.partial_fit(&batch(4.))?;
+println!("New divisor: {}", fit.scale());`,
+    python: `from sklearn_rust import StandardScaler
+
+m = 1e15
+def batch(d):
+    return [[-0.25, m-d], [0.25, m+d]] * 2
+
+fit = StandardScaler().fit(batch(0.25))
+print("Variance:", fit.var_)
+print("Divisor:", fit.scale_)
+print("Scores:", fit.transform([[0.5, m+0.5]])[0])
+fit.partial_fit(batch(4))
+print("New divisor:", fit.scale_)`
   }
 ];
 

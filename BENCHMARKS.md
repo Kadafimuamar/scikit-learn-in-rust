@@ -30,6 +30,11 @@ cargo xtask benchmark all --threads 4 --output target/benchmarks/four-threads
 cargo xtask benchmark --help
 ```
 
+To vary the **scale** experiment, pass `--train-rows` from 1,000 to
+2,000,000. The default is 200,000. The generated training prefix grows
+independently of the 50,000 held-out sensor rows. Start with the
+[precision and performance checks](docs/scaling.md#when-can-a-positive-variance-give-a-divisor-of-one).
+
 The [Rust coordinator](benchmarks/src/main.rs) uses `uv` to provision CPython
 3.12 and the [pinned reference packages](benchmarks/requirements.txt) in
 `benchmarks/.venv/`, separate from Cargo's build cache. The first run may

@@ -6,6 +6,46 @@ Rust 1.100.1 in release mode, scikit-learn 1.10.0, seed 42. See the
 RSS is sampled during a separate warm-up. “Extra” means the peak minus the
 baseline at phase entry. Times are medians; machine load can change them.
 
+## When can a positive variance give a divisor of one?
+
+Two sensors alternate between readings a quarter of a unit above and
+below their centers. A half-unit rise seems like two standard deviations.
+Would you trust that calculation as much if the center was `1e15`?
+
+| Four readings around | Population variance | Divisor | Score for center + 0.5 |
+|---:|---:|---:|---:|
+| 0 | 0.0625 | 0.25 | 2 |
+| 1,000,000,000,000,000 | 0.0625 | 1 | 0.5 |
+
+Both columns keep their measured variance. The
+[Rust scaler](../src/preprocessing/standard.rs) follows
+[scikit-learn 1.10.0](https://github.com/scikit-learn/scikit-learn/blob/1.10.0/sklearn/preprocessing/_data.py#L91-L106):
+for `n` samples, mean `m`, variance `v` and `ε = 2⁻⁵²`, use one if
+`v ≤ n ε v + (n ε m)²`. Otherwise use `√v`. This bounds the effect
+of rounding in a two-pass variance estimate. A variance that rounds to
+zero also takes the unit divisor. Centering still applies.
+
+Now add four high-offset readings at `m ± 4`. Their combined population
+variance with the first four is `(4 × 0.0625 + 4 × 16) / 8 = 8.03125`,
+so the divisor becomes `√8.03125`. Storing zero in place of the first
+variance would have given the wrong result. Snapshots retain the count,
+mean and sum of squared deviations; a restored scaler computes the
+divisor from those moments.
+
+Try **Spot a tiny signal** in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+The [reference check](../benchmarks/tests/scaler_precision_reference.rs)
+compares both boundaries and a subnormal example. The
+[Lean checks](../proofs/Streaming.lean) use exact arithmetic in eighths
+and prove invariance to nonzero integer unit changes. Floating-point
+aggregation order can still change the estimated moments near the cutoff.
+
+```sh
+cargo xtask reference scaler_precision_reference
+cargo xtask benchmark scale --train-rows 2000000 --threads 4 --repeats 11
+RAYON_NUM_THREADS=1 cargo run --release --locked --example online_scaler
+```
+
 ## Does scanning eight queries at once change the nearest neighbors?
 
 Compare `83d1363` and `74cd8c6` in separate builds, back to back per case:

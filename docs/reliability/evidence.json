@@ -7928,7 +7928,7 @@
       "status": "passed",
       "imported": true,
       "source": [
-        "src/preprocessing.rs"
+        "src/preprocessing/standard.rs"
       ],
       "tests": [
         "tests/checkpoints.rs",
@@ -7936,7 +7936,8 @@
         "tests/online_rebase.rs",
         "benchmarks/tests/online_scaler_reference.rs",
         "benchmarks/tests/online_rebase_reference.rs",
-        "benchmarks/tests/preprocessing_reference.rs"
+        "benchmarks/tests/preprocessing_reference.rs",
+        "benchmarks/tests/scaler_precision_reference.rs"
       ],
       "theorems": [
         {
@@ -7948,6 +7949,16 @@
           "path": "proofs/Streaming.lean",
           "name": "rebase_coordinate",
           "scope": "A change in a feature’s center and scale preserves its linear prediction with the corresponding coefficient and intercept change, after clearing denominators."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "variance_bound_units",
+          "scope": "In exact arithmetic, multiplying measurements by a nonzero integer preserves the relative variance-bound decision."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "variance_bound_sensor",
+          "scope": "Exact decisions for the high-offset sensor, zero-offset control and updated sensor, measured in eighths."
         }
       ],
       "checks": [
@@ -7980,6 +7991,26 @@
           "options": "Tiny 4x3 matrix with one constant column, default scaling, two held-out rows.",
           "command": "cargo xtask reference preprocessing_reference",
           "report": "docs/reliability/runs/preprocessing-reference-2026-12-15.txt"
+        },
+        {
+          "test": "near_constant_scale_changes_without_discarding_variance",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8,
+          "options": "Four values at 1e15 ± 0.25, then four at 1e15 ± 4. Two control columns. Check mean, population variance and scale exactly at both boundaries; compare matrix and borrowed-row transforms on two probes.",
+          "command": "cargo xtask reference scaler_precision_reference",
+          "report": "docs/reliability/runs/scaler-precision-2026-12-15.txt"
+        },
+        {
+          "test": "variance_that_rounds_to_zero_uses_unit_scale",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4,
+          "options": "A positive sum of squares whose population variance rounds to zero. Check the unit divisor and two finite held-out transforms.",
+          "command": "cargo xtask reference scaler_precision_reference",
+          "report": "docs/reliability/runs/scaler-precision-2026-12-15.txt"
         }
       ],
       "benchmarks": [
@@ -8047,6 +8078,71 @@
           "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
           "report": "docs/benchmarks/report.json",
           "command": "cargo xtask benchmark scale --seed 42 --threads 1 --repeats 7"
+        },
+        {
+          "case": "scale",
+          "revision": "fd90e3e",
+          "model": "StandardScaler",
+          "dataset": "Sensor calibration",
+          "train": 2000000,
+          "test": 50000,
+          "features": 16,
+          "seed": 42,
+          "threads": 4,
+          "repeats": 11,
+          "train_prefix": 2000000,
+          "batch_rows": null,
+          "average": null,
+          "fetch": null,
+          "options": "Center and scale, transform held-out rows",
+          "prepare_ms": null,
+          "rust": {
+            "fit": {
+              "median_ms": 8.418792,
+              "peak_mib": 251.421875,
+              "extra_mib": 0.59375
+            },
+            "inference": {
+              "median_ms": 0.236875,
+              "peak_mib": 263.90625,
+              "extra_mib": 6.140625
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 79.091,
+              "peak_mib": 623.265625,
+              "extra_mib": 274.796875
+            },
+            "inference": {
+              "median_ms": 0.749417,
+              "peak_mib": 635.53125,
+              "extra_mib": 6.125
+            }
+          },
+          "scores": [
+            {
+              "name": "Max |mean|",
+              "higher_is_better": false,
+              "rust": 0.007352738685909558,
+              "python": 0.007352738685848132,
+              "dummy": null
+            },
+            {
+              "name": "Max |std − 1|",
+              "higher_is_better": false,
+              "rust": 0.005838247889052406,
+              "python": 0.005838247889049297,
+              "dummy": null
+            }
+          ],
+          "output_gap_name": "Max absolute gap",
+          "output_gap": 1.965538842796377e-12,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/scale-2m-before.json",
+          "command": "cargo xtask benchmark scale --seed 42 --threads 4 --repeats 11 --train-rows 2000000"
         }
       ]
     },

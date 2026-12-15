@@ -1694,6 +1694,11 @@
       "benchmarks": [
         {
           "case": "scale"
+        },
+        {
+          "case": "scale",
+          "revision": "fd90e3e",
+          "report": "docs/reliability/runs/scale-2m-before.json"
         }
       ],
       "checks": [
@@ -1726,12 +1731,32 @@
           "status": "passed",
           "test": "standard_scaler_constant_column_matches_sklearn",
           "version": "Rust 1.100.0 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference scaler_precision_reference",
+          "date": "2026-12-15",
+          "options": "Four values at 1e15 ± 0.25, then four at 1e15 ± 4. Two control columns. Check mean, population variance and scale exactly at both boundaries; compare matrix and borrowed-row transforms on two probes.",
+          "report": "docs/reliability/runs/scaler-precision-2026-12-15.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "near_constant_scale_changes_without_discarding_variance",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference scaler_precision_reference",
+          "date": "2026-12-15",
+          "options": "A positive sum of squares whose population variance rounds to zero. Check the unit divisor and two finite held-out transforms.",
+          "report": "docs/reliability/runs/scaler-precision-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "variance_that_rounds_to_zero_uses_unit_scale",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "preprocessing",
       "name": "StandardScaler",
       "source": [
-        "src/preprocessing.rs"
+        "src/preprocessing/standard.rs"
       ],
       "tests": [
         "tests/checkpoints.rs",
@@ -1739,7 +1764,8 @@
         "tests/online_rebase.rs",
         "benchmarks/tests/online_scaler_reference.rs",
         "benchmarks/tests/online_rebase_reference.rs",
-        "benchmarks/tests/preprocessing_reference.rs"
+        "benchmarks/tests/preprocessing_reference.rs",
+        "benchmarks/tests/scaler_precision_reference.rs"
       ],
       "theorems": [
         {
@@ -1751,6 +1777,16 @@
           "name": "rebase_coordinate",
           "path": "proofs/Streaming.lean",
           "scope": "A change in a feature’s center and scale preserves its linear prediction with the corresponding coefficient and intercept change, after clearing denominators."
+        },
+        {
+          "name": "variance_bound_units",
+          "path": "proofs/Streaming.lean",
+          "scope": "In exact arithmetic, multiplying measurements by a nonzero integer preserves the relative variance-bound decision."
+        },
+        {
+          "name": "variance_bound_sensor",
+          "path": "proofs/Streaming.lean",
+          "scope": "Exact decisions for the high-offset sensor, zero-offset control and updated sensor, measured in eighths."
         }
       ]
     },

@@ -1,0 +1,8 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+cargo xtask reference scaler_precision_reference
+
+running 2 tests
+test near_constant_scale_changes_without_discarding_variance ... ok
+test variance_that_rounds_to_zero_uses_unit_scale ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s

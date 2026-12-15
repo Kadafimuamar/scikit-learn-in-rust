@@ -1422,7 +1422,7 @@ pub fn lessons() -> Result<()> {
         const {penaltyChecks,groupFits,validations}=await import('./penalty-data.js');
         const {robustChecks,pursuitFits,angleFits,huberFits,consensusFits}=await import('./robust-data.js');
         const {validationChecks,planes,deletedFits,marginFits,logitFits,durationFits}=await import('./validation-data.js');
-        const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits}=await import('./online-data.js');
+        const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits,batchChecks,batchFits}=await import('./online-data.js');
         const {nmfChecks,noteFits,pickupFits,topicChecks,topicFits}=await import('./nonnegative-data.js');
         const {sparseChecks,brushFits,thermalFits}=await import('./sparse-data.js');
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
@@ -1449,7 +1449,8 @@ pub fn lessons() -> Result<()> {
                      ['splines',gateFits,featureChecks],['target-encoding',cafeFits,featureChecks],
                      ['select-fdr',fdrFits,fdrChecks],['weighted-dbscan',massFits,massChecks],
                      ['sigmoid-step',sigmoidFits,sigmoidChecks],
-                     ['variance-layout',varianceFits,varianceChecks]];
+                     ['variance-layout',varianceFits,varianceChecks],
+                     ['batch-loss',batchFits,batchChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

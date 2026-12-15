@@ -441,3 +441,54 @@ pub fn variance_layout(fits: &[(usize, [VarianceMask; 2])], index: usize, cutoff
         "At {rows} rows and cutoff {cutoff}, row-major variance is {row:.6} ({a} A) and column-major variance is {column:.6} ({b} A)."
     ))
 }
+
+/// Compare the losses seen during an epoch with rescoring at its final bias.
+pub fn batch_loss(trials: &[(f64, [f64; 2])], index: usize) -> Chart {
+    let mut p = Plot::default();
+    let (rate, [seen, final_loss]) = trials[index];
+    let top = trials
+        .iter()
+        .flat_map(|(_, losses)| losses)
+        .copied()
+        .fold(1., f64::max)
+        .ceil();
+    let x = |r: f64| 54. + 390. * r;
+    let y = |loss: f64| 218. - 160. * loss / top;
+    p.label(22., 30., "start", TEXT, "Epoch 2  /  half squared error");
+    p.label(459., 30., "end", TEXT, &format!("η {rate:.2}"));
+    for i in 0..=5 {
+        let v = i as f64 * top / 5.;
+        p.grid(y(v), &format!("{v:.1}"));
+        p.label(
+            x(i as f64 / 5.),
+            241.,
+            "middle",
+            MUTED,
+            &format!("{:.1}", i as f64 / 5.),
+        );
+    }
+    p.label(250., 264., "middle", MUTED, "Learning rate η");
+    p.line((x(rate), 50.), (x(rate), 218.), TEXT, 1.);
+    for (j, color) in [ORANGE, MINT].into_iter().enumerate() {
+        let trace = path(trials.iter().map(|(r, losses)| (x(*r), y(losses[j]))));
+        write!(p.0, r#"<path d="{trace}" fill="none" stroke="{color}" stroke-width="3" stroke-linejoin="round"/>"#).unwrap();
+        p.dot(x(rate), y(trials[index].1[j]), 8. - j as f64 * 2., color);
+    }
+    p.label(
+        20.,
+        292.,
+        "start",
+        ORANGE,
+        &format!("During fit  {seen:.3}"),
+    );
+    p.label(
+        458.,
+        292.,
+        "end",
+        MINT,
+        &format!("Rescored  {final_loss:.3}"),
+    );
+    p.finish(format!(
+        "Learning rate {rate:.2}. Epoch two recorded {seen:.3} during fitting. Rescoring the same rows after the last update gives {final_loss:.3}."
+    ))
+}

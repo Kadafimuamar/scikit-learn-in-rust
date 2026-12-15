@@ -11,7 +11,7 @@ import {crossSvd,canonical} from "./paired-data.js";
 import {groupFits,validations} from "./penalty-data.js";
 import {atoms,pursuitFits,angleFits,readings,huberFits,stations,consensusFits} from "./robust-data.js";
 import {planes,deletedFits,marginFits,logitFits,durationFits} from "./validation-data.js";
-import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits} from "./online-data.js";
+import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits,batchChecks,batchFits} from "./online-data.js";
 import {noteFits,pickupFits,topicFits} from "./nonnegative-data.js";
 import {brushMarks,brushFits,thermalFits} from "./sparse-data.js";
 import {parcelFits,rainScale} from "./marginal-data.js";
@@ -791,6 +791,22 @@ function kernelRidge(gamma) {
   };
 }
 
+function batchLoss(rate) {
+  const [residual] = batchFits[Math.round(rate*20)-1];
+  function probe(u,v) {
+    const first=1+4*u, last=1+4*v, mean=(first+3)/2;
+    const start=residual+rate*((1-rate)*mean+last);
+    const next=start+rate*(mean-start);
+    return ((start-first)**2+(start-3)**2+(next-last)**2)/6;
+  }
+  const dots=batchChecks.slice(0,2);
+  return {
+    probe,height:(x,z)=>probe(x,z)/7,pitch:.64,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"5 3 1":"1 3 5"} · ${probe(x,z).toFixed(2)}`]),
+    readout:`Epoch 2 loss · 1, 3, 5: ${probe(0,1).toFixed(3)} · 5, 3, 1: ${probe(1,0).toFixed(3)}`
+  };
+}
+
 function varianceLayout(thousands) {
   const [center,variance,kept]=varianceFits[thousands/5-1];
   const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
@@ -1297,5 +1313,11 @@ export const models = [
     title:"When do two readings stop looking identical?",
     text:"A alternates between a trillion and a trillion plus one. B alternates between 0 and 2. Height is squared distance to the row-order mean using sensors above a 0.4 variance cutoff. P and Q differ only on A. Add more pairs and watch the trough turn into a bowl as rounding pushes A past the cutoff.",
     label:"Rows (thousands)",range:[5,100,5,75]
+  },
+  {
+    id:"batch-loss",name:"MLP minibatch loss",build:batchLoss,
+    title:"Does the last reading matter more?",
+    text:"A network learns one number from three readings. The axes vary the first and last readings from 1 to 5. The middle one stays at 3. Height is the second epoch’s loss. The first two readings share an update. The last gets its own. At a learning rate of 1, why do the two marked orders give equal losses?",
+    label:"Learning rate",range:[.05,1,.05,.6]
   }
 ];

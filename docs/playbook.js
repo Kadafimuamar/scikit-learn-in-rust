@@ -1967,6 +1967,36 @@ for x in (rows, columns):
     print(f"{fit.variances_[0]:.3f}", fit.get_support(True).tolist())
 # 0.457 [0, 1]
 # 0.250 [1]`
+  },
+  {
+    title: "Which predictions go into the loss curve?",
+    text: "A network sees three zero inputs, so it learns just one number. A unit step moves it to the mean of each batch. In epoch two it predicts 5 for targets 1 and 3, updates to 2, then predicts 2 for target 5. Each row contributes half its squared error. The last row gets one vote out of three.",
+    try: "Average the two batch losses with equal weights. Why do you get 4.75 instead of 4.83? Now reverse the targets. Compare the two orders at a smaller learning rate in 3D.",
+    imports: "Matrix, neural_network::{MLPRegressor, MlpOptions}",
+    rust: `let x = Matrix::zeros((3, 1));
+let y = array![1., 3., 5.];
+let fit = MLPRegressor { options: MlpOptions {
+    hidden_layer_sizes: vec![], alpha: 0., learning_rate: 1.,
+    batch_size: 2, shuffle: false, max_iter: 2, tol: None,
+    ..Default::default()
+}}.fit(&x, &y)?;
+let errors = fit.predict(&x)? - &y;
+let rescored = errors.dot(&errors) / 6.;
+println!("Epoch 2: {:.3}, rescored: {rescored:.3}", fit.loss_curve()[1]);
+// Epoch 2: 4.833, rescored: 3.333`,
+    python: `from sklearn_rust.metrics import mean_squared_error
+
+# Replay the two unit steps: each ends at that batch's mean.
+y = [1., 3., 5.]
+bias = y[-1]  # end of epoch 1
+seen = []
+for batch in (y[:2], y[2:]):
+    seen.extend([bias] * len(batch))
+    bias = sum(batch) / len(batch)
+during = mean_squared_error(y, seen) / 2
+rescored = mean_squared_error(y, [bias] * len(y)) / 2
+print(f"Epoch 2: {during:.3f}, rescored: {rescored:.3f}")
+# Epoch 2: 4.833, rescored: 3.333`
   }
 ];
 

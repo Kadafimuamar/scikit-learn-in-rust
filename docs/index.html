@@ -207,6 +207,19 @@
           <a href="notebooks/variance-layout.ipynb" download aria-label="Download the variance threshold notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-batch-loss">
+        <div class="eyebrow">Minibatch learning</div>
+        <h3>Why does the loss curve say 4.83?</h3>
+        <div class="chart" data-chart="batch-loss">
+          <img src="notebooks/batch-loss.svg" width="480" height="308" alt="At a learning rate of 1, training records 4.83. Scoring the final model on the same rows gives 3.33.">
+        </div>
+        <p>Follow three predictions through two updates. Change the learning rate to see why the loss during training differs from the final model’s error.</p>
+        <div class="book-links">
+          <a href="notebooks/batch-loss.html">Read notebook →</a>
+          <a href="#models/batch-loss" data-lab="batch-loss" aria-label="Open minibatch loss in 3D">3D ↗</a>
+          <a href="notebooks/batch-loss.ipynb" download aria-label="Download the minibatch learning notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -338,6 +351,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="sigmoid-step"><small>88</small>Split a unit of weight</button>
         <button aria-pressed="false"><small>89</small>Restore each target</button>
         <button aria-pressed="false" data-model="variance-layout"><small>90</small>Change the layout</button>
+        <button aria-pressed="false" data-model="batch-loss"><small>91</small>Score each batch</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

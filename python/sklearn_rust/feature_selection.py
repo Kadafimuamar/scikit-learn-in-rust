@@ -177,8 +177,11 @@ class _MaskSelector(_Transformer):
         return np.flatnonzero(mask) if indices else mask.copy()
 
     def transform(self, X):
+        mask = self._fitted()
         x = _matrix(X)
-        return x[:, self._fitted()]
+        if x.shape[1] != self.n_features_in_:
+            raise ValueError("Feature count changed")
+        return x[:, mask]
 
 
 class RFE(_MaskSelector):
@@ -216,11 +219,21 @@ class RFE(_MaskSelector):
         self.n_features_ = int(support.sum())
         return self._store(support, x)
 
+    @property
+    def classes_(self):
+        return self.estimator_.classes_
 
-class RFECV(_MaskSelector):
+    def predict(self, X):
+        selected = self.transform(X)
+        return self.estimator_.predict(selected)
+
+    def score(self, X, y):
+        selected = self.transform(X)
+        return self.estimator_.score(selected, y)
+
+
+class RFECV(RFE):
     """Recursive feature elimination with cross-validation."""
-    _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
-    _requires_y = True
     _params = ("estimator", "step", "min_features_to_select", "cv")
 
     def __init__(self, estimator, *, step=1, min_features_to_select=1, cv=5):
@@ -247,7 +260,7 @@ class RFECV(_MaskSelector):
             scores = []
             for train, test in splits:
                 rfe.fit(x[train], y_arr[train])
-                scores.append(float(rfe.estimator_.score(x[test][:, rfe.support_], y_arr[test])))
+                scores.append(float(rfe.score(x[test], y_arr[test])))
             m = float(np.mean(scores))
             if m > best_score:
                 best_score, best_k = m, k

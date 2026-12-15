@@ -160,7 +160,11 @@ class _BaseSearchCV(_Estimator):
             # "min" method: a rank is one plus the number of strictly
             # better scores. The stable sort keeps tied candidates in
             # their original order, so the first best set still wins.
-            first = np.r_[True, scores[order][1:] != scores[order][:-1]]
+            # NaN scores sort last and tie with each other (NaN != NaN),
+            # so they share the worst rank instead of taking one each.
+            ranked = scores[order]
+            first = np.r_[True, (ranked[1:] != ranked[:-1])
+                          & ~(np.isnan(ranked[1:]) & np.isnan(ranked[:-1]))]
             ranks[order] = np.maximum.accumulate(
                 np.where(first, np.arange(1, len(order) + 1), 0))
         results["rank_test_score"] = ranks

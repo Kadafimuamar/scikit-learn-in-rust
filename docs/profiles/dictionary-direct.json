@@ -1,0 +1,1100 @@
+{
+  "builds": [
+    {
+      "build": "baseline",
+      "sha256": "974c0cda761b7b930e341f30e3a85e8cb0a2a9d34b58f6c4a603945815ead42d"
+    },
+    {
+      "build": "current",
+      "sha256": "8c01c2eabdc8774e83b722059cd4c3b2a47aa20afc9ca38bbed2dbc17dbd741e"
+    }
+  ],
+  "holdout": 16385,
+  "runs": [
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 65.953125,
+          "extra_mib": 42.90625,
+          "median_ms": 24.719749999999998,
+          "peak_mib": 108.859375,
+          "rows_per_second": 2651159.4979722695,
+          "trials_ms": [
+            24.046792,
+            26.873583,
+            24.719749999999998,
+            24.087125,
+            25.255209
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 92.375,
+          "extra_mib": 2.328125,
+          "median_ms": 5.911208,
+          "peak_mib": 94.703125,
+          "rows_per_second": 2771853.062859571,
+          "trials_ms": [
+            5.8595,
+            6.170542,
+            6.048208,
+            5.911208,
+            5.755541
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 66.078125,
+          "extra_mib": 30.34375,
+          "median_ms": 13.530375000000001,
+          "peak_mib": 96.421875,
+          "rows_per_second": 4843620.372679988,
+          "trials_ms": [
+            13.530375000000001,
+            12.192958,
+            12.179208000000001,
+            14.586834,
+            14.119125
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 88.875,
+          "extra_mib": 2.5,
+          "median_ms": 3.444125,
+          "peak_mib": 91.375,
+          "rows_per_second": 4757376.692193228,
+          "trials_ms": [
+            3.9240000000000004,
+            3.444125,
+            3.501334,
+            3.430833,
+            3.403709
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 1
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.046875,
+          "extra_mib": 43.171875,
+          "median_ms": 24.289375,
+          "peak_mib": 129.21875,
+          "rows_per_second": 2698134.4723773254,
+          "trials_ms": [
+            25.848084,
+            23.837791,
+            24.752541,
+            24.289375,
+            23.737333
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 113.140625,
+          "extra_mib": 512.5,
+          "median_ms": 148.774333,
+          "peak_mib": 625.640625,
+          "rows_per_second": 110133.24455637115,
+          "trials_ms": [
+            149.675208,
+            148.3185,
+            145.325625,
+            149.26041600000002,
+            148.774333
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.0625,
+          "extra_mib": 30.46875,
+          "median_ms": 12.175500000000001,
+          "peak_mib": 116.53125,
+          "rows_per_second": 5382612.623711552,
+          "trials_ms": [
+            13.908833000000001,
+            12.366584,
+            12.1505,
+            12.175500000000001,
+            12.080041999999999
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 109.359375,
+          "extra_mib": 0.484375,
+          "median_ms": 6.605584,
+          "peak_mib": 109.84375,
+          "rows_per_second": 2480477.123597247,
+          "trials_ms": [
+            6.773667,
+            6.738583,
+            6.605584,
+            6.527749999999999,
+            6.543166
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.203125,
+          "extra_mib": 30.453125,
+          "median_ms": 12.670791000000001,
+          "peak_mib": 116.65625,
+          "rows_per_second": 5172210.637836264,
+          "trials_ms": [
+            13.063833,
+            13.128167,
+            12.410542,
+            12.670791000000001,
+            12.247333
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 109.484375,
+          "extra_mib": 0.46875,
+          "median_ms": 6.804,
+          "peak_mib": 109.953125,
+          "rows_per_second": 2408142.26925338,
+          "trials_ms": [
+            7.100582999999999,
+            6.804,
+            6.887207999999999,
+            6.562208,
+            6.656167
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.265625,
+          "extra_mib": 43.171875,
+          "median_ms": 23.405874999999998,
+          "peak_mib": 129.4375,
+          "rows_per_second": 2799980.7740577958,
+          "trials_ms": [
+            24.315125,
+            23.959583,
+            23.405874999999998,
+            23.357666,
+            23.077334
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 113.34375,
+          "extra_mib": 512.5,
+          "median_ms": 148.205958,
+          "peak_mib": 625.84375,
+          "rows_per_second": 110555.60937705351,
+          "trials_ms": [
+            153.340042,
+            148.205958,
+            147.391875,
+            148.66054200000002,
+            146.009375
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 2
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 66.0625,
+          "extra_mib": 30.328125,
+          "median_ms": 12.457958999999999,
+          "peak_mib": 96.390625,
+          "rows_per_second": 5260572.779216885,
+          "trials_ms": [
+            16.16025,
+            13.42,
+            11.803208000000001,
+            12.457958999999999,
+            11.594541999999999
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 88.890625,
+          "extra_mib": 2.5,
+          "median_ms": 3.274667,
+          "peak_mib": 91.390625,
+          "rows_per_second": 5003562.194262806,
+          "trials_ms": [
+            3.3455,
+            3.284042,
+            3.2727910000000002,
+            3.274667,
+            3.25875
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 65.890625,
+          "extra_mib": 42.875,
+          "median_ms": 25.68625,
+          "peak_mib": 108.765625,
+          "rows_per_second": 2551403.961263322,
+          "trials_ms": [
+            25.68625,
+            23.576,
+            25.647750000000002,
+            26.124374999999997,
+            26.497458
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 92.25,
+          "extra_mib": 2.328125,
+          "median_ms": 5.940957999999999,
+          "peak_mib": 94.578125,
+          "rows_per_second": 2757972.7040655734,
+          "trials_ms": [
+            5.988542000000001,
+            6.00775,
+            5.839292,
+            5.940957999999999,
+            5.852709
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 66.09375,
+          "extra_mib": 42.890625,
+          "median_ms": 25.771375,
+          "peak_mib": 108.984375,
+          "rows_per_second": 2542976.46128699,
+          "trials_ms": [
+            26.036,
+            26.456625000000003,
+            24.844,
+            25.771375,
+            24.790291999999997
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 92.46875,
+          "extra_mib": 2.328125,
+          "median_ms": 6.319166999999999,
+          "peak_mib": 94.796875,
+          "rows_per_second": 2592905.0458707614,
+          "trials_ms": [
+            6.052917,
+            6.106958,
+            6.319166999999999,
+            6.98475,
+            6.989459
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 66.109375,
+          "extra_mib": 30.3125,
+          "median_ms": 12.579125,
+          "peak_mib": 96.421875,
+          "rows_per_second": 5209901.324615186,
+          "trials_ms": [
+            14.09225,
+            14.005500000000001,
+            12.39725,
+            12.579125,
+            11.666416
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 88.90625,
+          "extra_mib": 2.5,
+          "median_ms": 3.43175,
+          "peak_mib": 91.40625,
+          "rows_per_second": 4774531.944343265,
+          "trials_ms": [
+            3.4107920000000003,
+            3.352416,
+            3.4345830000000004,
+            3.465417,
+            3.43175
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 3
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.078125,
+          "extra_mib": 43.21875,
+          "median_ms": 23.854917,
+          "peak_mib": 129.296875,
+          "rows_per_second": 2747274.2831173968,
+          "trials_ms": [
+            24.30725,
+            23.854917,
+            23.689708,
+            23.683,
+            24.361875
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 113.21875,
+          "extra_mib": 512.5,
+          "median_ms": 148.97075,
+          "peak_mib": 625.71875,
+          "rows_per_second": 109988.03456383216,
+          "trials_ms": [
+            147.035708,
+            146.624458,
+            156.198208,
+            149.37,
+            148.97075
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.09375,
+          "extra_mib": 30.46875,
+          "median_ms": 14.104167,
+          "peak_mib": 116.5625,
+          "rows_per_second": 4646570.052665995,
+          "trials_ms": [
+            14.104167,
+            13.939459,
+            13.038875,
+            14.786041999999998,
+            14.243458
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 109.390625,
+          "extra_mib": 0.53125,
+          "median_ms": 6.592041,
+          "peak_mib": 109.921875,
+          "rows_per_second": 2485573.1328127356,
+          "trials_ms": [
+            6.650417,
+            6.541125,
+            6.5066250000000005,
+            6.609875000000001,
+            6.592041
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.21875,
+          "extra_mib": 30.46875,
+          "median_ms": 12.653333,
+          "peak_mib": 116.6875,
+          "rows_per_second": 5179346.817158768,
+          "trials_ms": [
+            14.343584,
+            12.653333,
+            12.457417,
+            13.461958,
+            12.244
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 109.515625,
+          "extra_mib": 0.5,
+          "median_ms": 6.5718749999999995,
+          "peak_mib": 110.015625,
+          "rows_per_second": 2493200.19020447,
+          "trials_ms": [
+            6.573416,
+            6.569584,
+            6.5718749999999995,
+            6.55175,
+            6.594166
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.21875,
+          "extra_mib": 43.1875,
+          "median_ms": 24.324125,
+          "peak_mib": 129.40625,
+          "rows_per_second": 2694279.8559043747,
+          "trials_ms": [
+            24.705041,
+            23.550167000000002,
+            24.324125,
+            23.700458,
+            24.703042
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 113.328125,
+          "extra_mib": 512.5,
+          "median_ms": 155.48320800000002,
+          "peak_mib": 625.828125,
+          "rows_per_second": 105381.15472894024,
+          "trials_ms": [
+            160.199458,
+            155.48320800000002,
+            155.987042,
+            152.90579200000002,
+            153.513917
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 4
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 66.0,
+          "extra_mib": 30.359375,
+          "median_ms": 12.544209,
+          "peak_mib": 96.359375,
+          "rows_per_second": 5224402.750304941,
+          "trials_ms": [
+            12.2905,
+            12.690625,
+            12.544209,
+            12.853625000000001,
+            12.078125
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 88.828125,
+          "extra_mib": 2.5,
+          "median_ms": 3.3554169999999996,
+          "peak_mib": 91.328125,
+          "rows_per_second": 4883148.65186652,
+          "trials_ms": [
+            3.36525,
+            3.280208,
+            3.281417,
+            3.3845,
+            3.3554169999999996
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 65.890625,
+          "extra_mib": 42.921875,
+          "median_ms": 25.083792,
+          "peak_mib": 108.8125,
+          "rows_per_second": 2612683.122232875,
+          "trials_ms": [
+            25.987750000000002,
+            25.083792,
+            26.572666,
+            24.998417,
+            23.664832999999998
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 92.328125,
+          "extra_mib": 2.359375,
+          "median_ms": 5.840541,
+          "peak_mib": 94.6875,
+          "rows_per_second": 2805390.8019822137,
+          "trials_ms": [
+            5.897666,
+            5.866625,
+            5.804333,
+            5.815209,
+            5.840541
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 65.984375,
+          "extra_mib": 42.875,
+          "median_ms": 24.458125,
+          "peak_mib": 108.859375,
+          "rows_per_second": 2679518.564894079,
+          "trials_ms": [
+            26.042292000000003,
+            24.345291000000003,
+            24.458125,
+            23.788708,
+            26.815875
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 92.328125,
+          "extra_mib": 2.328125,
+          "median_ms": 6.090791,
+          "peak_mib": 94.65625,
+          "rows_per_second": 2690126.7832043488,
+          "trials_ms": [
+            6.226083,
+            6.0726249999999995,
+            6.319417,
+            6.090791,
+            5.848
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 66.046875,
+          "extra_mib": 30.3125,
+          "median_ms": 12.037707999999999,
+          "peak_mib": 96.359375,
+          "rows_per_second": 5444225.761249567,
+          "trials_ms": [
+            13.912666,
+            12.037707999999999,
+            11.574042,
+            11.115917,
+            13.166417
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 88.8125,
+          "extra_mib": 2.5,
+          "median_ms": 3.363708,
+          "peak_mib": 91.3125,
+          "rows_per_second": 4871112.4746856745,
+          "trials_ms": [
+            3.405834,
+            3.363708,
+            3.370375,
+            3.337083,
+            3.288584
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 5
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.015625,
+          "extra_mib": 43.1875,
+          "median_ms": 24.284208000000003,
+          "peak_mib": 129.203125,
+          "rows_per_second": 2698708.5599003267,
+          "trials_ms": [
+            24.165583,
+            25.364125,
+            23.8875,
+            24.284208000000003,
+            24.7465
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 113.109375,
+          "extra_mib": 512.609375,
+          "median_ms": 146.21741699999998,
+          "peak_mib": 625.71875,
+          "rows_per_second": 112059.1536642998,
+          "trials_ms": [
+            153.243916,
+            145.590875,
+            146.21741699999998,
+            146.15975,
+            147.513791
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.203125,
+          "extra_mib": 30.4375,
+          "median_ms": 12.407333,
+          "peak_mib": 116.640625,
+          "rows_per_second": 5282037.646607857,
+          "trials_ms": [
+            16.143209,
+            12.407333,
+            11.926542,
+            11.970709,
+            12.690958
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 109.546875,
+          "extra_mib": 0.5,
+          "median_ms": 6.471875,
+          "peak_mib": 110.046875,
+          "rows_per_second": 2531723.804925157,
+          "trials_ms": [
+            6.626167,
+            6.565834000000001,
+            6.471875,
+            6.437125,
+            6.462125
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.1875,
+          "extra_mib": 30.453125,
+          "median_ms": 12.158875,
+          "peak_mib": 116.640625,
+          "rows_per_second": 5389972.345303328,
+          "trials_ms": [
+            12.8415,
+            12.178458,
+            11.98975,
+            11.913666999999998,
+            12.158875
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 109.46875,
+          "extra_mib": 0.453125,
+          "median_ms": 6.70025,
+          "peak_mib": 109.921875,
+          "rows_per_second": 2445431.140629081,
+          "trials_ms": [
+            6.843458,
+            6.75925,
+            6.585584,
+            6.630291,
+            6.70025
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 6
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": true,
+        "width": 4096
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 86.296875,
+          "extra_mib": 43.203125,
+          "median_ms": 26.513375,
+          "peak_mib": 129.5,
+          "rows_per_second": 2471809.0397770936,
+          "trials_ms": [
+            28.967708000000002,
+            27.77275,
+            26.513375,
+            25.607834,
+            24.51825
+          ]
+        },
+        "inputs_and_values_sha256": "e136ab8eb70f53608c4018480035841fa2c9d6bbd5a08a4851eeeaed214682e9",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 113.40625,
+          "extra_mib": 512.5,
+          "median_ms": 147.195209,
+          "peak_mib": 625.90625,
+          "rows_per_second": 111314.7643276895,
+          "trials_ms": [
+            147.195209,
+            150.362458,
+            147.019791,
+            148.576125,
+            145.560416
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 6
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 66.15625,
+          "extra_mib": 30.328125,
+          "median_ms": 12.066542,
+          "peak_mib": 96.484375,
+          "rows_per_second": 5431216.333561015,
+          "trials_ms": [
+            14.783541000000001,
+            11.542250000000001,
+            14.386958,
+            11.939875,
+            12.066542
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 88.9375,
+          "extra_mib": 2.5,
+          "median_ms": 3.404,
+          "peak_mib": 91.4375,
+          "rows_per_second": 4813454.759106933,
+          "trials_ms": [
+            3.434959,
+            3.384334,
+            3.404,
+            3.390875,
+            3.4479580000000003
+          ]
+        },
+        "wrapper_sha256": "b9601d462ce8a5539e70b2880f9b879abe8ff29170149d2e5d77e75431229bc0"
+      },
+      "round": 6
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "repeats": 5,
+        "rows": 65536,
+        "sparse": false,
+        "width": 16
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 65.96875,
+          "extra_mib": 42.90625,
+          "median_ms": 26.118208,
+          "peak_mib": 108.875,
+          "rows_per_second": 2509207.36981649,
+          "trials_ms": [
+            26.186999999999998,
+            23.418084,
+            24.659083,
+            26.395249999999997,
+            26.118208
+          ]
+        },
+        "inputs_and_values_sha256": "9a650cb919baf50130e24f1151e3e68533b8366e265ebd2e1a9ef60c109e42c8",
+        "known_entries": 61684,
+        "package_sha256": "227e1eb6aacdd24a87a7dc658fa7f107e6d2702192b473d442e27a84e0b352c4",
+        "transform": {
+          "baseline_mib": 92.90625,
+          "extra_mib": 2.328125,
+          "median_ms": 5.9564580000000005,
+          "peak_mib": 95.234375,
+          "rows_per_second": 2750795.858881234,
+          "trials_ms": [
+            6.186999999999999,
+            5.9564580000000005,
+            5.929374999999999,
+            6.084875,
+            5.917333
+          ]
+        },
+        "wrapper_sha256": "12b8e25e1258d94c65a5e3e94c14ee9a6fbbd4d42d5ef2dabeec83b503432d76"
+      },
+      "round": 6
+    }
+  ],
+  "seeds": [
+    174,
+    175
+  ],
+  "threads": 1
+}

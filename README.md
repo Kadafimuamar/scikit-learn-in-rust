@@ -259,8 +259,8 @@ include resumed predictions and rejection of inconsistent shapes and counts.
 From the clone, run `uv pip install .` inside a virtual environment.
 This builds the Rust extension locally without OpenBLAS. NumPy is the only
 required runtime dependency. Install `uv pip install '.[sparse]'` for SciPy
-sparse arrays (used by `FeatureHasher`, `HashingVectorizer`, and sparse
-transformers).
+sparse arrays (used by `DictVectorizer`, `FeatureHasher`, `HashingVectorizer`,
+and sparse transformers).
 
 To enable the optional 18 FerroLearn-backed estimators (SVMs, Gaussian
 mixtures, MLPs, `BernoulliRBM`, `IsolationForest`,
@@ -816,6 +816,11 @@ sparse inputs directly. Discrete Bayes models use positive scalar smoothing.
 
 The [Rust example](examples/sparse_text.rs) turns documents into sparse
 TF-IDF rows and classifies new text with multinomial naive Bayes.
+
+For named measurements, Python's `DictVectorizer` returns CSR by default.
+Use `sparse=False` for a NumPy array. Rust's `DictVectorizer::transform_sparse`
+keeps explicit zeros and skips unseen names. Try [lesson 105](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook)
+to tell a zero reading from an absent gauge.
 
 ### Discover topics without labels
 

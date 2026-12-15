@@ -200,6 +200,45 @@ They check the remaining package and extension hash, independent training
 and query seeds, and each of the 65,537 × 8 codes against the generating
 rule. See [the measurements and inverse-code caveats](docs/ordinal.md).
 
+### Feature dictionaries
+
+The [paired dictionary workers](benchmarks/examples/dictionary_binding.rs)
+share a compiled Rust extension. One wrapper copies numeric dictionaries
+in Python and converts a dense table to SciPy CSR. The other passes
+numeric records straight to Rust and returns the three compressed arrays.
+Both request the same output format explicitly. The dense control has
+16 columns and the sparse case has 4,096.
+
+| Output | Fit, ms | Fit peak RSS, MiB | Transform, ms | Transform peak RSS, MiB |
+|---|---:|---:|---:|---:|
+| Dense | 25.39 → 12.50 | 108.86 → 96.41 | 5.95 → 3.38 | 94.70 → 91.38 |
+| CSR | 24.29 → 12.53 | 129.35 → 116.64 | 148.49 → 6.60 | 625.77 → 109.94 |
+
+The [24 workers](docs/profiles/dictionary-direct.json) used 65,536 training
+records and 16,385 independent queries (seeds 174 and 175). Each known
+row names one sensor in each of four disjoint ranges. Every 17th query
+has no known keys and every ninth includes an unknown key. The workers
+checked all 61,684 known values and their positions against the generating
+rule, including all row boundaries for CSR. The [reference check](benchmarks/tests/dictionary_reference.rs)
+also compares negative zeros bit for bit with scikit-learn.
+
+Fit and transform time and process peak RSS fell in all six alternating
+pairs per case, with five timed calls per worker and a separate memory
+pass. The wide transform avoided a 512 MiB dense allocation. Extra RSS
+over the transform's own starting point fell from 512.50 to 0.49 MiB for
+CSR but **rose from 2.33 to 2.50 MiB** for the dense control. The baseline
+already includes the input records, fitted vocabulary and allocator reuse.
+
+```sh
+# Freeze the wrapper at 0d3baa2. Use .so on Linux.
+cargo xtask reference preprocessing_reference
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example dictionary_binding -- --extension target/release/lib_native.dylib --save-worker target/dictionary-dense
+# At a3ae753, check the reference and run both wrappers with the same extension.
+cargo xtask reference dictionary_reference
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo build --release --locked -p sklearn-rust-python
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONNOUSERSITE=1 PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example dictionary_binding -- --extension target/release/lib_native.dylib --rows 65536 --threads 1 --repeats 5 --rounds 6 --baseline target/dictionary-dense --output target/dictionary-direct.json
+```
+
 ### Continuous learning
 
 For a short edit–measure cycle, save a baseline, change the implementation,

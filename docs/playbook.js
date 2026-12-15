@@ -2350,6 +2350,27 @@ x = np.array([[0.], [2.], [2.]])
 for zero in [0., 2.**53]:
     fit = Lasso(alpha=4/9).fit(x + zero, [0., 3., 3.])
     print(f"{fit.coef_[0]:.3f}")  # 1.000 both times`
+  },
+  {
+    title: "Which sensor reported zero?",
+    text: "A rain gauge reports zero. The next record contains only wind, a name the training data never mentioned. The last record is empty. All three rows look identical as a dense table. In compressed storage, only the first row contains an entry. Two equal offsets tell you that the row between them has no stored values.",
+    try: "Add wind to the training record. Predict the four offsets before running again. Does the empty record still occupy a row?",
+    imports: "feature_extraction::{DictVectorizer, Record}",
+    rust: `let train = Record::from([("rain".into(), 3.)]);
+let model = DictVectorizer::fit(&[train]);
+let rows = [
+    Record::from([("rain".into(), 0.)]),
+    Record::from([("wind".into(), 5.)]),
+    Record::new(),
+];
+let x = model.transform_sparse(&rows)?;
+let (offsets, _, values) = x.into_parts();
+println!("{offsets:?} {values:?}"); // [0, 1, 1, 1] [0.0]`,
+    python: `from sklearn_rust import DictVectorizer
+
+model = DictVectorizer().fit([{"rain": 3.}])
+x = model.transform([{"rain": 0.}, {"wind": 5.}, {}])
+print(x.indptr.tolist(), x.data.tolist())  # [0, 1, 1, 1] [0.0]`
   }
 ];
 

@@ -776,6 +776,31 @@
       ]
     },
     {
+      "module": "feature_extraction",
+      "name": "DictVectorizer",
+      "source": ["src/feature_extraction.rs", "bindings/src/features.rs", "python/sklearn_rust/feature_extraction.py"],
+      "tests": ["tests/features.rs", "tests/test_text.py", "benchmarks/tests/dictionary_reference.rs"],
+      "theorems": [
+        {
+          "name": "dictionary_known_entries",
+          "path": "proofs/Baselines.lean",
+          "scope": "When column names invert the training index, decoding stored entries recovers exactly the known key-value pairs in order. Values can include zero."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference dictionary_reference",
+          "date": "2026-12-16",
+          "options": "Sorted numeric dictionaries, 32,769 names. Compare the vocabulary, 16,386 CSR offsets, 16,384 column indices and every stored value bit for bit across 16,385 queries, including negative zeros, empty records and unknown sensors.",
+          "report": "docs/reliability/runs/dictionary-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "dictionary_preserves_known_entries_including_signed_zero",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
       "module": "feature_selection",
       "name": "GenericUnivariateSelect",
       "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs", "benchmarks/tests/rank_reference.rs"],

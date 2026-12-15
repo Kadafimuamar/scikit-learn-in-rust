@@ -30,12 +30,37 @@ voter, wrap it in `FrozenEstimator`. Many fitted native objects still
 cannot be copied with `deepcopy` or saved with `pickle` or `joblib`
 ([#161](https://github.com/dmoliveira/scikit-learn-in-rust/issues/161)).
 
+### How can I repeat a randomized fit?
+
+Pass an integer `random_state` between 0 and 2³²−1. In Python the default
+for trees, forests, K-means and the spectral estimators is now `None`.
+If an example relied on getting the same fit each time, pass `0` explicitly.
+The [constructor check](../tests/test_estimator_protocol.py) compares the
+scalar defaults shared with scikit-learn 1.10.0, including the public
+placeholders for deprecated options.
+
+When a native solver takes a seed, the Python helper draws one 32-bit
+integer from NumPy's global stream for `None`, or from the supplied
+`RandomState`. A shared stream advances between fits. The Rust solver
+can use a different sequence of draws from scikit-learn. Neighborhood
+components analysis draws its random start directly from NumPy; an
+identity or warm start checks the seed without drawing anything.
+
+`FixedThresholdClassifier` uses a probability of 0.5 if the wrapped
+classifier supplies probabilities and a signed margin of zero otherwise.
+Set `response_method="decision_function"` to apply a threshold in margin
+units even when both responses exist. For a positive label in the first
+column, the margin changes sign. An exact tie selects the positive label.
+
+### Reference cases
+
 For `VotingRegressor`, the [bounded fit experiment](bounded-folds.md#does-fitting-more-members-at-once-help)
 checks serial agreement and measures the cost of concurrent fits on a dense
 matrix. The reference suites below compare against scikit-learn.
 
 | Paths | Options and limits | Sparse behavior | Reference test |
 |---|---|---|---|
+| DictVectorizer | Numeric records in Rust. Python also expands categorical strings and counts repeated tags. Fit on training keys only. | Store explicit zeros, skip unknown names, preserve empty rows. Python defaults to CSR; `sparse=False` returns dense. | `dictionary_reference` |
 | Lasso, ElasticNet | [Change of origin](scaling.md#should-moving-the-zero-change-a-slope), positive penalty, optional intercept, normalized nonnegative weights and dual gap | Dense and CSR. Fully observed columns are centered in place; implicit observations stay sparse. | `coordinate_reference` (dense) |
 | MultiTaskLasso, MultiTaskElasticNet | Shared feature selection across responses, with weight-zero rows excluded from centering. Compare slopes with a local-coordinate fit. | Dense and CSR, including a mix of fully observed sensors and sparse indicators | `coordinate_reference` |
 | SGDRegressor | Single target, weighted updates, optional averaging; opt-in Serde for `SgdRegressorFit` | Dense and CSR; sparse intercept step is 0.01× the dense step | `solver_reference`, `stream_reference` |

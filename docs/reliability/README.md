@@ -44,6 +44,11 @@ Record a fresh dated log and update the associated mappings to publish
 new outcomes. See [coverage](../coverage.md) for option boundaries and
 [scaling](../scaling.md) for how to read the memory measurements.
 
+For `DictVectorizer`, `cargo xtask reference dictionary_reference`
+checks [stored values and row boundaries](runs/dictionary-2026-12-16.txt)
+on 16,385 new records. A dense comparison alone cannot distinguish an
+absent key from a stored zero.
+
 For coordinate descent, `cargo xtask reference coordinate_reference`
 checks [five change-of-origin cases](runs/coordinate-2026-12-16.txt)
 across four estimators. See [the three-reading example](../scaling.md#should-moving-the-zero-change-a-slope)

@@ -194,9 +194,6 @@ fn mlp_classifier_matches_upstream() -> PyResult<()> {
     })
 }
 
-// A flat loss with `tol=0` ties the best loss. Upstream resets its stall
-// count on ties, so both fits run every epoch. Upstream records the loss
-// before each epoch's update, so its curve leads the Rust one by an epoch.
 #[test]
 #[ignore]
 fn mlp_flat_loss_at_zero_tolerance_runs_every_epoch() -> PyResult<()> {
@@ -257,8 +254,6 @@ fn mlp_flat_loss_at_zero_tolerance_runs_every_epoch() -> PyResult<()> {
     })
 }
 
-// With a huge `tol` every epoch after the first stalls, so the stopping
-// epoch depends only on the patience limit, which upstream applies strictly.
 #[test]
 #[ignore]
 fn mlp_stops_after_n_iter_no_change_is_exceeded() -> PyResult<()> {

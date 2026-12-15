@@ -37,6 +37,9 @@ struct Args {
     /// Optional earlier build of this example to run alongside this one.
     #[arg(long)]
     baseline: Option<PathBuf>,
+    /// Copy this build to a new file for a future --baseline, then exit.
+    #[arg(long, conflicts_with_all = ["baseline", "output"])]
+    save_worker: Option<PathBuf>,
     /// Save all measurements to a new JSON file.
     #[arg(long)]
     output: Option<PathBuf>,
@@ -130,6 +133,13 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let args = Args::parse();
+    if let Some(path) = args.save_worker {
+        let mut src = File::open(env::current_exe()?)?;
+        let mut dst = File::create_new(path)?;
+        io::copy(&mut src, &mut dst)?;
+        dst.set_permissions(src.metadata()?.permissions())?;
+        return Ok(());
+    }
     ensure!(
         (1_000..=2_000_000).contains(&args.train_rows) && args.train_rows.is_multiple_of(2),
         "expected an even training size in 1000–2000000"
@@ -154,6 +164,14 @@ fn main() -> Result<()> {
     let before = hashes()?;
     let mut runs = Vec::new();
     for threshold in [0., 1.] {
+        let variance = SPREAD.map(|s| s * s);
+        let statistic = SPREAD.map(|s| {
+            if threshold == 0. {
+                (s * s).min(2. * s)
+            } else {
+                s * s
+            }
+        });
         let mut expected = None;
         for round in 0..args.rounds.get() {
             let reverse = round % 2 == 1;
@@ -167,6 +185,13 @@ fn main() -> Result<()> {
                 for i in 0..builds.len() {
                     let (build, path) = &builds[if reverse { builds.len() - 1 - i } else { i }];
                     let result = trial(path, args.threads, job)?;
+                    // The old zero-cutoff implementation reported ordinary
+                    // variance. Only that baseline may omit the range cap.
+                    ensure!(
+                        result.variances == statistic
+                            || (*build == "baseline" && result.variances == variance),
+                        "{build}: unexpected training statistic"
+                    );
                     let first = expected.get_or_insert_with(|| result.selected_sha256.clone());
                     ensure!(*first == result.selected_sha256, "held-out values changed");
                     println!(

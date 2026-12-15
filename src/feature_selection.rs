@@ -5,8 +5,10 @@ use crate::{
 };
 mod scores;
 mod selectors;
+mod variance;
 pub use scores::{chi2, f_classif, f_regression, r_regression};
 pub use selectors::FeatureSelection;
+pub use variance::{VarianceMask, VarianceThreshold};
 
 /// Recursive feature elimination; defaults to half the features, step one.
 /// Dense supervised data and a callback returning finite per-column importances
@@ -52,53 +54,6 @@ pub use ferrolearn_preprocess::ScoreFunc;
 pub mod backend {
     pub use ferrolearn_preprocess::feature_selection::*;
     pub use ferrolearn_preprocess::{RFE, RFECV, SequentialFeatureSelector};
-}
-
-/// Keep features whose population variance is strictly above the threshold.
-pub struct VarianceThreshold(pub f64);
-
-pub struct VarianceMask {
-    variances: Vector,
-    indices: Vec<usize>,
-}
-
-impl VarianceThreshold {
-    pub fn fit(&self, x: &Matrix) -> Result<VarianceMask> {
-        if !self.0.is_finite() || self.0 < 0. {
-            return Err("threshold must be finite and nonnegative");
-        }
-        let mut variances = crate::preprocessing::StandardScaler::fit_uncorrected(x)?.variance();
-        let mut indices = Vec::new();
-        for (j, v) in variances.iter_mut().enumerate() {
-            // A constant such as 0.1 can differ from its accumulated mean.
-            if x.column(j).iter().all(|&value| value == x[[0, j]]) {
-                *v = 0.;
-            }
-            if !v.is_finite() {
-                return Err("variance overflow");
-            }
-            if *v > self.0 {
-                indices.push(j);
-            }
-        }
-        if indices.is_empty() {
-            return Err("no features exceed the variance threshold");
-        }
-        Ok(VarianceMask { variances, indices })
-    }
-}
-
-impl VarianceMask {
-    pub fn variances(&self) -> &Vector {
-        &self.variances
-    }
-    pub fn indices(&self) -> &[usize] {
-        &self.indices
-    }
-    pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
-        check(x, self.variances.len())?;
-        Ok(x.select(Axis(1), &self.indices))
-    }
 }
 
 #[derive(Clone, Copy, Debug)]

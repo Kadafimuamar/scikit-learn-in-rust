@@ -498,6 +498,27 @@ theorem corrected_scatter (xs : List Int) (m : Int) :
   simp only [List.map_map, Function.comp_def, h₁, h₂]
   grind
 
+-- At cutoff zero, the measured variance must be positive AND the
+-- training column must contain distinct values. Even if the calculated
+-- variance of a constant is positive, its observed range is zero.
+theorem variance_zero_support (xs : List Int) (lo hi v : Int)
+    (hlo : lo ∈ xs) (hhi : hi ∈ xs)
+    (bounds : ∀ x ∈ xs, lo ≤ x ∧ x ≤ hi) :
+    0 < min v (hi - lo) ↔ 0 < v ∧ ∃ a ∈ xs, ∃ b ∈ xs, a ≠ b := by
+  constructor
+  · intro h
+    exact ⟨by omega, lo, hlo, hi, hhi, by omega⟩
+  · rintro ⟨hv, a, ha, b, hb, different⟩
+    have := bounds a ha
+    have := bounds b hb
+    omega
+
+-- A prefix can certify that the cap will have no effect. The full
+-- minimum can only fall, and the full maximum can only rise.
+theorem variance_range_prefix (v a b lo hi : Int)
+    (left : lo ≤ a) (right : b ≤ hi) (covered : v ≤ b-a) :
+    min v (hi-lo) = v := by omega
+
 -- Exact form of the near-constant test for epsilon = 1/D, after clearing
 -- D². A change of measurement units multiplies the mean by k and the
 -- variance by k²; it cannot change the decision in exact arithmetic.

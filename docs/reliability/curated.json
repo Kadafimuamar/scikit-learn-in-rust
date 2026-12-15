@@ -438,6 +438,23 @@
       ]
     },
     {
+      "module": "feature_selection",
+      "name": "GenericUnivariateSelect",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs", "benchmarks/tests/rank_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Generic k_best with k=7 and χ² scoring on three classes and 37 count features. Compare scores, p-values, indices, dense and sparse transforms and dense inverse on 5,003 held-out rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "generic_k_best_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
       "checks": [
         {
           "command": "cargo xtask reference selectors_reference",
@@ -504,6 +521,11 @@
           "name": "fdr_tighten",
           "path": "proofs/Streaming.lean",
           "scope": "For nondecreasing cutoffs, recounting at an upper bound on every passing rank yields a no-larger bound that still covers every passing rank."
+        },
+        {
+          "name": "fdr_bin_counts",
+          "path": "proofs/Streaming.lean",
+          "scope": "The interactive surface can replace each p-value by its inclusive bin endpoint without changing a rank count when the endpoint crosses no cutoff."
         }
       ],
       "checks": [
@@ -588,6 +610,92 @@
           "samples": 4097,
           "status": "passed",
           "test": "bonferroni_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectKBest",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs", "benchmarks/tests/rank_reference.rs"],
+      "theorems": [
+        {
+          "name": "top_k_ties",
+          "path": "proofs/Streaming.lean",
+          "scope": "For a partition about the kth highest score, the number at or above the boundary exceeds k by the number of tied scores in the discarded partition."
+        },
+        {
+          "name": "top_k_prune",
+          "path": "proofs/Streaming.lean",
+          "scope": "If k later columns meet a score bound, an earlier column at or below it loses to all k, including on equal scores."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Five highest χ² scores of 37 features, three classes. Check statistics, indices, dense and sparse transforms and dense inverse on 5,003 independent rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "top_five_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rank_reference",
+          "date": "2026-12-15",
+          "options": "Eight score arrays and six choices of k per array, including empty and full selections, repeated values, signed zeros, missing and infinite scores. Compare ordered support with the pinned stable sort.",
+          "report": "docs/reliability/runs/rank-2026-12-15.txt",
+          "samples": 48,
+          "status": "passed",
+          "test": "stable_top_k_on_repeated_and_nonfinite_scores",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rank_reference",
+          "date": "2026-12-15",
+          "options": "Precomputed scores with ties, missing values and one last maximum. Compare every index for k=10, 2,560, 2,561, 16,384 and 80,000.",
+          "report": "docs/reliability/runs/rank-2026-12-15.txt",
+          "samples": 163841,
+          "status": "passed",
+          "test": "top_k_ties_cross_blocks_and_a_short_tail",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectPercentile",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs", "benchmarks/tests/rank_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Top 20% of 37 χ² scores, three classes. Compare dense and sparse fits, ordered support, transforms and dense inverse on 5,003 independent rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "top_fifth_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rank_reference",
+          "date": "2026-12-15",
+          "options": "Twelve percentages from 0 to 100 on eight score arrays. Check the returned indices for ties, signed zeros, adjacent floats, missing scores and infinities.",
+          "report": "docs/reliability/runs/rank-2026-12-15.txt",
+          "samples": 96,
+          "status": "passed",
+          "test": "interpolated_percentiles_on_repeated_and_nonfinite_scores",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rank_reference",
+          "date": "2026-12-15",
+          "options": "Interpolation between adjacent representable scores rounds onto the higher or lower endpoint. Check the pinned tie slice in both directions.",
+          "report": "docs/reliability/runs/rank-2026-12-15.txt",
+          "samples": 2,
+          "status": "passed",
+          "test": "percentile_rounds_an_interpolated_cutoff_onto_an_endpoint",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]

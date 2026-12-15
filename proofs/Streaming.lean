@@ -553,6 +553,20 @@ theorem fdr_tighten (p : List Nat) (cut : Nat → Nat) (k : Nat)
   · intro r hr
     exact Nat.le_trans hr (mono _ _ (covers r hr))
 
+-- In the discovery surface, replace each p-value by the right endpoint
+-- of its bin. No cutoff lies between the value and that endpoint, so
+-- every rank gets the same count. Use ordered integer keys as above.
+theorem fdr_bin_counts (p : List Nat) (cut endpoint : Nat → Nat) (r : Nat)
+    (up : ∀ x ∈ p, x ≤ endpoint x)
+    (first : ∀ x ∈ p, x ≤ cut r → endpoint x ≤ cut r) :
+    fdrCount (p.map endpoint) cut r = fdrCount p cut r := by
+  unfold fdrCount
+  rw [List.countP_map]
+  apply List.countP_congr
+  intro x hx
+  simp only [Function.comp_apply, decide_eq_true_eq]
+  exact ⟨Nat.le_trans (up x hx), first x hx⟩
+
 -- Exact form of the near-constant test for epsilon = 1/D, after clearing
 -- D². A change of measurement units multiplies the mean by k and the
 -- variance by k²; it cannot change the decision in exact arithmetic.

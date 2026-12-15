@@ -1,6 +1,6 @@
 //! Small, self-contained SVG figures for the Rust notebooks and playbook.
 pub use sklearn_rust;
-use sklearn_rust::{Matrix, Vector, cluster::Clusters};
+use sklearn_rust::{Matrix, Vector, cluster::Clusters, feature_selection::Selected};
 use std::fmt::Write;
 
 const MINT: &str = "#91e8d0";
@@ -290,5 +290,57 @@ pub fn omitted_reading(actual: &Vector, fitted: &Vector, omitted: &Vector, row: 
         actual[row],
         fitted[row],
         omitted[row]
+    ))
+}
+
+/// Show the five-sensor step-up example in rank order. Dot colors come
+/// from the fitted support, not from comparing each dot with the line.
+pub fn discoveries(fit: &Selected, alpha: f64) -> Chart {
+    let mut order = [0, 1, 2, 3, 4];
+    order.sort_by(|&i, &j| fit.pvalues[i].total_cmp(&fit.pvalues[j]));
+    let mut p = Plot::default();
+    let x = |rank: usize| 59. + 77. * rank as f64;
+    let y = |v: f64| 240. - 1820. * v;
+    for v in [0., 0.02, 0.04, 0.06, 0.08, 0.1] {
+        p.grid(y(v), &format!("{v:.2}"));
+    }
+    p.label(15., 27., "start", ORANGE, &format!("α = {alpha:.2}"));
+    p.label(222., 27., "middle", MUTED, "p-value");
+    p.label(
+        460.,
+        27.,
+        "end",
+        MINT,
+        &format!("{} of 5 kept", fit.indices.len()),
+    );
+    p.label(15., 267., "start", MUTED, "Rank");
+    p.label(15., 291., "start", MUTED, "Sensor");
+    p.line((x(0), y(0.)), (x(5), y(alpha)), ORANGE, 3.);
+    for (i, &column) in order.iter().enumerate() {
+        let rank = i + 1;
+        let cx = x(rank);
+        let cutoff = y((alpha / 5.) * rank as f64);
+        p.line((cx - 6., cutoff), (cx + 6., cutoff), ORANGE, 3.);
+        let value = fit.pvalues[column];
+        let kept = fit.indices.contains(&column);
+        let color = if kept { MINT } else { TEXT };
+        p.dot(cx, y(value), if kept { 8. } else { 5. }, color);
+        write!(p.0, r#"<text x="{cx}" y="{:.1}" text-anchor="middle" fill="{color}" stroke="{BG}" stroke-width="4" paint-order="stroke">{value:.3}</text>"#, y(value)-13.).unwrap();
+        p.label(cx, 267., "middle", MUTED, &rank.to_string());
+        p.label(cx, 291., "middle", color, &format!("S{}", column + 1));
+    }
+    let names = fit
+        .indices
+        .iter()
+        .map(|j| format!("S{}", j + 1))
+        .collect::<Vec<_>>();
+    let kept = if names.is_empty() {
+        "none".into()
+    } else {
+        names.join(", ")
+    };
+    p.finish(format!(
+        "At α = {alpha:.2}, {} of 5 sensors pass. Sensors kept: {kept}.",
+        fit.indices.len()
     ))
 }

@@ -1746,6 +1746,31 @@ velocities = [[3e-170, 4e-170], [3e160, 4e160],
               [-3, -4], [0, 0]]
 k = pairwise_kernels(velocities, reference, metric="cosine")
 print(k[:, 0].round(2))  # [1, 1, -1, 0]`
+  },
+  {
+    title: "Are the best two sensors the top 40%?",
+    text: "Five sensors have scores from training. Three tie for first place. The two rules used here break that tie differently. Top-k takes the end of a stable ascending sort, so later columns win. The percentile rule fills open slots with the earliest columns at the cutoff. Both return columns in input order.",
+    try: "Predict which readings survive before running the code. Raise the first score from 4 to 5. Which sensor is now guaranteed a place? A tie-breaking rule says nothing about which sensor will work better on future data.",
+    imports: "Vector, feature_selection::GenericUnivariateSelect",
+    rust: `let scores = array![4., 4., 1., 4., 0.];
+let test = array![[10., 20., 30., 40., 50.]];
+for rule in [GenericUnivariateSelect::KBest(2),
+             GenericUnivariateSelect::Percentile(40.)] {
+    // Neither rule uses p-values.
+    let fit = rule.select(scores.clone(), Vector::ones(5))?;
+    println!("{:?}: {}", fit.indices, fit.transform(&test)?);
+} // [1, 3]: [[20, 40]] then [0, 1]: [[10, 20]]`,
+    python: `import numpy as np
+from sklearn_rust.feature_selection import SelectKBest, SelectPercentile
+
+def scores(x, y):
+    return np.array([4., 4., 1., 4., 0.])
+
+test = [[10, 20, 30, 40, 50]]
+for rule in (SelectKBest(scores, k=2), SelectPercentile(scores, percentile=40)):
+    fit = rule.fit([[0, 0, 0, 0, 0]])
+    print(fit.get_support(indices=True), fit.transform(test))
+# [1 3] [[20. 40.]] then [0 1] [[10. 20.]]`
   }
 ];
 

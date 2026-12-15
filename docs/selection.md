@@ -28,6 +28,18 @@ increasing order the first 0.02 exceeds 0.0125. The **second** 0.02 passes
 0.025, admitting both. The last finite value, 0.04, misses 0.0375.
 Return columns `[0, 3]` in their original order.
 
+Try the [animated Rust notebook](../notebooks/select-fdr.ipynb) with
+five sensor tests. At 5%, S1 and S3 both pass with p-values of 0.018.
+Compare the two marked points in the
+[3D lab](https://dmoliveira.github.io/scikit-learn-in-rust/#models/select-fdr).
+At the second point only S3’s p-value rises, to 0.043. Now neither
+passes. The height is the fraction of all five tests kept.
+For each setting, the five cutoffs split each axis into at most six
+intervals. [Rust](../examples/feature_surfaces.rs) needs only 36 pairs
+of representatives to describe the whole surface. The `fdr_bin_counts`
+proof shows why moving a p-value up to an inclusive interval endpoint
+leaves the counts unchanged.
+
 The [Rust rule](../src/feature_selection/univariate.rs) can reach the
 same result without sorting:
 
@@ -71,3 +83,67 @@ of seven-call worker medians; speedups are medians of within-pair ratios.
 The separate RSS pass includes both owned input vectors. Time and peak
 RSS fell in all 12 pairs. Every selected index agreed with an independent
 full sort. [Run the comparison](../BENCHMARKS.md).
+
+A [second comparison](profiles/fdr-validation.json) checks the shared
+p-value validation change in `05df6f8` against `eca9075`. It reduced
+selection from 3.208 to 2.565 ms and from 3.978 to 2.936 ms, faster in
+12/12 pairs. Extra RSS was unchanged; median process peaks rose by
+0.031 MiB. The ordered index digests matched the first experiment.
+
+## Which sensors win a tie?
+
+Suppose five sensors have scores `[4, 4, 1, 4, 0]`. Three are tied
+for first. Play **Break a score tie** in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook)
+to project a new row with each rule.
+
+| Rule | How the pinned implementation fills two places | Zero-based indices |
+|---|---|---|
+| `SelectKBest(2)` | Take the last two entries of a stable ascending sort. Later ties win. | `[1, 3]` |
+| `SelectPercentile(40)` | Take scores above the 60th percentile, then fill at the cutoff from the left. Earlier ties win. | `[0, 1]` |
+
+Both report indices in input order. These are the observed rules of
+scikit-learn 1.10.0, not a guarantee across versions. Neither tie policy
+identifies the better sensor. The [score-only checks](../benchmarks/tests/rank_reference.rs)
+also test equal signed zeros and NaNs, which rank like the smallest
+finite `f64` without rewriting the fitted scores.
+
+**Percentages can surprise you.** At 25% of `[1, 2]` the cutoff is 1.75.
+One feature lies above it. Replace 2 with the next representable number
+after 1. Interpolation now rounds onto that number. There are no scores
+above it and `floor(2 × 0.25)` leaves no room for a tie. The result is
+empty. Use top-k when the number of columns is a hard constraint.
+
+## What does selecting two million scores cost?
+
+The [experiment](../benchmarks/examples/rank_selection.rs) uses seed
+1702. Each score is a uniform draw in `[0, 1)` or the same draw grouped
+into 64 bins. Every 113th score is missing. Each worker checks the
+ordered output against a stable full sort **after** measuring. The
+scores and placeholder p-values are copied outside the timer, inside
+the memory pass. These are selector costs, not times to fit a score
+function or a downstream estimator.
+
+| Scores | Rule | Selection (ms) | Paired speedup | Extra RSS (MiB) |
+|---|---|---:|---:|---:|
+| Continuous | Best 10 | 4.453 → 0.944 | 4.69× | 45.88 → 30.61 |
+| 64 bins | Best 10 | 4.376 → 0.949 | 4.61× | 45.88 → 30.61 |
+| Continuous | Best 200,000 | 6.177 → 3.755 | 1.65× | 45.88 → 38.30 |
+| 64 bins | Best 200,000 | 6.263 → 3.871 | 1.57× | 45.88 → 38.30 |
+| Continuous | Top 10% | 140.875 → 3.549 | 40.77× | 53.53 → 47.45 |
+| 64 bins | Top 10% | 94.730 → 3.722 | 25.26× | 53.53 → 47.45 |
+
+[Final measurements](profiles/rank-mask.json) compare `49ccd23` to
+`05df6f8` on the same host and with the same six-pair protocol as above.
+Time and peak RSS fell in all 36 pairs. Continuous scores gave the same
+200,000 columns for both rules. With 64 bins the counts still matched
+but the selected indices differed, just as in the five-sensor exercise.
+
+The [first correction](profiles/rank-partition.json) eliminated the full
+percentile sort but slowed top-k in all 24 pairs. A [shortlist](profiles/rank-shortlist.json)
+of at most `2k` indices helped when `k` was small. A [blocked partition](profiles/rank-blocks.json)
+cut memory for larger selections, but keeping 200,000 columns was still
+slower. The final version validates p-values together and compares 32
+scores at a time. Two bit masks record scores above and equal to the
+boundary, so the same loop can visit ties from either end. Noncontiguous
+score vectors may need an extra packed copy. [Run the comparison](../BENCHMARKS.md).

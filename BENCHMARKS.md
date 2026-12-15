@@ -84,6 +84,17 @@ cargo run --release --locked -p sklearn-bench --example select_fdr -- --features
 cargo xtask reference univariate_reference
 ```
 
+For [score ranking](docs/selection.md#which-sensors-win-a-tie), compare
+top ten, top tenth and the 10% selector on continuous and tied scores.
+Save the first worker before switching revisions. The runner checks all
+selected indices against a stable full sort outside the timing and RSS passes.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example rank_selection -- --save-worker target/rank-before
+cargo run --release --locked -p sklearn-bench --example rank_selection -- --features 2000000 --threads 1 --repeats 7 --rounds 6 --baseline target/rank-before --output target/rank.json
+cargo xtask reference rank_reference
+```
+
 The [Rust coordinator](benchmarks/src/main.rs) uses `uv` to provision CPython
 3.12 and the [pinned reference packages](benchmarks/requirements.txt) in
 `benchmarks/.venv/`, separate from Cargo's build cache. The first run may

@@ -41,6 +41,15 @@
 .reader .chart{max-width:560px;margin:28px auto}
 .reader .chart img{border:1px solid var(--line)}
 .reader p:last-of-type{padding-top:20px;margin-top:24px;border-top:1px solid var(--line)}
+@media(min-width:941px){
+  .bookshelf article:last-child:nth-child(odd){
+    grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;
+    column-gap:clamp(48px,6vw,82px);grid-template-rows:auto auto auto 1fr;align-content:center
+  }
+  .bookshelf article:last-child:nth-child(odd) .chart{grid-column:1;grid-row:1/5;align-self:center;margin:0}
+  .bookshelf article:last-child:nth-child(odd) .eyebrow{margin-top:clamp(20px,4vw,58px)}
+  .bookshelf article:last-child:nth-child(odd) .book-links{align-self:end;margin-bottom:16px}
+}
 @media(max-width:1080px){
   .links{gap:clamp(4px,calc(4vw - 12px),18px)}
   .links a[href="#speed"]{display:none}

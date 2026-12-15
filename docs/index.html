@@ -168,6 +168,19 @@
           <a href="notebooks/ridge-cv.ipynb" download aria-label="Download the ridge leave-one-out notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-select-fdr">
+        <div class="eyebrow">False discovery rate</div>
+        <h3>Can rank two rescue rank one?</h3>
+        <div class="chart" data-chart="select-fdr">
+          <img src="notebooks/select-fdr.svg" width="480" height="308" alt="At 5%, the second dot passes the orange line. The first two sensors turn mint together.">
+        </div>
+        <p>Tilt the orange line until two dots turn mint. Then compare the marked points in the 3D lab. Only one p-value changes. Why do both sensors drop out?</p>
+        <div class="book-links">
+          <a href="notebooks/select-fdr.html">Read notebook →</a>
+          <a href="#models/select-fdr" data-lab="select-fdr" aria-label="Open false discovery rate in 3D">3D ↗</a>
+          <a href="notebooks/select-fdr.ipynb" download aria-label="Download the false discovery rate notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -231,7 +244,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="kernel-ridge"><small>20</small>Fit a curved surface</button>
         <button aria-pressed="false" data-model="kernel-pca"><small>21</small>Separate two rings</button>
         <button aria-pressed="false" data-model="label-spreading"><small>22</small>Spread two labels</button>
-        <button aria-pressed="false"><small>23</small>Test many features</button>
+        <button aria-pressed="false" data-model="select-fdr"><small>23</small>Test many features</button>
         <button aria-pressed="false" data-model="knn-imputer"><small>24</small>Borrow nearby values</button>
         <button aria-pressed="false" data-model="bayesian-ridge"><small>25</small>Measure uncertainty</button>
         <button aria-pressed="false"><small>26</small>Prune a predictor</button>
@@ -291,6 +304,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false"><small>80</small>Recover the units</button>
         <button aria-pressed="false"><small>81</small>Choose a cutoff</button>
         <button aria-pressed="false"><small>82</small>Compare directions</button>
+        <button aria-pressed="false"><small>83</small>Break a score tie</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

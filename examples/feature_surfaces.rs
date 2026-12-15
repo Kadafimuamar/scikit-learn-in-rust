@@ -1,7 +1,8 @@
-//! Terrain bands, periodic commuting profiles and smoothed café ratings.
+//! Terrain bands, commuting profiles, café ratings and discovery counts.
 use serde_json::json;
 use sklearn_rust::{
     Matrix, Result, Vector, array,
+    feature_selection::GenericUnivariateSelect,
     preprocessing::{
         BinStrategy, KBinsDiscretizer, SplineExtrapolation, SplineTransformer, TargetEncoder,
         TargetType,
@@ -116,6 +117,43 @@ fn cafes() -> Result<()> {
     Ok(())
 }
 
+fn discoveries() -> Result<()> {
+    let checks = [
+        [0., 0.],
+        [0.36, 0.36],
+        [0.36, 0.86],
+        [0.2, 0.4],
+        [0.8, 0.6],
+        [0.73, 0.18],
+        [1., 1.],
+    ];
+    println!("export const fdrChecks={}, fdrFits=[", json!(checks));
+    for percent in 0..=10 {
+        let alpha = percent as f64 / 100.;
+        let count = |a, b| -> Result<usize> {
+            let p = array![a, 0.090, b, 0.042, 0.031];
+            let fit = GenericUnivariateSelect::Fdr(alpha).select(Vector::ones(5), p)?;
+            Ok(fit.indices.len())
+        };
+        // Every p-value in a bin passes exactly the same rank cutoffs.
+        // Use each inclusive upper endpoint and one value beyond all five.
+        let cuts: Vec<_> = (1..=5).map(|rank| (alpha / 5.) * f64::from(rank)).collect();
+        let mut grid = Vec::with_capacity(36);
+        for &a in cuts.iter().chain([&1.]) {
+            for &b in cuts.iter().chain([&1.]) {
+                grid.push(count(a, b)?);
+            }
+        }
+        let probes = checks
+            .iter()
+            .map(|[x, z]| count(x / 20., z / 20.))
+            .collect::<Result<Vec<_>>>()?;
+        println!("{},", json!([cuts, grid, probes]));
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     println!(
         "export const featureChecks={};",
@@ -123,5 +161,6 @@ fn main() -> Result<()> {
     );
     terrain()?;
     commuters()?;
-    cafes()
+    cafes()?;
+    discoveries()
 }

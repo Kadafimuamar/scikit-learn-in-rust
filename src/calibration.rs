@@ -7,6 +7,7 @@ use crate::{
     isotonic::{IsotonicModel, IsotonicRegression, OutOfBounds},
     lbfgs, logit,
     model_selection::{Split, cross_fit},
+    reduction::roundoff,
 };
 
 #[cfg(feature = "full")]
@@ -100,26 +101,36 @@ impl Curve {
                 -1. / (negatives + 2.)
             }
         });
-        // Bound training scores in [-1, 1] even for large decision margins.
+        // Keep ordinary logit units. As in the reference, rescale large
+        // responses at 30; also amplify narrow spans so the slope gradient
+        // does not disappear below the optimizer's absolute tolerance.
         let lo = scores.iter().copied().fold(f64::INFINITY, f64::min);
         let hi = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         let center = lo.midpoint(hi);
-        let scale = if lo == hi {
+        let radius = (hi - center).max(center - lo);
+        let scale = if radius == 0. || (1.0..30.0).contains(&radius) {
             1.
         } else {
-            (hi - center).max(center - lo)
+            radius
         };
         let scaled = scores.mapv(|v| (v - center) / scale);
         let initial = ((positives + 1.) / (negatives + 1.)).ln();
         let solution = lbfgs::minimize(vec![0., initial], 100, 1e-10, |w, g| {
             let mut loss = 0.;
+            let mut tail = 0.;
             for (&s, &offset) in scaled.iter().zip(&targets) {
                 let z = w[0] * s + w[1];
                 let (hard_loss, gradient) = logit::binary_loss(z, usize::from(offset > 0.));
                 loss += hard_loss + offset * z;
-                g[0] += (gradient + offset) * s;
-                g[1] += gradient + offset;
+                let residual = gradient + offset;
+                g[0] += residual * s;
+                // Opposite margins can cancel exactly. A spurious intercept
+                // can break a 50:50 tie even if the loss is unchanged.
+                let next = g[1] + residual;
+                tail += roundoff(g[1], residual, next);
+                g[1] = next;
             }
+            g[1] += tail;
             loss
         })?;
         Ok(Self::Sigmoid {
@@ -403,6 +414,23 @@ mod tests {
                 test: vec![3, 0],
             },
         ]
+    }
+
+    #[test]
+    fn symmetric_margins_keep_the_midpoint_tied_across_scales() -> Result<()> {
+        for unit in [1e-200, 1., 10., 1e200] {
+            let map = CalibrationMap::fit(
+                CalibrationMethod::Sigmoid,
+                CalibrationInput::DecisionScores,
+                array![[-3.], [-2.], [-1.], [1.], [2.], [3.]] * unit,
+                &array![7, 7, 7, 42, 42, 42],
+                &[7, 42],
+            )?;
+            let p = map.predict_proba(array![[-unit], [0.], [unit]])?;
+            assert_eq!(p.row(1), array![0.5, 0.5]);
+            assert!(p[[0, 1]] < 0.5 && p[[2, 1]] > 0.5);
+        }
+        Ok(())
     }
 
     #[test]

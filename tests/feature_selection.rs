@@ -189,3 +189,46 @@ fn false_discovery_staircase_preserves_original_column_order() -> Result<()> {
     assert_eq!(fit.indices, [0, 7, 14, 45, 52, 59, 90, 97, 104]);
     Ok(())
 }
+
+#[test]
+fn rank_ties_use_feature_order_without_rewriting_scores() -> Result<()> {
+    let missing = f64::from_bits(0x7ff8_0000_0000_0001);
+    let scores = array![missing, 9., f64::MIN, 9., 0., 9., -0., 9., 1.].slice_move(s![..;2]);
+    let bits = scores.mapv(f64::to_bits);
+    for (rule, expected) in [
+        (GenericUnivariateSelect::KBest(2), vec![3, 4]),
+        (GenericUnivariateSelect::KBest(4), vec![1, 2, 3, 4]),
+        (GenericUnivariateSelect::KBest(0), vec![]),
+        (GenericUnivariateSelect::KBest(10), vec![0, 1, 2, 3, 4]),
+        (GenericUnivariateSelect::Percentile(50.), vec![2, 4]),
+        (GenericUnivariateSelect::Percentile(80.), vec![0, 2, 3, 4]),
+        (GenericUnivariateSelect::Percentile(0.), vec![]),
+        (
+            GenericUnivariateSelect::Percentile(100.),
+            vec![0, 1, 2, 3, 4],
+        ),
+    ] {
+        let fit = rule.select(scores.clone(), Vector::ones(5))?;
+        assert_eq!(fit.indices, expected, "{rule:?}");
+        assert_eq!(fit.scores.mapv(f64::to_bits), bits);
+    }
+    Ok(())
+}
+
+#[test]
+fn percentile_interpolation_can_create_an_endpoint_tie() -> Result<()> {
+    let select = |q, scores: Vector| {
+        let p = Vector::ones(scores.len());
+        GenericUnivariateSelect::Percentile(q)
+            .select(scores, p)
+            .map(|s| s.indices)
+    };
+    let next = 1_f64.next_up();
+    assert!(select(25., array![1., next])?.is_empty());
+    assert_eq!(select(25., array![1., 2.])?, [1]);
+    assert_eq!(select(15., array![1., 1., 1., 1., next])?, [0, 1, 2, 4]);
+    for bad in [-1., 101., f64::NAN, f64::INFINITY] {
+        assert!(select(bad, array![1., 2.]).is_err());
+    }
+    Ok(())
+}

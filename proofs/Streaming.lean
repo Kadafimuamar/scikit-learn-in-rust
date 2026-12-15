@@ -1155,6 +1155,27 @@ theorem partition_rank (rows lo hi : List Int) (x : Int) (k : Nat)
   simp [List.filter_append, left, right]
   omega
 
+-- A top-k partition puts k-1 entries above the pivot side, but ties may
+-- straddle both sides. Among all scores >= pivot, skipping as many tied
+-- entries as the lower partition contains leaves exactly k selections.
+theorem top_k_ties (rows lo hi : List Int) (pivot : Int) (k : Nat)
+    (live : rows.Perm ((pivot :: lo) ++ hi)) (size : hi.length + 1 = k)
+    (lower : ∀ x ∈ lo, x ≤ pivot) (upper : ∀ x ∈ hi, pivot ≤ x) :
+    (rows.filter (fun x => decide (pivot ≤ x))).length =
+      (lo.filter (fun x => decide (x = pivot))).length + k := by
+  have low : lo.filter (fun x => decide (pivot ≤ x)) =
+      lo.filter (fun x => decide (x = pivot)) := by
+    apply List.filter_congr
+    intro x hx
+    have := lower x hx
+    simp only [decide_eq_decide]
+    omega
+  have high : hi.filter (fun x => decide (pivot ≤ x)) = hi :=
+    List.filter_eq_self.mpr (by simpa using upper)
+  rw [(live.filter (fun x => decide (pivot ≤ x))).length_eq]
+  simp [List.filter_append, low, high]
+  omega
+
 -- The pairs need not have the same order after sorting on each endpoint.
 theorem rank_mono {Row : Type} (rows : List Row) (f g : Row → Int) (k : Nat)
     (le : ∀ r ∈ rows, f r ≤ g r) (x y : Int)

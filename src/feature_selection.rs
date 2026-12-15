@@ -132,8 +132,8 @@ impl GenericUnivariateSelect {
         self.select(scores, pvalues)
     }
 
-    /// Reuse precomputed statistics across thresholds. Undefined scores are
-    /// ranked last; tests with an undefined p-value are never discoveries.
+    /// Reuse precomputed statistics across thresholds. NaN scores rank as
+    /// `f64::MIN`; tests with an undefined p-value are never discoveries.
     pub fn select(&self, scores: Vector, pvalues: Vector) -> Result<Selected> {
         let indices = univariate::support(*self, &scores, &pvalues)?;
         Ok(Selected {
@@ -145,8 +145,11 @@ impl GenericUnivariateSelect {
 }
 
 /// Retain the k highest-scoring features, or all if k exceeds the width.
+/// When a tie straddles the cutoff, retain the later columns.
 pub struct SelectKBest(pub usize);
-/// Keep the requested percentage of top-scoring features.
+/// Keep scores above the interpolated percentile cutoff, filling tied
+/// slots from the earliest features. The retained count can differ from
+/// rounding the requested percentage of the training width.
 pub struct SelectPercentile(pub f64);
 /// Reject each null hypothesis with p-value strictly below alpha.
 pub struct SelectFpr(pub f64);

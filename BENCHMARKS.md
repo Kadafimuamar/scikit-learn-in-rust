@@ -107,6 +107,17 @@ compares widths 1, 2 and 4 in fresh processes. The thread pool stays at
 four workers. Check both fit time and [peak memory by phase](docs/bounded-folds.md#does-fitting-more-members-at-once-help)
 before deciding how many fits to run together.
 
+For stacking, use the [YearPredictionMSD](#opt-in-public-datasets) cache.
+`cargo xtask profile-stacking` verifies the archive, prepares the official
+split once, then checks every refitted feature and prediction across fresh
+workers. [Read the results](docs/bounded-folds.md#sharing-a-fold-across-models)
+before choosing training and prediction widths. For a short run:
+
+```sh
+cargo xtask dataset fetch year
+cargo xtask profile-stacking --train-rows 10000 --rounds 1 --repeats 3
+```
+
 ### Opt-in public datasets
 
 ```sh

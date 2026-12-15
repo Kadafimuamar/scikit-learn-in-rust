@@ -323,6 +323,75 @@
       ]
     },
     {
+      "module": "ensemble",
+      "name": "StackingClassifier",
+      "checks": [
+        {
+          "command": "cargo xtask reference stacking_reference",
+          "date": "2026-12-15",
+          "options": "Two RidgeClassifier bases, three noncontiguous labels, explicit folds of 4/4/3 and width two. Compare every held-out and refitted one-hot block and five predicted labels exactly. Reference uses hard votes and an explicit OneHotEncoder before the final RidgeClassifier.",
+          "report": "docs/reliability/runs/stacking-2026-12-15.txt",
+          "samples": 11,
+          "status": "passed",
+          "test": "classification_hard_vote_blocks_refits_and_predictions",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ],
+      "tests": [
+        "tests/stacking.rs",
+        "benchmarks/tests/stacking_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "stack_fold_cover",
+          "path": "proofs/Baselines.lean",
+          "scope": "After sorting, each row has a unique round-robin fold and position."
+        },
+        {
+          "name": "stack_swap_slot",
+          "path": "proofs/Baselines.lean",
+          "scope": "Advancing the held-out slot by one changes the corresponding compact training position."
+        }
+      ]
+    },
+    {
+      "module": "ensemble",
+      "name": "StackingRegressor",
+      "checks": [
+        {
+          "command": "cargo xtask reference stacking_reference",
+          "date": "2026-12-15",
+          "options": "Two Ridge bases (α = 0.2 and 50), explicit folds of 4/4/3, final Ridge (α = 1), width two. Compare every out-of-fold training feature, ten refitted base predictions and five final predictions to absolute tolerance 1e-10.",
+          "report": "docs/reliability/runs/stacking-2026-12-15.txt",
+          "samples": 11,
+          "status": "passed",
+          "test": "regression_fold_features_refits_and_predictions",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ],
+      "tests": [
+        "tests/stacking.rs",
+        "benchmarks/tests/stacking_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "stack_fold_index",
+          "path": "proofs/Baselines.lean",
+          "scope": "Scattering a held-out prediction recovers its fold index and position."
+        },
+        {
+          "name": "stack_fold_cover",
+          "path": "proofs/Baselines.lean",
+          "scope": "Every training row has exactly one round-robin held-out position, including a short final group."
+        },
+        {
+          "name": "stack_swap_slot",
+          "path": "proofs/Baselines.lean",
+          "scope": "The compact training slot maps to adjacent input rows as the omission advances."
+        }
+      ]
+    },
+    {
       "checks": [
         {
           "command": "cargo xtask reference ensemble_meta_reference",

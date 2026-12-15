@@ -22,6 +22,9 @@ struct Args {
     /// Omit one in 16 training pairs for every third sensor; also test held-out NaNs.
     #[arg(long)]
     missing: bool,
+    /// Move the omissions to the last 1/16 of training. Keep the same holdout.
+    #[arg(long, conflicts_with = "missing")]
+    late_missing: bool,
     #[command(flatten)]
     pairs: paired::Options,
 }
@@ -34,6 +37,8 @@ struct Job {
     threshold: f64,
     #[serde(default)]
     missing: bool,
+    #[serde(default)]
+    late_missing: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -43,16 +48,23 @@ struct Trial {
     variances: Vec<f64>,
     indices: Vec<usize>,
     selected_sha256: String,
+    // A frozen worker predating this option would silently ignore it.
+    #[serde(default)]
+    late_missing: bool,
 }
 
-fn sensors(rows: usize, padded: bool, training: bool, missing: bool) -> Matrix {
-    let mut x = Matrix::from_shape_fn((rows, SPREAD.len() + usize::from(padded)), |(i, j)| {
-        let omit = if training {
-            j % 3 == 0 && (i / 2 + j) % 16 == 0
-        } else {
+fn sensors(job: Job, training: bool) -> Matrix {
+    let rows = if training { job.rows } else { HOLDOUT };
+    let width = SPREAD.len() + usize::from(job.padded);
+    let mut x = Matrix::from_shape_fn((rows, width), |(i, j)| {
+        let omit = if !training {
             (i + 7 * j) % 29 == 0
+        } else if job.late_missing {
+            j % 3 == 0 && i >= rows - 2 * (rows / 32)
+        } else {
+            j % 3 == 0 && (i / 2 + j) % 16 == 0
         };
-        if j == SPREAD.len() || (missing && omit) {
+        if j == SPREAD.len() || (job.missing && omit) {
             f64::NAN
         } else if training {
             // Opposite deviations in each pair give exact dyadic variances.
@@ -68,7 +80,7 @@ fn sensors(rows: usize, padded: bool, training: bool, missing: bool) -> Matrix {
 }
 
 fn worker(job: Job) -> Result<Trial> {
-    let x = sensors(job.rows, job.padded, true, job.missing);
+    let x = sensors(job, true);
     ensure!(x.is_standard_layout() != job.padded);
     let (fit, mask) = measure(job.rows, job.repeats, || {
         VarianceThreshold(job.threshold).fit(&x).map_err(Error::msg)
@@ -78,7 +90,7 @@ fn worker(job: Job) -> Result<Trial> {
         .filter(|&j| SPREAD[j].powi(2) > job.threshold)
         .collect();
     ensure!(mask.indices() == expected, "incorrect training support");
-    let query = sensors(HOLDOUT, job.padded, false, job.missing);
+    let query = sensors(job, false);
     let (transform, selected) = measure(HOLDOUT, job.repeats, || {
         mask.transform(&query).map_err(Error::msg)
     })?;
@@ -94,6 +106,7 @@ fn worker(job: Job) -> Result<Trial> {
         variances: mask.variances().to_vec(),
         indices: expected,
         selected_sha256: paired::hex(digest),
+        late_missing: job.late_missing,
     })
 }
 
@@ -114,7 +127,8 @@ fn main() -> Result<()> {
                 repeats: args.pairs.repeats.get(),
                 padded,
                 threshold,
-                missing: args.missing,
+                missing: args.missing || args.late_missing,
+                late_missing: args.late_missing,
             });
         }
     }
@@ -123,6 +137,8 @@ fn main() -> Result<()> {
         &jobs, serde_json::json!({"holdout":HOLDOUT, "spreads":SPREAD}),
         |build, round, job, result: &Trial| {
             let Job { threshold, padded, .. } = *job;
+            ensure!(result.late_missing == job.late_missing,
+                "{build}: use a worker that supports --late-missing");
             let variance = SPREAD.map(|s| s * s);
             let mut statistic = variance;
             for (j, v) in statistic.iter_mut().enumerate() {

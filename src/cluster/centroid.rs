@@ -24,6 +24,7 @@ pub enum CentroidInit {
 pub struct KMeans {
     pub n_clusters: usize,
     pub max_iter: usize,
+    /// NumPy-compatible random state. `fit` accepts `0..=u32::MAX`.
     pub seed: u64,
 }
 

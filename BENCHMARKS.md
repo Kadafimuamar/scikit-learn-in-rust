@@ -280,6 +280,30 @@ times fitting and scoring 512 independent queries. Compare 8 and 32
 features, with and without a row cache. The [8,192-row experiment](docs/svm.md#how-much-should-we-cache)
 checks the support expansion and all held-out decisions across builds.
 
+### Gaussian process factors
+
+The [factor study](docs/gaussian-process.md) compares a fixed three-feature
+RBF fit with its previous implementation, then does the same for two
+normalized targets, per-row noise and two restarts. Exact fitting costs
+cubic time in the number of training rows. Freeze the older worker first:
+
+```sh
+cargo run --release --locked -p sklearn-bench --example gp_factors -- --save-worker target/gp-before
+```
+
+Build the candidate separately. Use its own target directory if using
+another checkout, and pass the path to the frozen worker:
+
+```sh
+cargo run --release --locked -p sklearn-bench --example gp_factors -- --baseline target/gp-before --rows 2048 --optimized-rows 384 --threads 1 --repeats 3 --rounds 4 --output target/gp-reuse.json
+cargo xtask reference gp_reference
+```
+
+Each worker times fit, 257 posterior means and standard deviations, then
+one new call for the first query. The coordinator checks exact digests
+across workers, including the joint covariance for the single-target fit.
+The reference suite checks scikit-learn separately.
+
 ### Target units
 
 `cargo run --release --locked -p sklearn-bench --example target_scale -- --threads 1`

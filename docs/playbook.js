@@ -2149,6 +2149,33 @@ print("Mean:", fit.mean_)
 print(f"Score: {score[0, 0]:.2f}")
 print("Rebuilt:", counts[0].round(2))
 # Rebuilt: [1.44 1.92]`
+  },
+  {
+    title: "How many readings halve the uncertainty?",
+    text: "Start with a signal of mean zero and variance one. A sensor at position zero reads +1 with noise variance one. Each independent reading adds one unit of precision. The signal’s standard deviation here is 1/√(1+n). It takes seven readings to halve the width we saw after one.",
+    try: "Change all the readings to −1. Which numbers change? Compare the uncertainty at the sensor with the uncertainty two length scales away.",
+    imports: "Matrix, Vector, gaussian_process::GaussianProcessRegressor",
+    rust: `let model = GaussianProcessRegressor {
+    alpha: 1., optimize: false, ..Default::default()
+};
+let query = array![[0.], [2.]];
+for n in [1, 2, 7] {
+    let x = Matrix::zeros((n, 1));
+    let fit = model.fit(&x, &Vector::ones(n))?;
+    let (mean, std) = fit.predict_std(&query)?;
+    println!("{n}: {:.3} ± {:.3} here, std {:.3} away",
+        mean[0], std[0], std[1]);
+}`,
+    python: `import numpy as np
+from sklearn_rust import GaussianProcessRegressor
+
+model = GaussianProcessRegressor(alpha=1., optimizer=None)
+query = [[0.], [2.]]
+for n in [1, 2, 7]:
+    model.fit(np.zeros((n, 1)), np.ones(n))
+    mean, std = model.predict(query, return_std=True)
+    print(f"{n}: {mean[0]:.3f} ± {std[0]:.3f} here, "
+          f"std {std[1]:.3f} away")`
   }
 ];
 

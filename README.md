@@ -58,7 +58,7 @@ Move one sensor reading and compare two fitted lines in the
 [leave-one-out notebook](notebooks/ridge-cv.ipynb).
 
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all ten charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all eleven charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 
@@ -456,6 +456,11 @@ enumeration ignores the seed. Only a bounded batch of row indices is
 held at once.
 
 ## 📉 Regression with uncertainty
+
+`GaussianProcessRegressor` predicts a mean and a standard deviation at
+each query. The [repeated sensor notebook](notebooks/repeat-sensor.ipynb)
+shows why taking a second reading narrows the uncertainty band most at the
+sensor. [Explore the same predictions in 3D →](https://dmoliveira.github.io/scikit-learn-in-rust/#models/repeat-sensor)
 
 `BayesianRidge` learns the noise precision α and one coefficient precision
 λ. The fitted mean matches ridge with penalty λ/α. `ARDRegression` learns

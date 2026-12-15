@@ -2555,6 +2555,16 @@
       "theorems": [
         {
           "path": "proofs/Kernels.lean",
+          "name": "gp_factor_energy",
+          "scope": "Given L v = y and Lᵀ a = v, the quadratic penalty aᵀ y equals the squared length of v in exact arithmetic."
+        },
+        {
+          "path": "proofs/Kernels.lean",
+          "name": "gp_repeat_variance",
+          "scope": "Given the solve for n readings at one site with unit noise, the variance correction is n k² / (1 + n), after clearing the denominator."
+        },
+        {
+          "path": "proofs/Kernels.lean",
           "name": "gp_variance_square",
           "scope": "Completing the joint covariance square isolates the conditional variance term, assuming the triangular solve."
         }
@@ -2579,6 +2589,16 @@
           "options": "Optimize one RBF scale starting at 1 inside [0.2, 3], alpha 0.03. Compare means and standard deviations on five held-out rows to 1e-5.",
           "command": "cargo xtask reference gp_reference",
           "report": "docs/reliability/runs/gp-reference-2026-12-15.txt"
+        },
+        {
+          "test": "shared_factor_multi_target_posterior",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 512,
+          "options": "Fixed ARD with amplitude and white noise, per-row alpha, three normalized targets including a constant. Check dual weights, 257 posterior means and standard deviations per target (absolute tolerance 1e-10), likelihood (1e-9) and gradient (1e-8).",
+          "command": "cargo xtask reference gp_reference",
+          "report": "docs/reliability/runs/gp-reference-2026-12-16.txt"
         }
       ],
       "benchmarks": []

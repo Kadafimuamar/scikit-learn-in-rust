@@ -57,7 +57,7 @@ matrix. The reference suites below compare against scikit-learn.
 | GenericUnivariateSelect, SelectKBest, SelectPercentile | χ² fits, [tie order and interpolation](selection.md#which-sensors-win-a-tie), transforms and zero-filled inverse. Precomputed score cases include signed zeros, NaNs, infinities and a 163,841-feature family. | Dense and CSR count data | `univariate_reference`, `rank_reference` |
 | OneVsRestClassifier, OneVsOneClassifier, OutputCodeClassifier, MultiOutputClassifier, MultiOutputRegressor, ClassifierChain, RegressorChain | Sequential base fits, sorted classes, explicit or seeded chain order; optional held-out chain features | Dense, one column per output | `multi_reference` |
 | GaussianMixture, BayesianGaussianMixture | [Full covariance, one start](../src/mixture/guide.md); compare components after alignment | Dense | `mixtures_reference` |
-| GaussianProcessRegressor | Constant, RBF (shared or per-feature scale) and white kernels, sums and products, diagonal noise, optional bounded log-parameter optimization and seeded restarts | Dense, quadratic kernel storage | `gp_reference` |
+| GaussianProcessRegressor | [Shared training factor](gaussian-process.md), constant, RBF (shared or per-feature scale) and white kernels, sums and products, diagonal noise, optional bounded log-parameter optimization and seeded restarts | Dense, quadratic kernel storage | `gp_reference` |
 | GaussianProcessClassifier | Fixed kernels, logistic link, Laplace approximation, binary or one-vs-rest; check per-class convergence diagnostics | Dense, one quadratic factor per binary task | `gp_reference` |
 
 ## Migrating a `full` import
@@ -85,5 +85,6 @@ The [Lean checks](../proofs/Kernels.lean) cover one row of the Laplace
 linear solve and the completed square behind the regression variance
 correction. They assume the respective solves; they do not establish
 convergence, calibration or floating-point accuracy. Run `cargo xtask
-reference gp_reference` to compare five held-out queries per fixture
+reference gp_reference` to compare the small five-query fixtures and
+a 512-row regression with three targets and 257 independent queries
 against scikit-learn.

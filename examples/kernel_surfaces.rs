@@ -1,8 +1,9 @@
 //! Export small Rust fits, not a discretized mesh. The browser can evaluate
 //! each learned kernel expansion at any point, including the annotated probes.
 use sklearn_rust::{
-    Labels, Matrix, Result, array,
+    Labels, Matrix, Result, Vector, array,
     decomposition::KernelPCA,
+    gaussian_process::GaussianProcessRegressor,
     kernel_ridge::{Kernel, KernelRidge},
     semi_supervised::{Affinity, LabelSpreading, UNLABELED},
     svm::OneClassSVM,
@@ -47,7 +48,27 @@ fn sigmoid_step() -> Result<()> {
     Ok(())
 }
 
+fn repeat_sensor() -> Result<()> {
+    let probes = array![[0.5, 0.5], [1., 0.5], [0., 0.], [0.4, 0.7], [0.75, 0.5]];
+    points("sensorChecks", &probes);
+    let query = probes.mapv(|v| 4. * v - 2.);
+    let model = GaussianProcessRegressor {
+        alpha: 1.,
+        optimize: false,
+        ..Default::default()
+    };
+    println!("export const sensorFits = [");
+    for n in 1..=15 {
+        let fit = model.fit(&Matrix::zeros((n, 2)), &Vector::ones(n))?;
+        let (mean, std) = fit.predict_std(&query)?;
+        println!("[{}, {:?}],", mean[0], std.to_vec());
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
+    repeat_sensor()?;
     sigmoid_step()?;
     let x = array![
         [0.20, 0.15],

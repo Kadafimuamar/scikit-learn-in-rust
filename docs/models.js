@@ -1,5 +1,5 @@
 import {trees,corrections,mean,rate,mse} from "./forest-data.js";
-import {anchors,ridgeWeights,rings,axes,moons,diffusion,sigmoidFits,sigmoidChecks} from "./kernel-data.js";
+import {anchors,ridgeWeights,rings,axes,moons,diffusion,sigmoidFits,sigmoidChecks,sensorFits,sensorChecks} from "./kernel-data.js";
 import {sensors,probes} from "./imputation-data.js";
 import {checks,locations,posteriors} from "./uncertainty-data.js";
 import {rateChecks,rates} from "./rate-data.js";
@@ -836,6 +836,19 @@ function blankNote(extra) {
   };
 }
 
+function repeatSensor(n) {
+  const [mean]=sensorFits[n-1];
+  // At a repeated site the weights sum to n/(1+n). The variance
+  // correction multiplies that sum by the squared RBF similarity.
+  const probe=(x,z)=>Math.sqrt(1-mean*Math.exp(-16*((x-.5)**2+(z-.5)**2)));
+  const dots=sensorChecks.slice(0,2);
+  return {
+    probe,height:probe,pitch:.77,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"AWAY":"HERE"} · ${probe(x,z).toFixed(3)}`]),
+    readout:`Signal at the sensor: ${mean.toFixed(3)} ± ${probe(.5,.5).toFixed(3)} · std two units away: ${probe(1,.5).toFixed(3)}`
+  };
+}
+
 function varianceLayout(thousands) {
   const [center,variance,kept]=varianceFits[thousands/5-1];
   const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
@@ -1360,5 +1373,11 @@ export const models = [
     title:"What does PCA put in a blank note?",
     text:"One note says “sun” four times. Another says “rain” three times. The axes count those words in a new note. Height is the squared error after compressing it to one number and back. The trough follows the fitted line. Add training notes with neither word. Which corner gets closer to the trough?",
     label:"Blank notes",range:[0,18,1,2]
+  },
+  {
+    id:"repeat-sensor",name:"Gaussian process uncertainty",build:repeatSensor,
+    title:"Where does a second reading help?",
+    text:"A sensor sits at the center. Each new measurement reads +1 with independent noise of variance one. Height is the standard deviation of the underlying signal. Both axes run from −2 to 2 in units of the RBF length scale. Find the number of readings that halves the height at the center. What happens near the edge?",
+    label:"Readings",range:[1,15,1,7]
   }
 ];

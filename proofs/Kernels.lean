@@ -235,6 +235,64 @@ theorem laplace_newton_row (b s z q t : Int) (solve : z + s*q = s*t) :
   have := congrArg (fun v => s*v) solve
   grind
 
+-- Each coefficient of L contributes once to aᵀ(Lv) and once to
+-- (Lᵀa)ᵀv. Peel off one row at a time, keeping column sums in acc.
+private theorem gp_adjoint (rows cols : List Nat) (L : Nat → Nat → Int)
+    (a v acc : Nat → Int) :
+    (rows.map (fun i => a i * (cols.map (fun j => L i j * v j)).sum)).sum +
+      (cols.map (fun j => acc j * v j)).sum =
+    (cols.map (fun j => (acc j + (rows.map (fun i => L i j * a i)).sum) * v j)).sum := by
+  induction rows generalizing acc with
+  | nil => simp
+  | cons r rows ih =>
+    have step : a r * (cols.map (fun j => L r j * v j)).sum +
+        (cols.map (fun j => acc j * v j)).sum =
+        (cols.map (fun j => (acc j + L r j * a r) * v j)).sum := by
+      clear ih
+      induction cols with
+      | nil => simp
+      | cons c cols h =>
+        simp only [List.map_cons, List.sum_cons]
+        grind
+    specialize ih (fun j => acc j + L r j * a r)
+    simp only [List.map_cons, List.sum_cons, ← Int.add_assoc]
+    rw [Int.add_comm (a r * _), Int.add_assoc, step]
+    exact ih
+
+-- For a target y, solve L v = y and Lᵀ a = v. Its likelihood penalty
+-- yᵀ a is the squared length of v, using the same solve as prediction.
+theorem gp_factor_energy (idx : List Nat) (L : Nat → Nat → Int) (a v y : Nat → Int)
+    (forward : ∀ i, y i = (idx.map (fun j => L i j * v j)).sum)
+    (backward : ∀ j, (idx.map (fun i => L i j * a i)).sum = v j) :
+    (idx.map (fun i => a i * y i)).sum = (idx.map (fun j => (v j)^2)).sum := by
+  have h := gp_adjoint idx idx L a v (fun _ => 0)
+  have zeros : (idx.map (fun _ => (0 : Int))).sum = 0 := by
+    clear forward backward h
+    induction idx with
+    | nil => rfl
+    | cons i idx ih => simp [ih]
+  have square (x : Int) : x^2 = x*x := by grind
+  simpa [forward, backward, zeros, square] using h
+
+-- At one site, n independent readings with unit noise give K + I = J + I
+-- (J is all ones). Each row of the solve with query covariance k says
+-- wᵢ + sum w = k. Clear the denominator in the posterior variance.
+theorem gp_repeat_variance (ws : List Int) (prior k : Int)
+    (solve : ∀ w ∈ ws, w + ws.sum = k) :
+    (ws.length + 1 : Int) * (prior - k * ws.sum) =
+      (ws.length + 1 : Int) * prior - ws.length * k^2 := by
+  have uniform (xs : List Int) (v : Int) (h : ∀ w ∈ xs, w = v) :
+      xs.sum = xs.length * v := by
+    induction xs with
+    | nil => simp
+    | cons w xs ih =>
+      simp only [List.forall_mem_cons] at h
+      simp only [List.sum_cons, List.length_cons, Int.natCast_add, Int.natCast_one, ih h.2]
+      grind
+  have sum := uniform ws (k - ws.sum) (by intro w hw; have := solve w hw; omega)
+  have := congrArg (fun a => k * a) sum
+  grind
+
 -- For training covariance L Lᵀ and cross covariance k, let v solve
 -- L v = k and w = Lᵀ u. Completing the joint covariance's quadratic
 -- form at (u,z) isolates the conditional variance prior - vᵀ v.

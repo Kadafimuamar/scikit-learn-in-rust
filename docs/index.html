@@ -246,6 +246,19 @@
           <a href="notebooks/blank-note.ipynb" download aria-label="Download the centered PCA notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-repeat-sensor">
+        <div class="eyebrow">Gaussian processes</div>
+        <h3>Does measuring twice halve uncertainty?</h3>
+        <div class="chart" data-chart="repeat-sensor">
+          <img src="notebooks/repeat-sensor.svg" width="480" height="308" alt="One reading gives a signal estimate of 0.50 and a standard deviation of 0.71. The mint band widens away from the sensor.">
+        </div>
+        <p>Stay in one place and take another reading. Watch the band narrow here and barely change two units away.</p>
+        <div class="book-links">
+          <a href="notebooks/repeat-sensor.html">Read notebook →</a>
+          <a href="#models/repeat-sensor" data-lab="repeat-sensor" aria-label="Open Gaussian process uncertainty in 3D">3D ↗</a>
+          <a href="notebooks/repeat-sensor.ipynb" download aria-label="Download the Gaussian process notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -383,6 +396,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false"><small>94</small>Keep tiny gaps</button>
         <button aria-pressed="false" data-model="tsne"><small>95</small>Compare two maps</button>
         <button aria-pressed="false" data-model="blank-note"><small>96</small>Score an empty row</button>
+        <button aria-pressed="false" data-model="repeat-sensor"><small>97</small>Measure twice</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

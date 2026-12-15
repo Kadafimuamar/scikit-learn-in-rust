@@ -596,3 +596,44 @@ pub fn blank_note(extra: usize, fit: &Projection, score: f64, rebuilt: &Vector) 
         pair(mean), pair(rebuilt)
     ))
 }
+
+/// A section through the Gaussian process surface, in units of the RBF
+/// length scale. Shading is uncertainty in the signal, excluding new noise.
+pub fn repeat_sensor(n: usize, grid: &Matrix, mean: &Vector, std: &Vector) -> Chart {
+    let mut p = Plot::default();
+    let mid = grid.nrows() / 2;
+    let x = |t: f64| 251.5 + 99.25 * t;
+    let y = |v: f64| 166. - 74. * v;
+    for v in [-1., 0., 1.] {
+        p.grid(y(v), &format!("{v:.0}"));
+    }
+    for t in -2..=2 {
+        p.label(x(t as f64), 264., "middle", MUTED, &t.to_string());
+    }
+    let point = |i: usize, side: f64| (x(grid[[i, 0]]), y(mean[i] + side * std[i]));
+    let band = path(
+        (0..mean.len())
+            .map(|i| point(i, 1.))
+            .chain((0..mean.len()).rev().map(|i| point(i, -1.))),
+    );
+    let curve = path((0..mean.len()).map(|i| point(i, 0.)));
+    write!(p.0, r#"<path d="{band}Z" fill="{MINT}" fill-opacity=".15" stroke="{MINT}" stroke-width="1.5"/><path d="{curve}" fill="none" stroke="{ORANGE}" stroke-width="3"/>"#).unwrap();
+    p.line(point(mid, -1.), point(mid, 1.), MINT, 2.);
+    p.dot(x(0.), y(1.), 5., TEXT);
+    p.dot(x(0.), y(mean[mid]), 5., ORANGE);
+    p.label(20., 28., "start", TEXT, &format!("Readings: {n}"));
+    p.label(
+        460.,
+        28.,
+        "end",
+        MINT,
+        &format!("At 0: {:.3} ± {:.3}", mean[mid], std[mid]),
+    );
+    p.label(53., 293., "start", ORANGE, "Mean");
+    p.label(251.5, 293., "middle", MUTED, "Position");
+    p.label(450., 293., "end", MINT, "±1 std");
+    p.finish(format!(
+        "{n} readings at position zero. Estimated signal {:.3}, standard deviation {:.3}. Two units away the standard deviation is {:.3}.",
+        mean[mid], std[mid], std[0]
+    ))
+}

@@ -137,3 +137,37 @@ fn cosine_respects_strides_scales_and_disjoint_supports_across_blocks() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn cosine_handles_tails_and_sparse_widths_larger_than_an_address_space() -> Result<()> {
+    use sklearn_rust::{Matrix, csr::CsrMatrix};
+
+    let query = array![[3., -4.], [0., 0.]];
+    let mut right = Matrix::from_shape_fn((259, 2), |(i, j)| (i + j) as f64);
+    right.row_mut(128).assign(&array![0., -f64::MAX]);
+    right.row_mut(258).assign(&array![f64::from_bits(1), 0.]);
+    let k = Kernel::Cosine.matrix(&query, &right)?;
+    assert_eq!(k.row(1).sum(), 0.);
+    for i in 0..259 {
+        let v = i as f64;
+        let expected = match i {
+            128 => 0.8,
+            258 => 0.6,
+            _ => (-v - 4.) / (5. * v.hypot(v + 1.)),
+        };
+        assert!((k[[0, i]] - expected).abs() < 1e-14);
+    }
+
+    // A column index would overflow here. Compare stored coordinates only.
+    let wide = CsrMatrix::new(
+        (20, usize::MAX),
+        (0..=20).collect(),
+        (0..20).map(|i| usize::MAX - 1 - i % 2).collect(),
+        vec![1.; 20],
+    )?;
+    let gram = Kernel::Cosine.gram(&wide)?;
+    for ((i, j), &similarity) in gram.indexed_iter() {
+        assert_eq!(similarity, f64::from(i % 2 == j % 2));
+    }
+    Ok(())
+}

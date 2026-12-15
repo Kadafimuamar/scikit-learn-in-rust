@@ -1,7 +1,7 @@
-//! Normalize dot products without copying the inputs. Work on the same
-//! bounded row blocks for a full matrix and for a kernel projection.
-use crate::csr::Features;
-use ndarray::{ArrayViewMut2, linalg::general_mat_mul, s};
+//! Normalize dot products in bounded blocks, both for a full matrix
+//! and for a kernel projection. Sparse inputs stay sparse.
+use crate::csr::{CsrMatrix, Features};
+use ndarray::{ArrayViewMut2, Axis, linalg::general_mat_mul, s};
 
 #[derive(Clone, Copy)]
 struct Norm {
@@ -41,7 +41,7 @@ impl Norm {
 pub(super) struct Norms {
     left: Vec<Norm>,
     right: Vec<Norm>,
-    right_unscaled: bool,
+    by_feature: Option<CsrMatrix>,
 }
 
 impl Norms {
@@ -51,11 +51,21 @@ impl Norms {
                 .map(|i| Norm::for_row(a, i))
                 .collect::<Vec<_>>()
         };
-        let right = lengths(y);
+        // Reuse a column index across queries when it fits in 1 MiB,
+        // including the temporary write offsets in CsrMatrix::transpose.
+        // For very wide or large catalogs, intersect the two rows directly.
+        let by_feature = match (x, y) {
+            (Features::Sparse(a), Features::Sparse(b))
+                if a.shape().0 >= 16 && b.nnz().saturating_add(b.shape().1) < 65_536 =>
+            {
+                Some(b.transpose())
+            }
+            _ => None,
+        };
         Self {
             left: lengths(x),
-            right_unscaled: right.iter().all(|n| n.scale == 1.),
-            right,
+            right: lengths(y),
+            by_feature,
         }
     }
 
@@ -68,25 +78,50 @@ impl Norms {
     ) {
         let end = start + block.nrows();
         let left = &self.left[start..end];
-        if let (Features::Dense(a), Features::Dense(b)) = (x, y)
-            && self.right_unscaled
-            && left.iter().all(|n| n.scale == 1.)
-        {
-            general_mat_mul(1., &a.slice(s![start..end, ..]), &b.t(), 0., &mut block);
-            for (mut row, u) in block.rows_mut().into_iter().zip(left) {
-                for (entry, v) in row.iter_mut().zip(&self.right) {
-                    *entry /= u.length * v.length;
+        if let (Features::Sparse(a), Some(columns)) = (x, &self.by_feature) {
+            // The caller can reuse the same output block for many queries.
+            block.fill(0.);
+            for (i, mut row) in block.rows_mut().into_iter().enumerate() {
+                for (k, value) in a.row(start + i) {
+                    let u = value / left[i].scale;
+                    for (j, v) in columns.row(k) {
+                        row[j] += u * (v / self.right[j].scale);
+                    }
+                }
+            }
+        } else if let (Features::Dense(a), Features::Dense(b)) = (x, y) {
+            // Limit the packed right-hand workspace per worker. An extreme
+            // row on the right only needs a scalar fallback in its own tile.
+            let rows = a.slice(s![start..end, ..]);
+            let direct = left.iter().all(|n| n.scale == 1.);
+            const TILE: usize = 128;
+            for (index, mut tile) in block.axis_chunks_iter_mut(Axis(1), TILE).enumerate() {
+                let offset = index * TILE;
+                let range = offset..offset + tile.ncols();
+                if direct && self.right[range.clone()].iter().all(|n| n.scale == 1.) {
+                    general_mat_mul(1., &rows, &b.slice(s![range, ..]).t(), 0., &mut tile);
+                } else {
+                    for ((i, j), entry) in tile.indexed_iter_mut() {
+                        let v = self.right[offset + j];
+                        *entry = super::sum(x, start + i, y, offset + j, |a, b| {
+                            (a / left[i].scale) * (b / v.scale)
+                        });
+                    }
                 }
             }
         } else {
             for ((i, j), entry) in block.indexed_iter_mut() {
                 let (u, v) = (left[i], self.right[j]);
-                let dot = if u.scale == 1. && v.scale == 1. {
+                *entry = if u.scale == 1. && v.scale == 1. {
                     products(x, start + i, y, j, |a, b| a * b)
                 } else {
                     products(x, start + i, y, j, |a, b| (a / u.scale) * (b / v.scale))
                 };
-                *entry = dot / (u.length * v.length);
+            }
+        }
+        for (mut row, u) in block.rows_mut().into_iter().zip(left) {
+            for (entry, v) in row.iter_mut().zip(&self.right) {
+                *entry /= u.length * v.length;
             }
         }
     }
@@ -102,7 +137,7 @@ fn products(
     product: impl Fn(f64, f64) -> f64,
 ) -> f64 {
     match (x, y) {
-        (Features::Dense(_), Features::Dense(_)) => super::sum(x, i, y, j, product),
+        (Features::Dense(_), Features::Dense(_)) => unreachable!(),
         (Features::Sparse(a), Features::Dense(b)) => {
             a.row(i).map(|(k, u)| product(u, b[[j, k]])).sum()
         }

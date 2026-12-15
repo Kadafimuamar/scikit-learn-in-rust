@@ -269,7 +269,7 @@ impl Network {
             }
             self.loss_curve.push(loss);
             if let Some(patience) = &mut self.patience
-                && patience.observe(loss) >= self.options.n_iter_no_change
+                && patience.observe(loss) > self.options.n_iter_no_change
             {
                 break;
             }

@@ -184,7 +184,6 @@ fn reference_tests() -> Result<()> {
 }
 
 fn worker(request: &Request, reference: Option<&Path>) -> Result<Worker> {
-    let job = &request.job;
     let mut command = if let Some(path) = reference {
         let mut cmd = Command::new(path);
         reference_env(&mut cmd)?;
@@ -194,7 +193,11 @@ fn worker(request: &Request, reference: Option<&Path>) -> Result<Worker> {
         cmd.arg("__worker");
         cmd
     };
-    limit_threads(&mut command, job.threads);
+    invoke(&mut command, request)
+}
+
+fn invoke<T: serde::de::DeserializeOwned>(command: &mut Command, request: &Request) -> Result<T> {
+    limit_threads(command, request.job.threads);
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -204,7 +207,7 @@ fn worker(request: &Request, reference: Option<&Path>) -> Result<Worker> {
     ensure!(
         out.status.success(),
         "{:?} worker exited with {}",
-        job.case,
+        request.job.case,
         out.status
     );
     Ok(serde_json::from_slice(&out.stdout)?)
@@ -218,6 +221,12 @@ fn main() -> Result<()> {
         cache::MNIST.verify()?;
         environment(true)?;
         return real::profile_neighbors::run();
+    }
+    if env::args().nth(1).as_deref() == Some("profile-mlp") {
+        return real::profile_mlp::run();
+    }
+    if env::args().nth(1).as_deref() == Some("__mlp") {
+        return real::profile_mlp::worker();
     }
     if env::args().nth(1).as_deref() == Some("profile-stacking") {
         return real::profile_stacking::run();

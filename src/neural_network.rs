@@ -466,7 +466,7 @@ mod tests {
                 };
                 let grad = net.gradient(x.view(), y.view(), classification);
                 let eps = 1e-6;
-                for i in 0..net.layers.len() {
+                for (i, g) in grad.iter().enumerate() {
                     for k in 0..net.layers[i].weights.len() {
                         let (r, c) = (
                             k / net.layers[i].weights.ncols(),
@@ -477,9 +477,7 @@ mod tests {
                         net.layers[i].weights[[r, c]] -= 2. * eps;
                         let minus = net.loss(&x, &y, classification);
                         net.layers[i].weights[[r, c]] += eps;
-                        assert!(
-                            ((plus - minus) / (2. * eps) - grad[i].weights[[r, c]]).abs() < 1e-7
-                        );
+                        assert!(((plus - minus) / (2. * eps) - g.weights[[r, c]]).abs() < 1e-7);
                     }
                     for k in 0..net.layers[i].biases.len() {
                         net.layers[i].biases[k] += eps;
@@ -487,7 +485,7 @@ mod tests {
                         net.layers[i].biases[k] -= 2. * eps;
                         let minus = net.loss(&x, &y, classification);
                         net.layers[i].biases[k] += eps;
-                        assert!(((plus - minus) / (2. * eps) - grad[i].biases[k]).abs() < 1e-7);
+                        assert!(((plus - minus) / (2. * eps) - g.biases[k]).abs() < 1e-7);
                     }
                 }
             }

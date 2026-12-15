@@ -5,6 +5,7 @@ import numpy as np
 from . import _native
 from ._base import (_array, _Classifier, _Estimator, _fresh_estimator, _integer,
                     _Regressor, _require_full, _seed, _Transformer)
+from ._histogram import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from ._voting import VotingClassifier, VotingRegressor
 from .tree import _TreeClassification, _TreeRegression, _TreeSettings
 
@@ -242,59 +243,6 @@ class StackingClassifier(_Stacking, _Classifier):
 
     def predict_proba(self, X):
         return self.final_estimator_.predict_proba(self.transform(X))
-
-
-class HistGradientBoostingClassifier(_Classifier, _Estimator):
-    """Histogram-based Gradient Boosting Classification Tree."""
-    _allow_nan = True
-    _params = ("learning_rate", "max_iter", "max_leaf_nodes", "max_depth",
-               "min_samples_leaf", "l2_regularization", "max_bins", "random_state")
-
-    def __init__(self, *, learning_rate=0.1, max_iter=100, max_leaf_nodes=31, max_depth=None,
-                 min_samples_leaf=20, l2_regularization=0.0, max_bins=255, random_state=None):
-        self.learning_rate, self.max_iter, self.max_leaf_nodes = learning_rate, max_iter, max_leaf_nodes
-        self.max_depth, self.min_samples_leaf = max_depth, min_samples_leaf
-        self.l2_regularization, self.max_bins, self.random_state = l2_regularization, max_bins, random_state
-
-    def fit(self, X, y):
-        _require_full("HistGradientBoostingClassifier")
-        x = _array(X)
-        classes, codes = self._labels(y)
-        model = _native.FerroHistGbClassifier(
-            x, codes, _integer(self.max_iter, "max_iter", 1), float(self.learning_rate),
-            self.max_depth, _integer(self.min_samples_leaf, "min_samples_leaf", 1),
-            _integer(self.max_bins, "max_bins", 2), float(self.l2_regularization),
-            self.max_leaf_nodes, _seed(self.random_state),
-        )
-        self.classes_ = classes
-        return self._store(model, x)
-
-    def predict_proba(self, X):
-        return self._fitted().predict_proba(_array(X))
-
-
-class HistGradientBoostingRegressor(_Regressor, _Estimator):
-    """Histogram-based Gradient Boosting Regression Tree."""
-    _allow_nan = True
-    _params = ("learning_rate", "max_iter", "max_leaf_nodes", "max_depth",
-               "min_samples_leaf", "l2_regularization", "max_bins", "random_state")
-
-    def __init__(self, *, learning_rate=0.1, max_iter=100, max_leaf_nodes=31, max_depth=None,
-                 min_samples_leaf=20, l2_regularization=0.0, max_bins=255, random_state=None):
-        self.learning_rate, self.max_iter, self.max_leaf_nodes = learning_rate, max_iter, max_leaf_nodes
-        self.max_depth, self.min_samples_leaf = max_depth, min_samples_leaf
-        self.l2_regularization, self.max_bins, self.random_state = l2_regularization, max_bins, random_state
-
-    def fit(self, X, y):
-        _require_full("HistGradientBoostingRegressor")
-        x = _array(X)
-        model = _native.FerroHistGbRegressor(
-            x, _array(y), _integer(self.max_iter, "max_iter", 1), float(self.learning_rate),
-            self.max_depth, _integer(self.min_samples_leaf, "min_samples_leaf", 1),
-            _integer(self.max_bins, "max_bins", 2), float(self.l2_regularization),
-            self.max_leaf_nodes, _seed(self.random_state),
-        )
-        return self._store(model, x)
 
 
 class IsolationForest(_Estimator):

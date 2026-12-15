@@ -259,8 +259,8 @@ required runtime dependency. Install `uv pip install '.[sparse]'` for SciPy
 sparse arrays (used by `FeatureHasher`, `HashingVectorizer`, and sparse
 transformers).
 
-To enable the optional 20 FerroLearn-backed estimators (SVMs, Gaussian
-mixtures, MLPs, `BernoulliRBM`, `HistGradientBoosting*`, `IsolationForest`,
+To enable the optional 18 FerroLearn-backed estimators (SVMs, Gaussian
+mixtures, MLPs, `BernoulliRBM`, `IsolationForest`,
 `RandomTreesEmbedding`, `AdaBoost*`, `Bagging*`), install OpenBLAS (`brew install openblas` on macOS or
 `sudo apt install libopenblas-dev` on Debian/Ubuntu) and build with
 `maturin develop --release --features full`.
@@ -1117,8 +1117,8 @@ the same Rust summaries.
 The default Rust build compiles imports for **all 207 paths** in scikit-learn
 1.10.0's [`all_estimators()` snapshot](docs/estimators.json). This includes
 transformers, selectors and meta-estimators. Options and numerical results
-can differ. Python bindings export all **207 paths** (187 core and
-pure-Python estimators out of the box, plus 20 optional FerroLearn-backed
+can differ. Python bindings export all **207 paths** (189 core and
+pure-Python estimators out of the box, plus 18 optional FerroLearn-backed
 estimators when built with `--features full` and OpenBLAS).
 
 Start with [mixed columns and cross-validation](docs/model_selection.md),

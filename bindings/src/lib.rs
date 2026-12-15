@@ -30,6 +30,7 @@ mod forest;
 mod gaussian_process;
 mod glm;
 mod hierarchy;
+mod histogram;
 mod isotonic;
 mod kernels;
 mod latent;
@@ -373,6 +374,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<tree::Branches>()?;
     m.add_class::<forest::Grove>()?;
     m.add_class::<boosting::Boost>()?;
+    m.add_class::<histogram::HistBoost>()?;
     m.add_function(wrap_pyfunction!(dbscan, m)?)?;
     m.add_class::<neighbors::NeighborIndex>()?;
     m.add_class::<neighbors::Nca>()?;
@@ -396,8 +398,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_class::<neural::FerroMlpClassifier>()?;
         m.add_class::<neural::FerroMlpRegressor>()?;
         m.add_class::<neural::FerroRbm>()?;
-        m.add_class::<ferro_tree::FerroHistGbClassifier>()?;
-        m.add_class::<ferro_tree::FerroHistGbRegressor>()?;
         m.add_class::<ferro_tree::FerroIsolationForest>()?;
         m.add_class::<ferro_tree::FerroRandomTreesEmbedding>()?;
         m.add_class::<ferro_tree::FerroAdaBoostClassifier>()?;

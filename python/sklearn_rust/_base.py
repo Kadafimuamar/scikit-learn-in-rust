@@ -30,12 +30,12 @@ def _responses(y: ArrayLike) -> tuple[NDArray[np.float64], bool]:
     return values, False
 
 
-def _weight_vector(value: ArrayLike | None, rows: int) -> NDArray[np.float64] | None:
+def _weight_vector(value: ArrayLike | None, rows: int, *, preserve_unit: bool = False) -> NDArray[np.float64] | None:
     """Broadcast a number without allocating a second vector before Rust copies it."""
     if value is None:
         return None
     if isinstance(value, Number):
-        return None if value == 1 else np.broadcast_to(_array(value), (rows,))
+        return None if value == 1 and not preserve_unit else np.broadcast_to(_array(value), (rows,))
     weights = _array(value)
     if weights.ndim == 0:
         raise TypeError("Sample weight arrays must have at least one dimension")

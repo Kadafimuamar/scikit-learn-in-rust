@@ -3,9 +3,7 @@ use ferrolearn_core::{Fit, Predict, Transform};
 use ferrolearn_tree::{
     AdaBoostAlgorithm, AdaBoostClassifier, AdaBoostLoss, AdaBoostRegressor, BaggingClassifier,
     BaggingRegressor, FittedAdaBoostClassifier, FittedAdaBoostRegressor, FittedBaggingClassifier,
-    FittedBaggingRegressor, FittedHistGradientBoostingClassifier,
-    FittedHistGradientBoostingRegressor, FittedIsolationForest, FittedRandomTreesEmbedding,
-    HistGradientBoostingClassifier, HistGradientBoostingRegressor, IsolationForest,
+    FittedBaggingRegressor, FittedIsolationForest, FittedRandomTreesEmbedding, IsolationForest,
     RandomTreesEmbedding,
 };
 use numpy::{IntoPyArray, PyArray1, PyArray2};
@@ -13,108 +11,6 @@ use pyo3::{exceptions::PyValueError, prelude::*};
 
 fn ferro<E: std::fmt::Display>(e: E) -> PyErr {
     PyValueError::new_err(e.to_string())
-}
-
-#[pyclass(frozen)]
-pub struct FerroHistGbClassifier(FittedHistGradientBoostingClassifier<f64>);
-
-#[pymethods]
-impl FerroHistGbClassifier {
-    #[new]
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        py: Python<'_>,
-        x: X<'_>,
-        y: Classes<'_>,
-        max_iter: usize,
-        learning_rate: f64,
-        max_depth: Option<usize>,
-        min_samples_leaf: usize,
-        max_bins: u16,
-        l2_regularization: f64,
-        max_leaf_nodes: Option<usize>,
-        seed: u64,
-    ) -> PyResult<Self> {
-        let x = x.as_array().to_owned();
-        let y = y.as_array().to_owned();
-        py.detach(|| {
-            HistGradientBoostingClassifier::new()
-                .with_n_estimators(max_iter)
-                .with_learning_rate(learning_rate)
-                .with_max_depth(max_depth)
-                .with_min_samples_leaf(min_samples_leaf)
-                .with_max_bins(max_bins)
-                .with_l2_regularization(l2_regularization)
-                .with_max_leaf_nodes(max_leaf_nodes)
-                .with_random_state(seed)
-                .fit(&x, &y)
-        })
-        .map(Self)
-        .map_err(ferro)
-    }
-
-    fn predict<'py>(&self, py: Python<'py>, x: X<'_>) -> PyResult<Bound<'py, PyArray1<usize>>> {
-        let x = x.as_array().to_owned();
-        Ok(py
-            .detach(|| self.0.predict(&x))
-            .map_err(ferro)?
-            .into_pyarray(py))
-    }
-
-    fn predict_proba<'py>(&self, py: Python<'py>, x: X<'_>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let x = x.as_array().to_owned();
-        Ok(py
-            .detach(|| self.0.predict_proba(&x))
-            .map_err(ferro)?
-            .into_pyarray(py))
-    }
-}
-
-#[pyclass(frozen)]
-pub struct FerroHistGbRegressor(FittedHistGradientBoostingRegressor<f64>);
-
-#[pymethods]
-impl FerroHistGbRegressor {
-    #[new]
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        py: Python<'_>,
-        x: X<'_>,
-        y: Y<'_>,
-        max_iter: usize,
-        learning_rate: f64,
-        max_depth: Option<usize>,
-        min_samples_leaf: usize,
-        max_bins: u16,
-        l2_regularization: f64,
-        max_leaf_nodes: Option<usize>,
-        seed: u64,
-    ) -> PyResult<Self> {
-        let x = x.as_array().to_owned();
-        let y = y.as_array().to_owned();
-        py.detach(|| {
-            HistGradientBoostingRegressor::new()
-                .with_n_estimators(max_iter)
-                .with_learning_rate(learning_rate)
-                .with_max_depth(max_depth)
-                .with_min_samples_leaf(min_samples_leaf)
-                .with_max_bins(max_bins)
-                .with_l2_regularization(l2_regularization)
-                .with_max_leaf_nodes(max_leaf_nodes)
-                .with_random_state(seed)
-                .fit(&x, &y)
-        })
-        .map(Self)
-        .map_err(ferro)
-    }
-
-    fn predict<'py>(&self, py: Python<'py>, x: X<'_>) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let x = x.as_array().to_owned();
-        Ok(py
-            .detach(|| self.0.predict(&x))
-            .map_err(ferro)?
-            .into_pyarray(py))
-    }
 }
 
 #[pyclass(frozen)]

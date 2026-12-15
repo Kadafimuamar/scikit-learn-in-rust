@@ -13,7 +13,7 @@ use crate::{
     sample_weight::{self, Rules},
 };
 use rand::{SeedableRng, rngs::StdRng};
-use std::ops::Deref;
+use std::{ops::Deref, sync::Arc};
 pub use tree::{HistNode, HistTree};
 
 /// Shared settings for histogram classification and regression.
@@ -139,7 +139,7 @@ impl Deref for FittedHistGradientBoostingRegressor {
 
 #[derive(Debug)]
 pub struct HistBoostedTrees {
-    trees: Vec<HistTree>,
+    trees: Arc<[HistTree]>,
     thresholds: Vec<Vec<f64>>,
     init: Vector,
     importance: Vector,
@@ -147,6 +147,8 @@ pub struct HistBoostedTrees {
     pub train_loss: Vec<f64>,
     /// Same convention as `train_loss`, only for a validation holdout.
     pub validation_loss: Option<Vec<f64>>,
+    /// Loss monitoring was enabled, even if every stage was fitted.
+    pub do_early_stopping: bool,
     pub stopped_early: bool,
 }
 
@@ -215,11 +217,14 @@ impl HistBoostedTrees {
         Ok(scores)
     }
     /// Regression estimates, binary log odds or multiclass logits after each stage.
-    pub fn staged_raw_predict(&self, x: Matrix) -> Result<impl Iterator<Item = Matrix> + '_> {
+    /// The iterator shares the fitted trees and owns one running score matrix.
+    pub fn staged_raw_predict(&self, x: Matrix) -> Result<impl Iterator<Item = Matrix> + use<>> {
         check_x(&x, self.thresholds.len())?;
         let mut scores = start(x.nrows(), &self.init);
-        Ok(self.trees.chunks_exact(self.init.len()).map(move |stage| {
-            update(&x, &mut scores, stage);
+        let trees = Arc::clone(&self.trees);
+        let width = self.n_trees_per_iteration();
+        Ok((0..trees.len()).step_by(width).map(move |i| {
+            update(&x, &mut scores, &trees[i..i + width]);
             scores.clone()
         }))
     }
@@ -229,7 +234,7 @@ impl FittedHistGradientBoostingRegressor {
     pub fn predict(&self, x: &Matrix) -> Result<Vector> {
         Ok(self.scores(x)?.remove_axis(Axis(1)))
     }
-    pub fn staged_predict(&self, x: Matrix) -> Result<impl Iterator<Item = Vector> + '_> {
+    pub fn staged_predict(&self, x: Matrix) -> Result<impl Iterator<Item = Vector> + use<>> {
         Ok(self.staged_raw_predict(x)?.map(|r| r.remove_axis(Axis(1))))
     }
 }
@@ -256,7 +261,7 @@ impl FittedHistGradientBoostingClassifier {
             }]
         }))
     }
-    pub fn staged_predict_proba(&self, x: Matrix) -> Result<impl Iterator<Item = Matrix> + '_> {
+    pub fn staged_predict_proba(&self, x: Matrix) -> Result<impl Iterator<Item = Matrix> + use<>> {
         Ok(self
             .staged_raw_predict(x)?
             .map(|r| log_probabilities(r).mapv_into(f64::exp)))
@@ -466,12 +471,13 @@ fn train(
         importance /= total;
     }
     Ok(HistBoostedTrees {
-        trees,
+        trees: trees.into(),
         thresholds: bins.thresholds,
         init,
         importance,
         train_loss,
         validation_loss,
+        do_early_stopping: stopping,
         stopped_early,
     })
 }

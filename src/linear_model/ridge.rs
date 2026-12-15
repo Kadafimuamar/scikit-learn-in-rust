@@ -6,6 +6,7 @@ use super::{
 use crate::{
     Axis, Labels, Matrix, Result, Vector, argmax,
     csr::{CsrMatrix, Features},
+    sample_weight::{self, Rules},
 };
 use ndarray::ArrayView2;
 
@@ -132,9 +133,10 @@ struct Signed {
 
 impl Signed {
     fn new(n: usize, y: &Labels, weights: Option<&Vector>, balanced: bool) -> Result<Self> {
-        if y.len() != n || weights.is_some_and(|w| w.len() != n) {
-            return Err("expected one label and weight per row");
+        if y.len() != n {
+            return Err("expected one label per row");
         }
+        sample_weight::check(weights, n, Rules::POSITIVE)?;
         let mut classes = y.to_vec();
         classes.sort_unstable();
         classes.dedup();

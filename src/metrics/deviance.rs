@@ -1,5 +1,8 @@
 //! Unit deviances shared by regression scores and generalized linear models.
-use crate::{Result, Vector};
+use crate::{
+    Result, Vector,
+    sample_weight::{self, Rules},
+};
 
 /// Half the unit deviance, including the target-only term so a perfect
 /// prediction has zero loss. `mu` must be positive unless `power == 0`.
@@ -70,17 +73,7 @@ impl<'a> Targets<'a> {
         {
             return Err("invalid targets for the requested Tweedie power");
         }
-        let mass = if let Some(w) = w {
-            if w.len() != y.len() || w.iter().any(|&v| v < 0.) {
-                return Err("expected one nonnegative weight per target");
-            }
-            w.sum()
-        } else {
-            y.len() as f64
-        };
-        if !mass.is_finite() || mass <= 0. {
-            return Err("sample weights require positive finite mass");
-        }
+        let mass = sample_weight::check(w, y.len(), Rules::FINITE_MASS)?;
         Ok(Self {
             y,
             weights: w,

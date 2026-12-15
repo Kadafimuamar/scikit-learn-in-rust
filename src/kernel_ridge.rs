@@ -2,8 +2,11 @@
 //! kernel. Prediction projects new rows in bounded blocks.
 pub use crate::metrics::pairwise::Kernel;
 use crate::{
-    Axis, Matrix, Result, Vector, check, covariance::symmetric_eigen, csr::Features,
+    Axis, Matrix, Result, Vector, check,
+    covariance::symmetric_eigen,
+    csr::Features,
     metrics::pairwise::Basis,
+    sample_weight::{self, Rules},
 };
 use nalgebra::DMatrix;
 
@@ -96,17 +99,8 @@ impl KernelRidge {
             return Err("expected matching targets and one nonnegative alpha or one per target");
         }
         let mut rhs = y.clone();
-        let w = if let Some(w) = weights {
-            if w.len() != n || w.iter().any(|v| !v.is_finite() || *v < 0.) {
-                return Err("expected one finite nonnegative weight per sample");
-            }
-            if !w.iter().any(|v| *v > 0.) {
-                return Err("sample weights must have positive mass");
-            }
-            Some(w.mapv(f64::sqrt))
-        } else {
-            None
-        };
+        sample_weight::check(weights, n, Rules::POSITIVE)?;
+        let w = weights.map(|w| w.mapv(f64::sqrt));
         let mut gram = self.kernel.gram(x)?;
         if let Some(s) = &w {
             gram *= s;

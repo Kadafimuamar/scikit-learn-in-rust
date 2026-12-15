@@ -54,6 +54,7 @@ mod parallel;
 pub mod pipeline;
 pub mod preprocessing;
 pub mod random_projection;
+mod sample_weight;
 pub mod semi_supervised;
 pub mod svm;
 pub mod tree;

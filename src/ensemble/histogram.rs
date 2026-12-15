@@ -7,6 +7,7 @@ mod tree;
 use crate::{
     Array2, Axis, Labels, Matrix, Result, Vector, argmax,
     logit::{likelihood, log_probabilities},
+    sample_weight::{self, Rules},
 };
 use rand::{SeedableRng, rngs::StdRng, seq::SliceRandom};
 use std::ops::Deref;
@@ -378,13 +379,8 @@ fn train(
 ) -> Result<HistBoostedTrees> {
     cfg.validate()?;
     check_x(x, x.ncols())?;
-    if x.nrows() != w.len() || w.iter().any(|v| !v.is_finite() || *v < 0.) || !w.sum().is_finite() {
-        return Err("expected one finite nonnegative weight per sample and finite total");
-    }
+    sample_weight::check(Some(w), x.nrows(), Rules::FINITE_MASS)?;
     let mut rows: Vec<_> = (0..w.len()).filter(|&i| w[i] > 0.).collect();
-    if rows.is_empty() {
-        return Err("expected positive total sample weight");
-    }
     let mut rng = StdRng::seed_from_u64(cfg.random_state);
     let stopping = cfg.early_stopping.unwrap_or(rows.len() > 10_000);
     let held = if stopping && let Some(fraction) = cfg.validation_fraction {

@@ -3,6 +3,7 @@ use crate::{
     Axis, Matrix, Result, Vector,
     csr::{CsrMatrix, Features},
     mt19937::Mt19937,
+    sample_weight::{self, Rules},
 };
 use ndarray::ArrayView1;
 use rayon::prelude::*;
@@ -111,20 +112,6 @@ pub(super) fn weighted(values: &[(f64, f64)], f: f64, average: bool) -> f64 {
     }
 }
 
-pub(super) fn validate_weights(n: usize, weights: Option<&Vector>) -> Result<()> {
-    if let Some(w) = weights {
-        let total = w.sum();
-        if w.len() != n
-            || w.iter().any(|v| !v.is_finite() || *v < 0.)
-            || !total.is_finite()
-            || total <= 0.
-        {
-            return Err("expected nonnegative weights with positive finite mass");
-        }
-    }
-    Ok(())
-}
-
 // All dense columns see the same resampled rows. Weights are used only
 // once, either for the draws here or for the exact empirical CDF.
 pub(super) fn sample(
@@ -133,7 +120,7 @@ pub(super) fn sample(
     weights: Option<&Vector>,
     rng: &mut Mt19937,
 ) -> Result<Option<Vec<usize>>> {
-    validate_weights(n, weights)?;
+    sample_weight::check(weights, n, Rules::FINITE_MASS)?;
     let Some(m) = limit.filter(|&m| m < n) else {
         return Ok(None);
     };

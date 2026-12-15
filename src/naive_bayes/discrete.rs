@@ -216,10 +216,17 @@ impl DiscreteModel {
                 Matrix::zeros((labels.len(), width)),
             ),
         };
-        for (i, label) in y.iter().enumerate() {
-            let k = labels
-                .binary_search(label)
-                .map_err(|_| "unknown class in batch")?;
+        // Encoded classes (including the binding's labels) already index
+        // the sorted table. Other vocabularies can contain large, gapped IDs.
+        let encoded = labels.last() == Some(&(labels.len() - 1));
+        for (i, &label) in y.iter().enumerate() {
+            let k = if encoded && label < labels.len() {
+                label
+            } else {
+                labels
+                    .binary_search(&label)
+                    .map_err(|_| "unknown class in batch")?
+            };
             class_count[k] += 1.;
             let mut row = feature_count.row_mut(k);
             x.visit(i, |j, v| row[j] += kind.value(v));

@@ -5,7 +5,17 @@
 //! input order.
 use crate::{Labels, Result};
 
-pub(crate) type Fold = (Vec<usize>, Vec<usize>);
+mod rows;
+pub(crate) use rows::Fold;
+
+/// A reusable plan. Contiguous folds need just the two sizes. Stratification
+/// adds one fold ID per row, rather than a training list for every fold.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Folds {
+    rows: usize,
+    count: usize,
+    ids: Option<Labels>,
+}
 
 pub(crate) fn check_folds(n: usize, count: usize) -> Result<()> {
     if (2..=n).contains(&count) {
@@ -23,23 +33,23 @@ pub(crate) fn validation_range(n: usize, count: usize, fold: usize) -> std::ops:
 }
 
 /// Contiguous validation blocks, as in scikit-learn's unshuffled `KFold`.
-pub(crate) fn kfold(n: usize, count: usize) -> Result<Vec<Fold>> {
+pub(crate) fn kfold(n: usize, count: usize) -> Result<Folds> {
     check_folds(n, count)?;
-    Ok((0..count)
-        .map(|f| {
-            let test = validation_range(n, count, f);
-            ((0..test.start).chain(test.end..n).collect(), test.collect())
-        })
-        .collect())
+    Ok(Folds {
+        rows: n,
+        count,
+        ids: None,
+    })
 }
 
 /// Unshuffled `StratifiedKFold`. A class may have fewer members than folds
 /// as long as some class has at least `count`; scikit-learn only warns there.
-pub(crate) fn stratified_kfold(y: &Labels, count: usize) -> Result<Vec<Fold>> {
-    let ids = stratified_ids(y, count, None, false)?;
-    Ok((0..count)
-        .map(|f| (0..y.len()).partition(|&i| ids[i] != f))
-        .collect())
+pub(crate) fn stratified_kfold(y: &Labels, count: usize) -> Result<Folds> {
+    Ok(Folds {
+        rows: y.len(),
+        count,
+        ids: Some(stratified_ids(y, count, None, false)?),
+    })
 }
 
 // Distribute the sorted class blocks round-robin, then take a contiguous
@@ -105,7 +115,23 @@ pub(crate) fn stratified_ids(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::array;
+    use crate::{Matrix, array};
+
+    // Verify the actual rows offered to a trainer, including their order.
+    fn indices(plan: Folds) -> Vec<(Vec<usize>, Vec<usize>)> {
+        let x = Matrix::from_shape_fn((plan.rows, 1), |(i, _)| i as f64);
+        let y = Labels::from_iter(0..plan.rows);
+        let mut out = vec![];
+        plan.visit(&x, &y, |fold| {
+            assert_eq!(fold.train.column(0), fold.targets.mapv(|i| i as f64));
+            let test = fold.test.column(0).mapv(|v| v as usize).to_vec();
+            assert_eq!(test, fold.indices);
+            out.push((fold.targets.to_vec(), test));
+            Ok(())
+        })
+        .unwrap();
+        out
+    }
 
     #[test]
     fn kfold_matches_scikit_learn_blocks() -> Result<()> {
@@ -120,7 +146,7 @@ mod tests {
             (7, 7, (0..7).map(|i| vec![i]).collect()),
         ];
         for (n, count, expected) in cases {
-            let folds = kfold(n, count)?;
+            let folds = indices(kfold(n, count)?);
             for ((train, test), want) in folds.iter().zip(&expected) {
                 assert_eq!(test, want);
                 let rest: Vec<_> = (0..n).filter(|i| !want.contains(i)).collect();
@@ -171,7 +197,7 @@ mod tests {
             ),
         ];
         for (y, count, expected) in cases {
-            let folds = stratified_kfold(&y, count)?;
+            let folds = indices(stratified_kfold(&y, count)?);
             let mut ids = vec![usize::MAX; y.len()];
             for (f, (train, test)) in folds.iter().enumerate() {
                 for &i in test {

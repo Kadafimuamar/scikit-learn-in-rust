@@ -1,5 +1,5 @@
 use super::{RFE, RFECV, SelectFromModel, SequentialFeatureSelector};
-use crate::{Axis, Matrix, Result, Vector, kfold, supervised};
+use crate::{Axis, Matrix, Result, Vector, folds::Folds, kfold, supervised};
 
 /// A fitted selection. Indices are in original column order; rank 1 is selected.
 pub struct FeatureSelection {
@@ -149,24 +149,21 @@ fn cv_score<M>(
     x: &Matrix,
     y: &Vector,
     columns: &[usize],
-    splits: &[(Vec<usize>, Vec<usize>)],
+    splits: &Folds,
     fit: &impl Fn(&Matrix, &Vector) -> Result<M>,
     score: &impl Fn(&M, &Matrix, &Vector) -> Result<f64>,
 ) -> Result<f64> {
     let subset = x.select(Axis(1), columns);
     let mut sum = 0.;
-    for (train, test) in splits {
-        let model = fit(&subset.select(Axis(0), train), &y.select(Axis(0), train))?;
-        let value = score(
-            &model,
-            &subset.select(Axis(0), test),
-            &y.select(Axis(0), test),
-        )?;
+    splits.visit(&subset, y, |fold| {
+        let model = fit(&fold.train, &fold.targets)?;
+        let value = score(&model, &fold.test, &y.select(Axis(0), &fold.indices))?;
         if !value.is_finite() {
             return Err("validation score must be finite");
         }
         sum += value;
-    }
+        Ok(())
+    })?;
     Ok(sum / splits.len() as f64)
 }
 
@@ -203,16 +200,13 @@ impl RFECV {
         }
         counts.reverse();
         let mut scores = vec![0.; counts.len()];
-        for (train, test) in &splits {
-            let xt = x.select(Axis(0), train);
-            let yt = y.select(Axis(0), train);
-            let xv = x.select(Axis(0), test);
-            let yv = y.select(Axis(0), test);
+        splits.visit(x, y, |fold| {
+            let yv = y.select(Axis(0), &fold.indices);
             let mut indices: Vec<_> = (0..x.ncols()).collect();
             let mut ranking = vec![1; x.ncols()];
             for i in (0..counts.len()).rev() {
-                let model = fit(&xt.select(Axis(1), &indices), &yt)?;
-                let value = score(&model, &xv.select(Axis(1), &indices), &yv)?;
+                let model = fit(&fold.train.select(Axis(1), &indices), &fold.targets)?;
+                let value = score(&model, &fold.test.select(Axis(1), &indices), &yv)?;
                 if !value.is_finite() {
                     return Err("validation score must be finite");
                 }
@@ -223,7 +217,8 @@ impl RFECV {
                     prune(&mut indices, &mut ranking, &weights, remove)?;
                 }
             }
-        }
+            Ok(())
+        })?;
         let mut best = 0;
         for i in 1..scores.len() {
             if scores[i] > scores[best] {

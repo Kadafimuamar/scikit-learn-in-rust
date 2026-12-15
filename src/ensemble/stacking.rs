@@ -1,8 +1,11 @@
 //! Learn from out-of-fold predictions, then use full-data refits at inference.
 use super::{Predictor, SyncTrainer, Trainer};
 use crate::{
-    Array1, Axis, Labels, Matrix, Result, Vector, check, classes, folds::Fold as Split, kfold,
-    parallel::try_map_bounded, stratified_kfold, supervised,
+    Array1, Axis, Labels, Matrix, Result, Vector, check, classes,
+    folds::{Fold, Folds},
+    kfold,
+    parallel::try_map_bounded,
+    stratified_kfold, supervised,
 };
 use ndarray::s;
 use std::num::NonZeroUsize;
@@ -43,6 +46,15 @@ impl<T> Encoding<T> {
             return Err("base estimator returned wrong row count");
         }
         (self.block)(predictions)
+    }
+
+    fn held_out(
+        &self,
+        fold: &Fold<T>,
+        train: &impl Fn(&Matrix, &Array1<T>) -> Result<Predictor<T>>,
+    ) -> Result<Matrix> {
+        let model = train(&fold.train, &fold.targets)?;
+        self.predict(&model, &fold.test)
     }
 }
 
@@ -98,45 +110,10 @@ enum Members<'a, T> {
     Bounded(&'a [SyncTrainer<T>], NonZeroUsize),
 }
 
-// Members of a bounded batch share the dense inputs of a single split.
-struct Fold<T> {
-    x: Matrix,
-    y: Array1<T>,
-    held_out: Matrix,
-}
-
-impl<T: Clone> Fold<T> {
-    fn visit(
-        x: &Matrix,
-        y: &Array1<T>,
-        splits: &[Split],
-        mut visit: impl FnMut(&[usize], &Self) -> Result<()>,
-    ) -> Result<()> {
-        for (train, test) in splits {
-            let fold = Self {
-                x: x.select(Axis(0), train),
-                y: y.select(Axis(0), train),
-                held_out: x.select(Axis(0), test),
-            };
-            visit(test, &fold)?;
-        }
-        Ok(())
-    }
-
-    fn predict(
-        &self,
-        train: &impl Fn(&Matrix, &Array1<T>) -> Result<Predictor<T>>,
-        encoding: &Encoding<T>,
-    ) -> Result<Matrix> {
-        let model = train(&self.x, &self.y)?;
-        encoding.predict(&model, &self.held_out)
-    }
-}
-
 fn stack<T: Clone + Sync>(
     x: &Matrix,
     y: &Array1<T>,
-    splits: Vec<Split>,
+    splits: Folds,
     members: Members<'_, T>,
     meta: &Trainer<T>,
     encoding: Encoding<T>,
@@ -160,20 +137,20 @@ fn stack<T: Clone + Sync>(
         Members::Serial(base) => {
             // Serial trainers can share local state. Keep their original call order.
             for (j, train) in base.iter().enumerate() {
-                Fold::visit(x, y, &splits, |test, fold| {
-                    place(j, test, fold.predict(train, &encoding)?);
+                splits.visit(x, y, |fold| {
+                    place(j, &fold.indices, encoding.held_out(fold, train)?);
                     Ok(())
                 })?;
                 models.push(train(x, y)?);
             }
         }
         Members::Bounded(base, width) => {
-            Fold::visit(x, y, &splits, |test, fold| {
+            splits.visit(x, y, |fold| {
                 try_map_bounded(
                     count,
                     width,
-                    |j| fold.predict(&base[j], &encoding),
-                    |j, block| place(j, test, block),
+                    |j| encoding.held_out(fold, &base[j]),
+                    |j, block| place(j, &fold.indices, block),
                 )
             })?;
             try_map_bounded(

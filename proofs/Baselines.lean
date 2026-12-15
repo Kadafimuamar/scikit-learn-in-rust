@@ -126,6 +126,28 @@ theorem histogram_split_gain (a b l r penalty : Int) :
       (b*l-a*r)*(b*l-a*r) - penalty*(b*l*l + a*r*r) := by
   grind
 
+-- A row may count for leaf eligibility without changing any weighted
+-- sum. Apply this equality separately to gradients and curvatures.
+theorem histogram_masked_rows (rows : List (Int × Int)) :
+    (rows.map (fun p => p.1 * p.2)).sum =
+      ((rows.filter (fun p => p.1 != 0)).map (fun p => p.1 * p.2)).sum ∧
+    rows.length = (rows.filter (fun p => p.1 != 0)).length +
+      (rows.filter (fun p => p.1 == 0)).length := by
+  induction rows with
+  | nil => simp
+  | cons p rows ih =>
+    by_cases h : p.1 = 0 <;> simp [h, ih.1, ih.2] <;> omega
+
+-- For a positive rank numerator r = n*j and b bins, the first
+-- zero-based index whose cumulative count reaches r/b is (r-1)/b.
+-- Equality on the right is the case that averages adjacent values.
+theorem histogram_cut_rank (r b : Nat) (hr : 0 < r) (hb : 0 < b) :
+    b * ((r-1) / b) < r ∧ r ≤ b * (((r-1) / b) + 1) := by
+  have := Nat.mod_add_div (r-1) b
+  have := Nat.mod_lt (r-1) hb
+  rw [Nat.mul_add, Nat.mul_one]
+  omega
+
 -- A pair of rows has one active column per tree, in disjoint blocks.
 -- Reading the second row at the first row's active indices counts
 -- exactly the trees in which they share a leaf.

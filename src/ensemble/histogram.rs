@@ -2,21 +2,25 @@
 //! determine the cuts, initial prediction and Newton steps. NaNs occupy a
 //! dedicated bin; when none reached a split, new NaNs follow the larger
 //! child (right on a tie).
+mod bins;
+mod holdout;
 mod tree;
 
 use crate::{
     Array2, Axis, Labels, Matrix, Result, Vector, argmax,
     logit::{likelihood, log_probabilities},
+    mt19937::Mt19937,
     sample_weight::{self, Rules},
 };
-use rand::{SeedableRng, rngs::StdRng, seq::SliceRandom};
+use rand::{SeedableRng, rngs::StdRng};
 use std::ops::Deref;
 pub use tree::{HistNode, HistTree};
 
 /// Shared settings for histogram classification and regression.
-/// Cuts use up to 200,000 positive-weight training rows. Low-cardinality
-/// columns use midpoints between distinct values; larger columns use
-/// midpoint percentiles (weighted quantiles for unequal sample weights).
+/// Cuts use midpoints between distinct values when they fit in `max_bins`,
+/// and averaged inverse-CDF quantiles otherwise. Above 200,000 training
+/// rows, all columns share one sample of that size drawn with replacement.
+/// Weights determine the draw probabilities or the exact CDF, never both.
 #[derive(Clone, Copy, Debug)]
 pub struct HistBoostingOptions {
     pub max_iter: usize,
@@ -38,7 +42,7 @@ pub struct HistBoostingOptions {
     /// the window by more than `tol`. Keep all fitted iterations.
     pub n_iter_no_change: usize,
     pub tol: f64,
-    /// Seeds the holdout, binning sample and feature draws.
+    /// Seeds the holdout, binning sample and feature draws. Must be in `0..=u32::MAX`.
     pub random_state: u64,
 }
 
@@ -339,68 +343,37 @@ impl Target<'_> {
     }
 }
 
-// Stratify the classification holdout. Round the cumulative quotas so
-// class rounding errors cannot change the requested total holdout size.
-fn holdout(
-    train: &mut Vec<usize>,
-    y: Target<'_>,
-    fraction: f64,
-    rng: &mut StdRng,
-) -> Result<Vec<usize>> {
-    let n = train.len();
-    let count = (fraction * n as f64).ceil() as usize;
-    let k = match y {
-        Target::Numbers(_) => 1,
-        Target::Classes(_, k) => k,
-    };
-    if count < k || n - count < k {
-        return Err("need at least one training and validation sample per class");
-    }
-    let mut groups = vec![Vec::new(); k];
-    for i in train.drain(..) {
-        let group = match y {
-            Target::Numbers(_) => 0,
-            Target::Classes(labels, _) => labels[i],
-        };
-        groups[group].push(i);
-    }
-    if groups.iter().any(|group| group.len() < 2) {
-        return Err("stratified holdout requires two samples per class");
-    }
-    let mut held = Vec::with_capacity(count);
-    let mut seen = 0;
-    for (j, mut group) in groups.into_iter().enumerate() {
-        group.shuffle(rng);
-        seen += group.len();
-        let quota = (seen as f64 * count as f64 / n as f64).round() as usize;
-        let remaining = k - j - 1;
-        let needed = count - held.len();
-        let lo = needed.saturating_sub(n - seen - remaining).max(1);
-        let hi = (needed - remaining).min(group.len() - 1);
-        let take = quota.saturating_sub(held.len()).clamp(lo, hi);
-        held.extend_from_slice(&group[..take]);
-        train.extend_from_slice(&group[take..]);
-    }
-    train.sort_unstable();
-    Ok(held)
-}
-
 fn train(
     x: &Matrix,
     y: Target<'_>,
-    w: &Vector,
+    weights: Option<&Vector>,
     cfg: HistBoostingOptions,
 ) -> Result<HistBoostedTrees> {
     cfg.validate()?;
     check_x(x, x.ncols())?;
-    sample_weight::check(Some(w), x.nrows(), Rules::FINITE_MASS)?;
+    sample_weight::check(weights, x.nrows(), Rules::FINITE_MASS)?;
+    let seed = cfg
+        .random_state
+        .try_into()
+        .map_err(|_| "expected 32-bit seed")?;
+    // The split and the cut sampler start independent streams from the
+    // same derived seed. Feature subsampling has its own stream.
+    let split_seed = Mt19937::new(seed).interval(u32::MAX as usize - 1) as u32;
+    let ones;
+    let w = match weights {
+        Some(w) => w,
+        None => {
+            ones = Vector::ones(x.nrows());
+            &ones
+        }
+    };
     // Stratification and min_samples_leaf count observations. Cuts, losses
     // and Newton statistics use their weights instead.
     let mut rows: Vec<_> = (0..w.len()).collect();
     let mut rng = StdRng::seed_from_u64(cfg.random_state);
     let stopping = cfg.early_stopping.unwrap_or(rows.len() > 10_000);
     let held = if stopping && let Some(fraction) = cfg.validation_fraction {
-        holdout(&mut rows, y, fraction, &mut rng)?
+        holdout::split(&mut rows, y, fraction, split_seed)?
     } else {
         Vec::new()
     };
@@ -414,7 +387,7 @@ fn train(
     } else {
         Some(vec![y.evaluate(&held, w, &scores, &mut grad)?])
     };
-    let bins = tree::Bins::fit(x, w, &rows, cfg.max_bins, &mut rng);
+    let bins = bins::Bins::fit(x, weights, &rows, cfg.max_bins, split_seed)?;
     let mut trees = Vec::new();
     let mut importance = Vector::zeros(x.ncols());
     let mut stopped_early = false;
@@ -534,7 +507,15 @@ macro_rules! builders {
                 self
             }
             pub fn fit(&self, x: &Matrix, y: &$target) -> Result<$fitted> {
-                self.fit_with_sample_weight(x, y, &Vector::ones(y.len()))
+                self.fit_impl(x, y, None)
+            }
+            pub fn fit_with_sample_weight(
+                &self,
+                x: &Matrix,
+                y: &$target,
+                w: &Vector,
+            ) -> Result<$fitted> {
+                self.fit_impl(x, y, Some(w))
             }
         }
     };
@@ -551,13 +532,13 @@ builders!(
 );
 
 impl HistGradientBoostingClassifier {
-    pub fn fit_with_sample_weight(
+    fn fit_impl(
         &self,
         x: &Matrix,
         y: &Labels,
-        w: &Vector,
+        weights: Option<&Vector>,
     ) -> Result<FittedHistGradientBoostingClassifier> {
-        if y.len() != x.nrows() || y.len() != w.len() {
+        if y.len() != x.nrows() {
             return Err("expected one label and weight per sample");
         }
         let mut classes = y.to_vec();
@@ -568,21 +549,26 @@ impl HistGradientBoostingClassifier {
             return Err("expected at least two classes");
         }
         let codes = y.mapv(|v| classes.binary_search(&v).unwrap());
-        let model = train(x, Target::Classes(&codes, classes.len()), w, self.options)?;
+        let model = train(
+            x,
+            Target::Classes(&codes, classes.len()),
+            weights,
+            self.options,
+        )?;
         Ok(FittedHistGradientBoostingClassifier { model, classes })
     }
 }
 
 impl HistGradientBoostingRegressor {
-    pub fn fit_with_sample_weight(
+    fn fit_impl(
         &self,
         x: &Matrix,
         y: &Vector,
-        w: &Vector,
+        weights: Option<&Vector>,
     ) -> Result<FittedHistGradientBoostingRegressor> {
         if y.len() != x.nrows() || y.iter().any(|v| !v.is_finite()) {
             return Err("expected one finite target per sample");
         }
-        train(x, Target::Numbers(y), w, self.options).map(FittedHistGradientBoostingRegressor)
+        train(x, Target::Numbers(y), weights, self.options).map(FittedHistGradientBoostingRegressor)
     }
 }

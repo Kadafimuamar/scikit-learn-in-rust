@@ -12,6 +12,197 @@ use sklearn_rust::{
 
 #[test]
 #[ignore = "requires the pinned scikit-learn reference environment"]
+fn three_bins_route_queries_between_distinct_training_values() -> PyResult<()> {
+    let x = Matrix::from_shape_fn((8, 1), |(i, _)| i as f64);
+    let y = array![0., 0., 0., 3., 3., 3., 9., 9.];
+    let q = array![[2.], [2_f64.next_up()], [4.75], [5.], [5_f64.next_up()]];
+    let cfg = HistGradientBoostingRegressor::new()
+        .with_max_bins(3)
+        .with_max_iter(1)
+        .with_min_samples_leaf(1)
+        .with_learning_rate(1.);
+    Python::initialize();
+    Python::attach(|py| {
+        let kw = PyDict::new(py);
+        kw.set_item("max_bins", 3)?;
+        kw.set_item("max_iter", 1)?;
+        kw.set_item("min_samples_leaf", 1)?;
+        kw.set_item("learning_rate", 1.)?;
+        let class = py
+            .import("sklearn.ensemble")?
+            .getattr("HistGradientBoostingRegressor")?;
+        for weights in [
+            None,
+            Some(Vector::ones(8)),
+            Some(array![0., 1., 1., 2., 1., 1., 1., 80.]),
+        ] {
+            let fit = class.call((), Some(&kw))?.call_method1(
+                "fit",
+                (
+                    x.to_pyarray(py),
+                    y.to_pyarray(py),
+                    weights.as_ref().map(|w| w.to_pyarray(py)),
+                ),
+            )?;
+            let cuts: Vec<Vec<f64>> = fit
+                .getattr("_bin_mapper")?
+                .getattr("bin_thresholds_")?
+                .extract()?;
+            let expected: Vec<f64> = fit
+                .call_method1("predict", (q.to_pyarray(py),))?
+                .extract()?;
+            let model = match weights {
+                Some(w) => cfg.fit_with_sample_weight(&x, &y, &w),
+                None => cfg.fit(&x, &y),
+            }
+            .unwrap();
+            let predictions = model.predict(&q).unwrap();
+            assert_eq!(
+                model.bin_thresholds(),
+                cuts,
+                "predictions {predictions:?} vs {expected:?}"
+            );
+            assert_eq!(predictions.len(), expected.len());
+            // scikit-learn stores gradients in f32 and guards Newton denominators.
+            for (a, b) in predictions.iter().zip(expected) {
+                assert!((a - b).abs() < 1e-6, "{a} vs {b}");
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn capped_training_draw_uses_weights_once_and_shares_rows_across_columns() -> PyResult<()> {
+    // A constant response isolates the mapper from split selection. Compare
+    // with explicit unit weights as well: NumPy uses a different draw then.
+    // A 10% validation split leaves 200,001 training rows in the last case.
+    let n = 200_001;
+    let cfg = HistGradientBoostingRegressor::new()
+        .with_random_state(196)
+        .with_max_bins(8)
+        .with_max_iter(1);
+    Python::initialize();
+    Python::attach(|py| {
+        let kw = PyDict::new(py);
+        kw.set_item("max_bins", 8)?;
+        kw.set_item("max_iter", 1)?;
+        kw.set_item("random_state", 196)?;
+        let class = py
+            .import("sklearn.ensemble")?
+            .getattr("HistGradientBoostingRegressor")?;
+        for (rows, weights) in [
+            (n, None),
+            (n, Some(Vector::ones(n))),
+            (n, Some(Vector::from_shape_fn(n, |i| [0., 1., 3.][i % 3]))),
+            (
+                222_224,
+                Some(Vector::from_shape_fn(222_224, |i| {
+                    [0., 0.1, 0.7, 1.3][i % 4]
+                })),
+            ),
+        ] {
+            let x = Matrix::from_shape_fn((rows, 2), |(i, j)| match j {
+                0 => i as f64,
+                _ if i % 13 == 0 => f64::NAN,
+                _ => ((i * 31) % rows) as f64,
+            });
+            let y = Vector::zeros(rows);
+            let stopping = rows != n;
+            kw.set_item("early_stopping", stopping)?;
+            let cfg = cfg.with_early_stopping(stopping);
+            let fit = class.call((), Some(&kw))?.call_method1(
+                "fit",
+                (
+                    x.to_pyarray(py),
+                    y.to_pyarray(py),
+                    weights.as_ref().map(|w| w.to_pyarray(py)),
+                ),
+            )?;
+            let cuts: Vec<Vec<f64>> = fit
+                .getattr("_bin_mapper")?
+                .getattr("bin_thresholds_")?
+                .extract()?;
+            let model = match weights {
+                Some(w) => cfg.fit_with_sample_weight(&x, &y, &w),
+                None => cfg.fit(&x, &y),
+            }
+            .unwrap();
+            assert_eq!(model.bin_thresholds(), cuts);
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn stopping_partitions_precede_weighting_and_bin_sampling() -> PyResult<()> {
+    // Equal class counts with a leftover place force a randomized quota tie.
+    // Unique row IDs reveal which rows entered the training partition.
+    let n = 10_005;
+    let x = Matrix::from_shape_fn(
+        (n, 2),
+        |(i, j)| if j == 0 { i as f64 } else { (i % 3) as f64 },
+    );
+    let labels = Labels::from_shape_fn(n, |i| [101, 7, 29][i % 3]);
+    let w = Vector::from_shape_fn(n, |i| {
+        if labels[i] == 29 {
+            0.
+        } else {
+            1. + (i % 5) as f64
+        }
+    });
+    let y = labels.mapv(|v| v as f64);
+    let options = HistBoostingOptions {
+        max_iter: 1,
+        max_bins: 64,
+        random_state: 196,
+        ..Default::default()
+    };
+    Python::initialize();
+    Python::attach(|py| {
+        let kw = PyDict::new(py);
+        kw.set_item("max_iter", 1)?;
+        kw.set_item("max_bins", 64)?;
+        kw.set_item("random_state", 196)?;
+        let ensemble = py.import("sklearn.ensemble")?;
+        for (name, target, model) in [
+            (
+                "HistGradientBoostingRegressor",
+                y.to_pyarray(py).into_any(),
+                HistGradientBoostingRegressor { options }
+                    .fit_with_sample_weight(&x, &y, &w)
+                    .unwrap()
+                    .bin_thresholds()
+                    .to_vec(),
+            ),
+            (
+                "HistGradientBoostingClassifier",
+                labels.to_pyarray(py).into_any(),
+                HistGradientBoostingClassifier { options }
+                    .fit_with_sample_weight(&x, &labels, &w)
+                    .unwrap()
+                    .bin_thresholds()
+                    .to_vec(),
+            ),
+        ] {
+            let fit = ensemble
+                .getattr(name)?
+                .call((), Some(&kw))?
+                .call_method1("fit", (x.to_pyarray(py), target, w.to_pyarray(py)))?;
+            let cuts: Vec<Vec<f64>> = fit
+                .getattr("_bin_mapper")?
+                .getattr("bin_thresholds_")?
+                .extract()?;
+            assert_eq!(model, cuts, "{name}");
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
 fn zero_weight_labels_still_select_the_loss_and_probability_width() -> PyResult<()> {
     // Unknown at fit time vs. encountered at zero weight are different.
     // Make the masked class the *middle* code to catch shifted columns.

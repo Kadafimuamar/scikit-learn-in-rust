@@ -73,6 +73,51 @@ fn missing_only_splits_learned_right_and_unseen_nan_fallback() -> Result<()> {
 }
 
 #[test]
+fn small_bin_budgets_cut_at_order_statistics_and_average_only_at_jumps() -> Result<()> {
+    let x = Matrix::from_shape_fn((8, 1), |(i, _)| i as f64);
+    let y = array![0., 0., 0., 3., 3., 3., 9., 9.];
+    let cfg = regressor().with_max_bins(3);
+    let fit = cfg.fit(&x, &y)?;
+    assert_eq!(fit.bin_thresholds(), &[vec![2., 5.]]);
+    let q = array![[2.], [2_f64.next_up()], [4.75], [5.], [5_f64.next_up()]];
+    assert_eq!(fit.predict(&q)?, array![0., 3., 3., 3., 9.]);
+    let jumps = cfg.with_max_bins(4).fit(&x, &y)?;
+    assert_eq!(jumps.bin_thresholds(), &[vec![1.5, 3.5, 5.5]]);
+    // Both weighted ranks land on the largest observation. Deduplicate
+    // the cut, even though no training row is above it.
+    let w = array![0., 1., 1., 2., 1., 1., 1., 80.];
+    let heavy = cfg.fit_with_sample_weight(&x, &y, &w)?;
+    assert_eq!(heavy.bin_thresholds(), &[vec![7.]]);
+    assert_eq!(heavy.trees()[0].n_leaves(), 1);
+    Ok(())
+}
+
+#[test]
+fn cap_is_strict_and_draws_with_replacement_from_the_training_partition() -> Result<()> {
+    let cfg = regressor()
+        .with_random_state(196)
+        .with_early_stopping(false)
+        .with_max_bins(8);
+    for (n, expected) in [
+        (200_000, [24_999.5, 99_999.5, 174_999.5]),
+        (200_001, [25_065.5, 100_121.5, 174_913.]),
+    ] {
+        let x = Matrix::from_shape_fn((n, 1), |(i, _)| i as f64);
+        let fit = cfg.fit(&x, &Vector::zeros(n))?;
+        let cuts = &fit.bin_thresholds()[0];
+        assert_eq!([cuts[0], cuts[3], cuts[6]], expected);
+        assert_eq!(
+            fit.trees()[0].nodes(),
+            &[HistNode::Leaf {
+                value: 0.,
+                count: n
+            }]
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn zero_rows_affect_leaf_counts_but_not_the_cut_or_newton_step() -> Result<()> {
     let x = array![[0.], [1.], [2.], [3.], [1e9]];
     let y = array![0., 0., 0., 8., -1e9];
@@ -321,6 +366,7 @@ fn reject_invalid_shapes_nonfinite_data_overflow_and_invalid_limits() -> Result<
         cfg.with_tol(f64::INFINITY),
         cfg.with_validation_fraction(Some(1.)),
         cfg.with_n_iter_no_change(0),
+        cfg.with_random_state(1 << 32),
     ] {
         assert!(invalid.fit(&x, &y).is_err(), "{invalid:?}");
     }
@@ -331,7 +377,7 @@ fn reject_invalid_shapes_nonfinite_data_overflow_and_invalid_limits() -> Result<
     for w in [array![0., 0.], array![1., -1.], array![1., f64::INFINITY]] {
         assert!(cfg.fit_with_sample_weight(&x, &y, &w).is_err());
     }
-    let fit = cfg.fit(&x, &y)?;
+    let fit = cfg.with_random_state(u32::MAX.into()).fit(&x, &y)?;
     assert!(fit.predict(&array![[1., 2.]]).is_err());
     for v in [f64::INFINITY, f64::NEG_INFINITY] {
         assert!(cfg.fit(&array![[0.], [v]], &y).is_err());

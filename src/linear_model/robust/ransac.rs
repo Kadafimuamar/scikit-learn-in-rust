@@ -161,22 +161,16 @@ impl RANSACRegressor {
         let mut best = Vec::new();
         let mut candidate = Vec::new();
         let mut best_score = f64::NEG_INFINITY;
-        let (mut n_trials, mut skipped, mut invalid) = (0, 0, 0);
+        let (mut n_trials, mut skipped) = (0, 0);
         let mut limit = self.max_trials;
-        let no_mass = |ids: &[usize]| {
-            data.weights
-                .is_some_and(|w| ids.iter().all(|&i| w[i] == 0.))
-        };
         while n_trials < limit {
             n_trials += 1;
-            if skipped + invalid > self.max_skips {
+            if skipped > self.max_skips {
                 break;
             }
             let ids = rng.subset(n, k);
-            if no_mass(&ids) {
-                invalid += 1;
-                continue;
-            }
+            // A sampled estimator fit must propagate its errors. In
+            // particular, zero-mass subsets are not invalid-data skips.
             let fit = data.solve(&ids, self.fit_intercept, self.tol)?;
             let Some(score) = consensus(
                 &data,
@@ -189,10 +183,6 @@ impl RANSACRegressor {
                 skipped += 1;
                 continue;
             };
-            if no_mass(&candidate) {
-                invalid += 1;
-                continue;
-            }
             if candidate.len() == best.len() && score < best_score {
                 continue;
             }
@@ -217,7 +207,7 @@ impl RANSACRegressor {
             residual_threshold: threshold,
             n_trials,
             n_skips_no_inliers: skipped,
-            n_skips_invalid_data: invalid,
+            n_skips_invalid_data: 0,
         })
     }
 }

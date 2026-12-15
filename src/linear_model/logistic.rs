@@ -349,14 +349,16 @@ impl LogisticRegression {
             .iter()
             .map(|c| classes.binary_search(c).unwrap())
             .collect();
-        let mut counts = vec![0.; classes.len()];
-        for (&k, &w) in codes.iter().zip(&weights) {
-            counts[k] += w;
-        }
-        if counts.contains(&0.) {
-            return Err("each class must have positive total weight");
-        }
         if self.balanced {
+            // Balancing divides by class mass. Ordinary weighted fitting does
+            // not: keep all observed classes, including zero-weight classes.
+            let mut counts = vec![0.; classes.len()];
+            for (&k, &w) in codes.iter().zip(&weights) {
+                counts[k] += w;
+            }
+            if counts.contains(&0.) {
+                return Err("balanced class weights require positive weight in each class");
+            }
             for (&k, w) in codes.iter().zip(&mut weights) {
                 *w = (*w / counts[k]) * (mass / classes.len() as f64);
             }

@@ -122,6 +122,39 @@ def test_consensus_membership_and_refitted_predictions(noisy, options, multi):
         assert_allclose(model.predict(data), expected.predict(x), atol=2e-8)
 
 
+@pytest.mark.parametrize("compressed", [False, True])
+@pytest.mark.parametrize("multi", [False, True])
+def test_ransac_propagates_zero_mass_draw_and_preserves_previous_fit(compressed, multi):
+    x = np.arange(12.).reshape(-1, 1)
+    y = 2 * x[:, 0] + 1
+    if multi:
+        y = np.column_stack((y, 3 - x[:, 0]))
+    data = sparse.csr_array(x) if compressed else x
+    w = np.zeros(len(x)); w[0] = 1
+    params = dict(random_state=0, min_samples=2)
+    for cls in [ref.RANSACRegressor, rust.RANSACRegressor]:
+        model = cls(**params).fit(data, y)
+        before = model.predict(data)
+        with pytest.raises(ValueError):
+            model.fit(data, y, sample_weight=w)
+        assert_allclose(model.predict(data), before)
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_ransac_single_positive_weight_is_valid_when_every_draw_contains_it(compressed):
+    x = np.arange(12.).reshape(-1, 1)
+    y = 2 * x[:, 0] + 1
+    w = np.zeros(len(x)); w[0] = 1
+    params = dict(random_state=0, min_samples=len(x), max_trials=3)
+    expected = ref.RANSACRegressor(**params).fit(x, y, sample_weight=w)
+    data = sparse.csr_array(x) if compressed else x
+    model = rust.RANSACRegressor(**params).fit(data, y, sample_weight=w)
+    assert_allclose(model.predict(data), expected.predict(x), atol=1e-12)
+    assert_array_equal(model.inlier_mask_, expected.inlier_mask_)
+    assert model.n_skips_invalid_data_ == expected.n_skips_invalid_data_ == 0
+    assert model.n_trials_ == expected.n_trials_
+
+
 @pytest.mark.parametrize("n,k,limit,intercept", [
     (10, None, 1000, True), (75, 8, 529, True), (65, 4, 207, False), (10, 10, 15, True),
 ])

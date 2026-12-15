@@ -53,8 +53,12 @@ Each notebook has three steps, two saved figures and a short experiment.
 | [![Two arrival peaks](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/kde.svg)](https://dmoliveira.github.io/scikit-learn-in-rust/#book-kde) | [![Fifteen riders and three stops](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/kmeans.svg)](https://dmoliveira.github.io/scikit-learn-in-rust/#book-kmeans) | [![One review versus sixty](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/target-encoding.svg)](https://dmoliveira.github.io/scikit-learn-in-rust/#book-target-encoding) |
 | [Kernel density · .ipynb](notebooks/kde.ipynb) | [K-means · .ipynb](notebooks/kmeans.ipynb) | [Target encoding · .ipynb](notebooks/target-encoding.ipynb) |
 
+[Can a bad reading hide its own error?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/ridge-cv.html)
+Move one sensor reading and compare two fitted lines in the
+[leave-one-out notebook](notebooks/ridge-cv.ipynb).
+
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all three charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all four charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 

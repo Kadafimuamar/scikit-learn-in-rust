@@ -237,3 +237,58 @@ pub fn ratings(scores: &[[f64; 2]], mean: f64, prior: usize) -> Chart {
     let [one, many] = scores[prior];
     p.finish(format!("{prior} prior reviews. One review: {one:.2} stars. Sixty reviews: {many:.2} stars. City mean {mean:.2}."))
 }
+
+/// Two lines on the same six sensors. Keep the axes fixed as a reading moves.
+pub fn omitted_reading(actual: &Vector, fitted: &Vector, omitted: &Vector, row: usize) -> Chart {
+    let mut p = Plot::default();
+    let x = |i: usize| 68. + 73. * i as f64;
+    let y = |v: f64| 244. - 14. * v;
+    for tick in [0., 4., 8., 12.] {
+        p.grid(y(tick), &tick.to_string());
+    }
+    let focus = x(row);
+    write!(
+        p.0,
+        r#"<path d="M{focus} 48V244" stroke="{MUTED}" stroke-dasharray="4 5"/>"#
+    )
+    .unwrap();
+    for (i, (name, series, color)) in [("With", fitted, ORANGE), ("Without", omitted, MINT)]
+        .into_iter()
+        .enumerate()
+    {
+        let left = 20. + i as f64 * 218.;
+        p.line((left, 26.), (left + 20., 26.), color, 3.5);
+        p.label(
+            left + 30.,
+            31.,
+            "start",
+            color,
+            &format!("{name} #{}: {:.2}", row + 1, series[row]),
+        );
+        let d = path(series.iter().enumerate().map(|(j, &v)| (x(j), y(v))));
+        write!(
+            p.0,
+            r#"<path d="{d}" stroke="{color}" fill="none" stroke-width="3"/>"#
+        )
+        .unwrap();
+        p.dot(focus, y(series[row]), 6., color);
+    }
+    for (i, &value) in actual.iter().enumerate() {
+        p.dot(x(i), y(value), if i == row { 6.5 } else { 4.5 }, TEXT);
+        p.label(x(i), 266., "middle", MUTED, &(i + 1).to_string());
+    }
+    p.label(
+        249.,
+        295.,
+        "middle",
+        TEXT,
+        &format!("Sensor #{} reported {:.1}", row + 1, actual[row]),
+    );
+    p.finish(format!(
+        "Sensor {} read {:.1}. Ridge predicts {:.2} with this reading and {:.2} without it.",
+        row + 1,
+        actual[row],
+        fitted[row],
+        omitted[row]
+    ))
+}

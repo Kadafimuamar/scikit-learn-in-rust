@@ -1626,6 +1626,35 @@ stars = [5,4,2,4,3,3]
 fit = TargetEncoder(target_type="continuous", smooth=0, cv=3, shuffle=False)
 print("Training:", fit.fit_transform(cafe, stars))
 print("Future visits:", fit.transform(cafe))`
+  },
+  {
+    title: "Can a model learn from two other models?",
+    text: "Two ridge regressors fit the same sensors with different penalties. To teach the final model, each regressor predicts one row at a time using only the other five. After training, transform shows the two predictions from models refitted on all six rows. Predict passes them to the final model.",
+    try: "Replace 12 with 5 and run again. Which base prediction moves more? Try the exercise on a new row before drawing conclusions about future errors.",
+    imports: "ensemble::{StackingRegressor, Trainer}, linear_model::Ridge",
+    rust: `let x = array![[0.], [1.], [2.], [3.], [4.], [5.]];
+let y = array![1., 2., 3., 4., 12., 6.];
+let ridge = |alpha| -> Trainer<f64> {
+    Box::new(move |x, y| {
+        let model = Ridge::new(alpha).fit(x, y)?;
+        Ok(Box::new(move |q| model.predict(q)))
+    })
+};
+let fit = StackingRegressor {
+    folds: 6, base: vec![ridge(1.), ridge(50.)],
+    final_estimator: ridge(1.),
+}.fit(&x, &y)?;
+let q = array![[4.]];
+println!("Refits: {}", fit.transform(&q)?);
+println!("Stack: {}", fit.predict(&q)?);`,
+    python: `from sklearn_rust import Ridge, StackingRegressor
+
+x = [[i] for i in range(6)]
+y = [1, 2, 3, 4, 12, 6]
+base = [("light", Ridge(alpha=1)), ("heavy", Ridge(alpha=50))]
+fit = StackingRegressor(base, final_estimator=Ridge(alpha=1), cv=6).fit(x, y)
+print("Refits:", fit.transform([[4]]))
+print("Stack:", fit.predict([[4]]))`
   }
 ];
 

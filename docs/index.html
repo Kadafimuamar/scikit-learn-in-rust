@@ -155,6 +155,19 @@
           <a href="notebooks/target-encoding.ipynb" download aria-label="Download the target encoding notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-ridge-cv">
+        <div class="eyebrow">Leave-one-out validation</div>
+        <h3>Can a bad reading hide its own error?</h3>
+        <div class="chart" data-chart="ridge-cv">
+          <img src="notebooks/ridge-cv.svg" width="480" height="308" alt="The orange line moves toward sensor five. The mint line was fitted without that reading.">
+        </div>
+        <p>Raise one sensor reading. Compare the prediction from all six sensors with the one from the other five.</p>
+        <div class="book-links">
+          <a href="notebooks/ridge-cv.html">Read notebook →</a>
+          <a href="#models/ridge-cv" data-lab="ridge-cv" aria-label="Open ridge leave-one-out in 3D">3D ↗</a>
+          <a href="notebooks/ridge-cv.ipynb" download aria-label="Download the ridge leave-one-out notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -273,6 +286,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="bins"><small>75</small>Map elevation bands</button>
         <button aria-pressed="false" data-model="splines"><small>76</small>Smooth rush hour</button>
         <button aria-pressed="false" data-model="target-encoding"><small>77</small>Compare café ratings</button>
+        <button aria-pressed="false"><small>78</small>Stack predictions</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

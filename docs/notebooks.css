@@ -1,11 +1,11 @@
-.bookshelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:36px}
+.bookshelf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:36px}
 .bookshelf article{
   display:flex;flex-direction:column;background:var(--card);border:1px solid #334047;
   border-radius:16px;padding:clamp(17px,1.8vw,26px);min-width:0
 }
 .bookshelf article:target{border-color:var(--mint)}
 .bookshelf .eyebrow{font-size:11px;margin-bottom:12px}
-.bookshelf h3{font-size:clamp(22px,2.15vw,28px);min-height:2.3em;max-width:15ch}
+.bookshelf h3{font-size:clamp(22px,2.15vw,28px);min-height:2.3em;max-width:24ch}
 .bookshelf p{font-size:16px;line-height:1.55;margin:15px 0 22px}
 .book-links{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:18px;border-top:1px solid #344046}
 .book-links a{font:14px var(--mono);color:var(--muted)}

@@ -1716,6 +1716,16 @@
           "options": "Three input features, linear regression, remove one at a time until one remains.",
           "command": "cargo xtask reference selectors_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "rfe_reference",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 18,
+          "options": "Eliminate one column at a time using a linear fit. Compare the single retained column and all 50,000 held-out projections exactly.",
+          "command": "cargo xtask reference selectors_reference",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt"
         }
       ],
       "benchmarks": []
@@ -1744,6 +1754,16 @@
           "options": "Linear regression, three folds, step 1, minimum one feature.",
           "command": "cargo xtask reference selectors_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "rfecv_reference",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 18,
+          "options": "Three-fold elimination with step 1 and a linear fit. Check the selected indices and transformed values on 50,000 held-out rows exactly.",
+          "command": "cargo xtask reference selectors_reference",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt"
         }
       ],
       "benchmarks": []
@@ -1802,6 +1822,16 @@
           "options": "Linear regression, absolute coefficient threshold 1.",
           "command": "cargo xtask reference selectors_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "select_from_model_reference",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 18,
+          "options": "Absolute coefficient threshold 1 on a linear fit. Compare support and transformed values on 50,000 held-out rows exactly.",
+          "command": "cargo xtask reference selectors_reference",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt"
         }
       ],
       "benchmarks": []
@@ -1875,6 +1905,16 @@
           "options": "Forward linear regression selection, three folds, one selected column.",
           "command": "cargo xtask reference selectors_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "sequential_reference",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 18,
+          "options": "Forward selection of one column using linear regression and three folds. Check indices and all 50,000 held-out projections exactly.",
+          "command": "cargo xtask reference selectors_reference",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt"
         }
       ],
       "benchmarks": []
@@ -1905,6 +1945,11 @@
           "path": "proofs/Streaming.lean",
           "name": "variance_range_prefix",
           "scope": "A prefix range that already covers the variance certifies that the full range cannot reduce it. Exact integer arithmetic."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "projection_blocks",
+          "scope": "For a fixed list of valid column indices, projecting blocks of rows and joining them in order gives the same values as projecting all rows together."
         }
       ],
       "checks": [

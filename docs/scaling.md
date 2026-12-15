@@ -208,6 +208,41 @@ holdout yielded 600,000 values at zero and 300,000 at one, all identical
 bit for bit. Transform time varied; the positive, packed case was slower
 in five of six pairs. See the [reproduction commands](../BENCHMARKS.md).
 
+### Why did padding slow down selection?
+
+The input has 16 readings per row in both layouts. With padding, the
+next row starts 17 slots later. The previous selector validated across
+the gaps with a scalar iterator, then assembled the result column by
+column. The [shared projection](../src/feature_selection/projection.rs)
+now visits each contiguous row once, checking all its readings and
+copying the chosen values in order. It skips padding, **not** rejected
+features. An infinity in a discarded sensor is still an error. Large
+inputs split into row blocks. [Lean](../proofs/Streaming.lean) checks
+that joining those blocks in order preserves the selection.
+
+These are new comparisons of `f423dd5` and `47fe717`, with six
+alternating process pairs per condition and the same 50,000-row holdout.
+The [four-thread run](profiles/variance-projection.json) uses two million
+training rows and nine calls per phase. The [single-thread control](profiles/variance-projection-1t.json)
+uses 200,000 training rows and 13 calls. Compare builds within each run.
+
+| Kept | Layout | Four threads (ms) | One thread (ms) |
+|---:|---|---:|---:|
+| 12 | Packed | 0.699 → 0.140 | 0.640 → 0.358 |
+| 12 | Padded | 1.368 → 0.145 | 1.241 → 0.361 |
+| 6 | Packed | 0.387 → 0.114 | 0.352 → 0.259 |
+| 6 | Padded | 1.191 → 0.110 | 1.069 → 0.252 |
+
+All 48 pairs favored the row-based transform. Every output matched bit
+for bit. Median extra RSS for the transform stayed at 4.59 MiB for 12
+columns and 2.31 MiB for six. Fit was a control: the four-thread paired
+ratios ranged from 0.97× to 1.06×. The single-thread packed zero-cutoff
+fit varied substantially even though the fit code was identical.
+
+The [selector probes](../benchmarks/tests/selectors_reference.rs)
+also compare the columns returned by RFE, RFECV, SelectFromModel and
+SequentialFeatureSelector with scikit-learn on 50,000 held-out rows.
+
 ## Can a score recover the original reading?
 
 Only if you know which scaler produced it. Learn from 8 and 12 °C.

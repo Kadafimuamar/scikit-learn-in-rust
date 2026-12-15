@@ -448,6 +448,16 @@
           "status": "passed",
           "test": "rfe_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-15",
+          "options": "Eliminate one column at a time using a linear fit. Compare the single retained column and all 50,000 held-out projections exactly.",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt",
+          "samples": 18,
+          "status": "passed",
+          "test": "rfe_reference",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
@@ -463,6 +473,16 @@
           "date": "2026-12-14",
           "options": "Linear regression, three folds, step 1, minimum one feature.",
           "report": "docs/reliability/runs/reference-2026-12-14.txt",
+          "samples": 18,
+          "status": "passed",
+          "test": "rfecv_reference",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-15",
+          "options": "Three-fold elimination with step 1 and a linear fit. Check the selected indices and transformed values on 50,000 held-out rows exactly.",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt",
           "samples": 18,
           "status": "passed",
           "test": "rfecv_reference",
@@ -486,6 +506,16 @@
           "status": "passed",
           "test": "select_from_model_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-15",
+          "options": "Absolute coefficient threshold 1 on a linear fit. Compare support and transformed values on 50,000 held-out rows exactly.",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt",
+          "samples": 18,
+          "status": "passed",
+          "test": "select_from_model_reference",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
@@ -501,6 +531,16 @@
           "date": "2026-12-14",
           "options": "Forward linear regression selection, three folds, one selected column.",
           "report": "docs/reliability/runs/reference-2026-12-14.txt",
+          "samples": 18,
+          "status": "passed",
+          "test": "sequential_reference",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-15",
+          "options": "Forward selection of one column using linear regression and three folds. Check indices and all 50,000 held-out projections exactly.",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt",
           "samples": 18,
           "status": "passed",
           "test": "sequential_reference",
@@ -532,6 +572,11 @@
           "name": "variance_range_prefix",
           "path": "proofs/Streaming.lean",
           "scope": "A prefix range that already covers the variance certifies that the full range cannot reduce it. Exact integer arithmetic."
+        },
+        {
+          "name": "projection_blocks",
+          "path": "proofs/Streaming.lean",
+          "scope": "For a fixed list of valid column indices, projecting blocks of rows and joining them in order gives the same values as projecting all rows together."
         }
       ],
       "checks": [

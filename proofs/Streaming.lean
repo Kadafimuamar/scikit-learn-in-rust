@@ -512,6 +512,18 @@ theorem ordered_column_fold {α σ : Type} {width : Nat}
     simp only [List.map_cons, List.foldl_cons]
     exact ih (fun k => step k (start k) (row k))
 
+-- Reuse an accumulator for a group of rows, then carry it into the
+-- next group. The final group need not have the same length.
+theorem ordered_row_groups {α σ : Type} (groups : List (List α))
+    (start : σ) (step : σ → α → σ) :
+    groups.foldl (fun s rows => rows.foldl step s) start =
+      groups.flatten.foldl step start := by
+  induction groups generalizing start with
+  | nil => rfl
+  | cons group groups ih =>
+    simp only [List.foldl_cons, List.flatten_cons, List.foldl_append]
+    exact ih (group.foldl step start)
+
 -- CSR stores only xs. Each of z implicit zeros contributes -m to
 -- the residual sum and m² to the sum of squares. Include them without
 -- materializing the column. Multiplication by n clears the denominator.

@@ -86,7 +86,7 @@ fn dense_variance_follows_reduction_order_across_layouts() -> PyResult<()> {
             for missing in [false, true] {
                 let reading = |i: usize, j| match j {
                     0 if missing && i + 1 == rows => f64::NAN,
-                    1 if missing && i % 31 == 0 => f64::NAN,
+                    1 if missing && i.is_multiple_of(31) => f64::NAN,
                     0 => 0.1,
                     1 => 1e12 + (i % 2) as f64,
                     2 => (i % 37) as f64 / 10.,

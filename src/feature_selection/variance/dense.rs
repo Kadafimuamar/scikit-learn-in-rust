@@ -52,19 +52,53 @@ fn column_variance(x: ArrayView1<'_, f64>, cap: bool) -> Result<f64> {
     Ok(variance)
 }
 
-fn row_variances(x: &Matrix, cap: bool) -> Result<Vector> {
-    let mut counts = vec![0usize; x.ncols()];
-    let mut means = Vector::zeros(x.ncols());
-    // Mask the two contributions independently. This keeps accumulation
-    // in row order, while adjacent features can be processed together.
-    for row in x.rows() {
-        Zip::from(&mut means)
-            .and(counts.as_mut_slice())
-            .and(row)
-            .for_each(|sum, n, &value| {
-                *sum += if value.is_nan() { 0. } else { value };
-                *n += usize::from(!value.is_nan());
+// Keep each accumulator in a register for four successive updates. The
+// columns are independent; the additions *within* one column are ordered.
+fn fold_rows<T>(
+    x: &Matrix,
+    sums: &mut Vector,
+    aux: &mut [T],
+    step: impl Fn(&mut f64, &mut T, f64),
+) {
+    let mut rows = x.outer_iter();
+    while rows.len() >= 4 {
+        let [a, b, c, d] = std::array::from_fn(|_| rows.next().unwrap());
+        Zip::from(&mut *sums)
+            .and(&mut *aux)
+            .and(a)
+            .and(b)
+            .and(c)
+            .and(d)
+            .for_each(|sum, state, &a, &b, &c, &d| {
+                for value in [a, b, c, d] {
+                    step(sum, state, value);
+                }
             });
+    }
+    for row in rows {
+        Zip::from(&mut *sums)
+            .and(&mut *aux)
+            .and(row)
+            .for_each(|sum, state, &v| step(sum, state, v));
+    }
+}
+
+fn row_variances(x: &Matrix, cap: bool) -> Result<Vector> {
+    let mut counts = vec![x.nrows(); x.ncols()];
+    let mut means = Vector::zeros(x.ncols());
+    // On complete data neither pass needs a mask. A NaN always spoils
+    // its column sum; sampling the prefix just avoids a common retry.
+    let mut missing = x.iter().take(256).any(|v| v.is_nan());
+    if !missing {
+        fold_rows(x, &mut means, &mut counts, |s, _, v| *s += v);
+        missing = means.iter().any(|m| m.is_nan());
+    }
+    if missing {
+        means.fill(0.);
+        fold_rows(x, &mut means, &mut counts, |sum, n, value| {
+            *sum += if value.is_nan() { 0. } else { value };
+            *n -= usize::from(value.is_nan());
+        });
     }
     for (mean, &n) in means.iter_mut().zip(&counts) {
         if !mean.is_finite() {
@@ -75,14 +109,16 @@ fn row_variances(x: &Matrix, cap: bool) -> Result<Vector> {
         }
     }
     let mut v = Vector::zeros(x.ncols());
-    for row in x.rows() {
-        Zip::from(&mut v)
-            .and(&means)
-            .and(row)
-            .for_each(|sum, &mean, &value| {
-                let d = if value.is_nan() { 0. } else { value - mean };
-                *sum += d * d;
-            });
+    let centers = means.as_slice_mut().unwrap();
+    if missing {
+        fold_rows(x, &mut v, centers, |sum, mean, value| {
+            let d = if value.is_nan() { 0. } else { value - *mean };
+            *sum += d * d;
+        });
+    } else {
+        fold_rows(x, &mut v, centers, |sum, mean, value| {
+            *sum += (value - *mean).powi(2)
+        });
     }
     for (sum, &n) in v.iter_mut().zip(&counts) {
         if !sum.is_finite() {

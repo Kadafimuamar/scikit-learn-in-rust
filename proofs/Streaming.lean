@@ -477,6 +477,33 @@ theorem warning_counts (rows : List (Nat × Nat)) (short long : Nat)
     simp only [List.filter_cons, decide_eq_true_eq]
     split <;> split <;> split <;> grind
 
+-- Exact form of the near-constant test for epsilon = 1/D, after clearing
+-- D². A change of measurement units multiplies the mean by k and the
+-- variance by k²; it cannot change the decision in exact arithmetic.
+def within_variance_bound (D n m v : Int) : Prop :=
+  D*D*v ≤ n*D*v + (n*m)*(n*m)
+
+theorem variance_bound_units (D n m v k : Int) (hk : k ≠ 0) :
+    within_variance_bound D n (k*m) (k*k*v) ↔ within_variance_bound D n m v := by
+  have pos : 0 < k*k := by
+    have nn := square_nonneg k
+    have nz := Int.mul_ne_zero hk hk
+    omega
+  unfold within_variance_bound
+  rw [show D*D*(k*k*v) = k*k*(D*D*v) by grind,
+      show n*D*(k*k*v) + n*(k*m)*(n*(k*m)) = k*k*(n*D*v + n*m*(n*m)) by grind]
+  exact Int.mul_le_mul_left pos
+
+-- Work in eighths. Initially m=10^15 and v=1/16 in the original units.
+-- Four more rows, two at each of m ± 4, bring v to 257/32. Retaining the
+-- first block's nonzero scatter matters even though its divisor was one.
+theorem variance_bound_sensor :
+    within_variance_bound (2^52) 4 8000000000000000 4 ∧
+    ¬within_variance_bound (2^52) 4 0 4 ∧
+    ¬within_variance_bound (2^52) 8 8000000000000000 514 := by
+  unfold within_variance_bound
+  decide
+
 -- Re-express a linear prediction after changing the scaler. Before:
 -- w * (x-m)/s + b. After: v * (x-n)/t + c. Clear the denominators.
 theorem rebase_coordinate (w v b c m n s t x : Int)

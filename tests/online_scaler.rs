@@ -64,6 +64,46 @@ fn learning_the_spike_first_masks_its_size() -> Result<()> {
 }
 
 #[test]
+fn the_same_spread_can_cross_the_precision_bound_as_count_grows() -> Result<()> {
+    let m = 2_f64.powi(50);
+    let pair = array![[m - 0.75, -m - 0.75, -0.75], [m + 0.75, -m + 0.75, 0.75],];
+    let mut fit = StandardScaler::fit(&pair)?;
+    assert_eq!(fit.scale(), array![0.75, 0.75, 0.75]);
+    fit.merge(&fit.clone())?;
+    assert_eq!(fit.count(), 4);
+    assert_eq!(fit.variance(), array![0.5625, 0.5625, 0.5625]);
+    assert_eq!(fit.scale(), array![1., 1., 0.75]);
+    let probe = array![m + 1.5, 0., -m - 1.5, 0., 1.5];
+    let mut out = [91., 92., 93., 94., 95.];
+    fit.transform_one_into(probe.slice(s![..;2]), &mut out[..3])?;
+    assert_eq!(out, [1.5, -1.5, 2., 94., 95.]);
+    // The first four observations must still contribute 4 × 0.5625.
+    fit.partial_fit_one(&[m + 10., -m - 10., 10.])?;
+    assert_eq!(fit.mean(), &array![m + 2., -m - 2., 2.]);
+    assert_eq!(fit.variance(), Vector::from_elem(3, 16.45));
+    assert_eq!(fit.scale(), Vector::from_elem(3, 16.45_f64.sqrt()));
+    Ok(())
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn resuming_a_near_constant_feature_retains_its_positive_scatter()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let m = 1e15;
+    let pair = |d: f64| array![[m - d], [m + d], [m - d], [m + d]];
+    let fit = StandardScaler::fit(&pair(0.25))?;
+    let mut resumed: StandardScaler = serde_json::from_slice(&serde_json::to_vec(&fit)?)?;
+    same_state(&fit, &resumed);
+    assert_eq!(resumed.scale(), array![1.]);
+    assert_eq!(resumed.variance(), array![0.0625]);
+    assert_eq!(resumed.transform_one(&[m + 0.5])?, array![0.5]);
+    resumed.partial_fit(&pair(4.))?;
+    assert_eq!(resumed.variance(), array![257. / 32.]);
+    assert_eq!(resumed.scale(), array![(257_f64 / 32.).sqrt()]);
+    Ok(())
+}
+
+#[test]
 fn rejected_rows_leave_moments_and_output_untouched() -> Result<()> {
     assert!(StandardScaler::fit_one(&[][..]).is_err());
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {

@@ -87,6 +87,32 @@ fn small_mean_changes_survive_a_large_common_offset() -> Result<()> {
 }
 
 #[test]
+fn predictions_survive_a_numerically_constant_feature_becoming_variable() -> Result<()> {
+    let m = 1e15;
+    let before = StandardScaler::fit(&array![[m - 0.25], [m + 0.25]])?;
+    let mut after = before.clone();
+    after.partial_fit_one(&[m + 6.])?;
+    let model = LinearModel {
+        coef: array![3.],
+        intercept: -1.,
+    };
+    let rebased = before.rebase_linear_model(&model, &after)?;
+    assert_eq!(rebased.intercept, 5.);
+    assert_eq!(rebased.coef, after.scale() * 3.);
+    let reversed = after.rebase_linear_model(&rebased, &before)?;
+    for d in [-2., 0., 0.5, 10.] {
+        let probe = [m + d];
+        for (fit, scaler) in [(&rebased, &after), (&reversed, &before)] {
+            close(
+                fit.predict_one(scaler.transform_one(&probe)?.view())?,
+                3. * d - 1.,
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn opposing_shifts_preserve_a_smaller_intercept_term() -> Result<()> {
     let old = StandardScaler::fit_one(&[0., 0., 0.])?;
     let next = StandardScaler::fit_one(&[1e16, 1., -1e16])?;
@@ -158,7 +184,7 @@ fn rejects_width_mismatches_and_nonfinite_parameters() -> Result<()> {
 }
 
 #[test]
-fn rejects_unrepresentable_coefficients_intercepts_and_scales() -> Result<()> {
+fn rejects_unrepresentable_coefficients_and_intercepts() -> Result<()> {
     let unit = StandardScaler::fit_one(&[0.])?;
     let wide = StandardScaler::fit(&array![[-2.], [2.]])?;
     let shifted = StandardScaler::fit_one(&[1.])?;
@@ -176,11 +202,33 @@ fn rejects_unrepresentable_coefficients_intercepts_and_scales() -> Result<()> {
     let low = StandardScaler::fit_one(&[-f64::MAX])?;
     let high = StandardScaler::fit_one(&[f64::MAX])?;
     assert!(low.rebase_linear_model(&model, &high).is_err());
+    Ok(())
+}
 
+#[test]
+fn a_variance_that_rounds_to_zero_never_divides_by_zero() -> Result<()> {
     // Nonzero scatter, but the population variance rounds down to zero.
     let tiny = f64::from_bits(1).sqrt();
-    let invalid = StandardScaler::fit(&array![[tiny], [0.], [0.], [0.]])?;
-    assert!(unit.rebase_linear_model(&model, &invalid).is_err());
-    assert!(invalid.rebase_linear_model(&model, &unit).is_err());
+    let fit = StandardScaler::fit(&array![[tiny], [0.], [0.], [0.]])?;
+    let unit = StandardScaler::fit_one(&[0.])?;
+    assert_eq!(fit.variance(), array![0.]);
+    assert_eq!(fit.scale(), array![1.]);
+    assert_eq!(
+        fit.transform(&array![[0.], [tiny]])?,
+        array![[-tiny / 4.], [3. * tiny / 4.]]
+    );
+    let model = LinearModel {
+        coef: array![2.],
+        intercept: 0.,
+    };
+    let next = unit.rebase_linear_model(&model, &fit)?;
+    assert_eq!(next.intercept, tiny / 2.);
+    assert_eq!(
+        next.predict_one(fit.transform_one(&[tiny])?.view())?,
+        2. * tiny
+    );
+    let restored = fit.rebase_linear_model(&next, &unit)?;
+    assert_eq!(restored.coef, model.coef);
+    assert_eq!(restored.intercept, model.intercept);
     Ok(())
 }

@@ -1,6 +1,9 @@
 //! Normalize dot products in bounded blocks, both for a full matrix
 //! and for a kernel projection. Sparse inputs stay sparse.
-use crate::csr::{CsrMatrix, Features};
+use crate::{
+    Matrix,
+    csr::{CsrMatrix, Features},
+};
 use ndarray::{ArrayViewMut2, Axis, linalg::general_mat_mul, s};
 
 #[derive(Clone, Copy)]
@@ -76,52 +79,81 @@ impl Norms {
         start: usize,
         mut block: ArrayViewMut2<'_, f64>,
     ) {
-        let end = start + block.nrows();
-        let left = &self.left[start..end];
-        if let (Features::Sparse(a), Some(columns)) = (x, &self.by_feature) {
-            // The caller can reuse the same output block for many queries.
-            block.fill(0.);
-            for (i, mut row) in block.rows_mut().into_iter().enumerate() {
-                for (k, value) in a.row(start + i) {
-                    let u = value / left[i].scale;
-                    for (j, v) in columns.row(k) {
-                        row[j] += u * (v / self.right[j].scale);
-                    }
-                }
+        let left = &self.left[start..start + block.nrows()];
+        match (x, y, &self.by_feature) {
+            (Features::Sparse(a), _, Some(columns)) => {
+                indexed(a, start, columns, left, &self.right, block.view_mut());
             }
-        } else if let (Features::Dense(a), Features::Dense(b)) = (x, y) {
-            // Limit the packed right-hand workspace per worker. An extreme
-            // row on the right only needs a scalar fallback in its own tile.
-            let rows = a.slice(s![start..end, ..]);
-            let direct = left.iter().all(|n| n.scale == 1.);
-            const TILE: usize = 128;
-            for (index, mut tile) in block.axis_chunks_iter_mut(Axis(1), TILE).enumerate() {
-                let offset = index * TILE;
-                let range = offset..offset + tile.ncols();
-                if direct && self.right[range.clone()].iter().all(|n| n.scale == 1.) {
-                    general_mat_mul(1., &rows, &b.slice(s![range, ..]).t(), 0., &mut tile);
-                } else {
-                    for ((i, j), entry) in tile.indexed_iter_mut() {
-                        let v = self.right[offset + j];
-                        *entry = super::sum(x, start + i, y, offset + j, |a, b| {
-                            (a / left[i].scale) * (b / v.scale)
-                        });
-                    }
-                }
+            (Features::Dense(a), Features::Dense(b), _) => {
+                dense(a, start, b, left, &self.right, block.view_mut());
             }
-        } else {
-            for ((i, j), entry) in block.indexed_iter_mut() {
-                let (u, v) = (left[i], self.right[j]);
-                *entry = if u.scale == 1. && v.scale == 1. {
-                    products(x, start + i, y, j, |a, b| a * b)
-                } else {
-                    products(x, start + i, y, j, |a, b| (a / u.scale) * (b / v.scale))
-                };
+            _ => {
+                // Each scalar dot product is complete, so normalize it
+                // immediately instead of walking the output a second time.
+                for ((i, j), entry) in block.indexed_iter_mut() {
+                    let (u, v) = (left[i], self.right[j]);
+                    let dot = if u.scale == 1. && v.scale == 1. {
+                        products(x, start + i, y, j, |a, b| a * b)
+                    } else {
+                        products(x, start + i, y, j, |a, b| (a / u.scale) * (b / v.scale))
+                    };
+                    *entry = dot / (u.length * v.length);
+                }
+                return;
             }
         }
         for (mut row, u) in block.rows_mut().into_iter().zip(left) {
             for (entry, v) in row.iter_mut().zip(&self.right) {
                 *entry /= u.length * v.length;
+            }
+        }
+    }
+}
+
+fn indexed(
+    a: &CsrMatrix,
+    start: usize,
+    columns: &CsrMatrix,
+    left: &[Norm],
+    right: &[Norm],
+    mut block: ArrayViewMut2<'_, f64>,
+) {
+    // The caller can reuse the same output block for many queries.
+    block.fill(0.);
+    for (i, mut row) in block.rows_mut().into_iter().enumerate() {
+        for (k, value) in a.row(start + i) {
+            let u = value / left[i].scale;
+            for (j, v) in columns.row(k) {
+                row[j] += u * (v / right[j].scale);
+            }
+        }
+    }
+}
+
+fn dense(
+    a: &Matrix,
+    start: usize,
+    b: &Matrix,
+    left: &[Norm],
+    right: &[Norm],
+    mut block: ArrayViewMut2<'_, f64>,
+) {
+    // Limit the packed right-hand workspace per worker. An extreme row
+    // on the right only needs a scalar fallback in its own tile.
+    const TILE: usize = 128;
+    let rows = a.slice(s![start..start + block.nrows(), ..]);
+    let direct = left.iter().all(|n| n.scale == 1.);
+    for (index, mut tile) in block.axis_chunks_iter_mut(Axis(1), TILE).enumerate() {
+        let offset = index * TILE;
+        let range = offset..offset + tile.ncols();
+        if direct && right[range.clone()].iter().all(|n| n.scale == 1.) {
+            general_mat_mul(1., &rows, &b.slice(s![range, ..]).t(), 0., &mut tile);
+        } else {
+            for ((i, j), entry) in tile.indexed_iter_mut() {
+                let v = right[offset + j];
+                *entry = super::sum(a.into(), start + i, b.into(), offset + j, |x, y| {
+                    (x / left[i].scale) * (y / v.scale)
+                });
             }
         }
     }

@@ -1,9 +1,11 @@
 """Model selection, hyperparameter search, and decision threshold tuning."""
 import copy
 import itertools
+import math
 import numbers
 import warnings
-from collections.abc import Iterable
+from bisect import bisect_right
+from collections.abc import Iterable, Mapping, Sequence
 import numpy as np
 
 from . import _native, metrics
@@ -191,8 +193,56 @@ class GridSearchCV(_BaseSearchCV):
         return self._run_search(X, y, candidates, groups)
 
 
+def _parameter_samples(space, n_iter, random_state):
+    """Decode just the sampled grid positions, or draw distributions with replacement."""
+    grids = [space] if isinstance(space, Mapping) else list(space)
+    if not grids:
+        raise ValueError("Expected a nonempty parameter space")
+    finite = True
+    for grid in grids:
+        if not isinstance(grid, Mapping):
+            raise TypeError("Expected a parameter dictionary or list of dictionaries")
+        for key, values in grid.items():
+            if hasattr(values, "rvs"):
+                finite = False
+            elif isinstance(values, (str, bytes)) or not isinstance(values, (Sequence, np.ndarray)):
+                raise TypeError(f"Expected a sequence or distribution for {key}")
+            elif getattr(values, "ndim", 1) != 1 or not len(values):
+                raise ValueError(f"Expected a nonempty one-dimensional sequence for {key}")
+
+    seed = _seed(random_state)
+    if not finite:
+        rng = np.random.default_rng(seed)
+        for _ in range(n_iter):
+            grid = grids[0] if len(grids) == 1 else grids[int(rng.integers(len(grids)))]
+            yield {k: v.rvs(random_state=int(rng.integers(2**31))) if hasattr(v, "rvs")
+                   else v[int(rng.integers(len(v)))] for k, v in grid.items()}
+        return
+
+    # Each dictionary contributes one contiguous block of the Cartesian product.
+    # In sorted key order the last parameter varies fastest, like ParameterGrid.
+    offsets = [0]
+    blocks = []
+    for grid in grids:
+        blocks.append(sorted(grid.items(), reverse=True))
+        offsets.append(offsets[-1] + math.prod(len(v) for v in grid.values()))
+    size = offsets[-1]
+    if n_iter > size:
+        warnings.warn(f"The total space of parameters {size} is smaller than n_iter={n_iter}. "
+                      f"Running {size} iterations. For exhaustive searches, use GridSearchCV.",
+                      UserWarning, stacklevel=4)
+    for position in _native.sample_parameter_indices(size, min(size, n_iter), seed):
+        block = bisect_right(offsets, position) - 1
+        index = position - offsets[block]
+        sample = {}
+        for key, values in blocks[block]:
+            index, digit = divmod(index, len(values))
+            sample[key] = values[digit]
+        yield sample
+
+
 class RandomizedSearchCV(_BaseSearchCV):
-    """Randomized search on hyper parameters."""
+    """Sample finite grid positions once each, or draw with replacement if any value has ``rvs``."""
     _params = ("estimator", "param_distributions", "n_iter", "cv", "refit", "random_state")
 
     def __init__(self, estimator, param_distributions, *, n_iter=10, cv=None, refit=True, random_state=None):
@@ -204,18 +254,8 @@ class RandomizedSearchCV(_BaseSearchCV):
         self.random_state = random_state
 
     def fit(self, X, y, *, groups=None):
-        rng = np.random.default_rng(_seed(self.random_state))
-        keys = list(self.param_distributions.keys())
-        candidates = []
-        for _ in range(_integer(self.n_iter, "n_iter", 1)):
-            sample = {}
-            for k in keys:
-                dist = self.param_distributions[k]
-                if hasattr(dist, "rvs"):
-                    sample[k] = dist.rvs(random_state=int(rng.integers(2**31)))
-                else:
-                    sample[k] = dist[int(rng.integers(len(dist)))]
-            candidates.append(sample)
+        candidates = _parameter_samples(self.param_distributions, _integer(self.n_iter, "n_iter", 1),
+                                        self.random_state)
         return self._run_search(X, y, candidates, groups)
 
 

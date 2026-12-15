@@ -47,6 +47,23 @@ original full dataset. For custom data types implement `SelectRows` with owned
 row selection; its implementation is responsible for validating its own shape.
 With feature `full`, the upstream backend remains at `model_selection::backend`.
 
+## What does a draw buy?
+
+With three penalties `[0.1, 1, 10]` and two intercept choices, a finite
+search has six positions. A budget of six tries every combination once;
+a budget of eight also tries six and the Python wrapper warns. Repeated
+values still occupy distinct positions. For example, `[1, 1, 10]` gives
+`1` two chances on the first draw.
+
+Rust's `sample_parameter_indices` and both `RandomizedSearchCV` paths use
+the same seeded sampler for finite grids. Pass an integer seed to compare
+draws with scikit-learn. Python sorts parameter names and decodes only
+the selected positions: with `alpha` first and `fit_intercept` last,
+position 3 selects the second penalty and second intercept choice.
+For small budgets the sampler tracks the positions already drawn instead
+of shuffling the whole grid. If any Python parameter supplies `rvs`, the
+search draws with replacement and spends the full budget.
+
 ## When a fold leaves rows out
 
 Imagine predicting tomorrow's demand from the last three days. Today's

@@ -4,6 +4,11 @@ use super::{Classes, invalid};
 use pyo3::prelude::*;
 use sklearn_rust::model_selection::Split;
 
+#[pyfunction]
+pub fn sample_parameter_indices(size: usize, n_iter: usize, seed: u32) -> PyResult<Vec<usize>> {
+    sklearn_rust::model_selection::sample_parameter_indices(size, n_iter, seed).map_err(invalid)
+}
+
 #[pyclass(frozen)]
 pub struct Splits(Vec<Split>);
 

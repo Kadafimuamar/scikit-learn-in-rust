@@ -73,7 +73,8 @@ pub struct SgdOptions {
     /// First sample (one-based) to include in the model average. Moving
     /// the start on continuation reweights the existing average; earlier
     /// observations are not replayed. Turning averaging off continues
-    /// from the visible coefficients and discards the averaging buffers.
+    /// from the visible coefficients. Only a model initialized with
+    /// averaging can resume it after a pause.
     pub average: Option<usize>,
     pub max_iter: usize,
     /// Set to `None` for a fixed number of epochs.
@@ -94,25 +95,6 @@ impl Default for SgdOptions {
             tol: Some(1e-3),
             n_iter_no_change: 5,
         }
-    }
-}
-
-impl SgdOptions {
-    // The sample clock also locates the start of the running average.
-    // PA-I skips zero-norm rows, so its average has a different clock.
-    fn check_continuation(&self, old: &Self) -> Result<()> {
-        if self.average.is_some() && old.average.is_none() {
-            return Err("enabling SGD averaging requires a fresh fit");
-        }
-        if self.average.is_some() {
-            let pa = matches!(self.learning_rate, SgdRate::Pa1(_));
-            if pa != matches!(old.learning_rate, SgdRate::Pa1(_))
-                || (pa && self.average != old.average)
-            {
-                return Err("cannot change the PA-I averaging clock");
-            }
-        }
-        Ok(())
     }
 }
 
@@ -197,7 +179,7 @@ impl SGDRegressor {
         &self,
         row: ArrayView1<'_, f64>,
         target: f64,
-        previous: Option<&State>,
+        previous: Option<&SgdRegressorFit>,
     ) -> Result<SgdRegressorFit> {
         let x = row.to_owned().insert_axis(Axis(0));
         self.train(
@@ -233,7 +215,7 @@ impl SGDRegressor {
         x: Features<'_>,
         y: &Vector,
         w: Option<&Vector>,
-        old: Option<&State>,
+        old: Option<&SgdRegressorFit>,
         partial: bool,
     ) -> Result<SgdRegressorFit> {
         validate(x, w)?;
@@ -249,7 +231,7 @@ impl SGDRegressor {
         let state = solver.train(
             x,
             |i| (y[i], w.map_or(1., |w| w[i])),
-            old,
+            old.map(|fit| (&fit.state, &fit.config.options)),
             partial,
             self.options.shuffle_rng(x.shape().0).as_mut().map(seed),
         )?;
@@ -280,7 +262,7 @@ impl SgdRegressorFit {
     ) -> Result<()> {
         let row = row.into();
         if !self.try_dense(row, target) {
-            *self = self.config.train_one(row, target, Some(&self.state))?;
+            *self = self.config.train_one(row, target, Some(self))?;
         }
         Ok(())
     }
@@ -308,8 +290,7 @@ impl SgdRegressorFit {
         if w.is_none() && x.shape().0 == 1 && self.config == *config && self.try_single_row(x, y) {
             return Ok(());
         }
-        config.options.check_continuation(&self.config.options)?;
-        *self = config.train(x, y, w, Some(&self.state), true)?;
+        *self = config.train(x, y, w, Some(self), true)?;
         Ok(())
     }
     pub fn n_iter(&self) -> usize {
@@ -468,10 +449,7 @@ impl SGDClassifier {
         let (declared, old) = match batch {
             SgdBatch::Fit => (None, None),
             SgdBatch::First(classes) => (Some(classes), None),
-            SgdBatch::Next(m) => {
-                self.options.check_continuation(&m.config.options)?;
-                (Some(m.classes()), Some(m))
-            }
+            SgdBatch::Next(m) => (Some(m.classes()), Some(m)),
         };
         validate(x, w)?;
         self.options.validate(self.loss, true)?;
@@ -538,7 +516,7 @@ impl SGDClassifier {
                         };
                         (sign, factor * w.map_or(1., |w| w[i]))
                     },
-                    old.map(|v| &v.states[j]),
+                    old.map(|v| (&v.states[j], &v.config.options)),
                     partial,
                     seeds.as_ref().map(|v| v[j]),
                 )
@@ -848,7 +826,7 @@ impl SGDOneClassSVM {
         &self,
         x: Features<'_>,
         w: Option<&Vector>,
-        old: Option<&State>,
+        old: Option<&SgdOutlierFit>,
         partial: bool,
     ) -> Result<SgdOutlierFit> {
         validate(x, w)?;
@@ -871,7 +849,7 @@ impl SGDOneClassSVM {
         let state = solver.train(
             x,
             |i| (1., w.map_or(1., |w| w[i])),
-            old,
+            old.map(|fit| (&fit.state, &fit.config.options)),
             partial,
             options.shuffle_rng(x.shape().0).as_mut().map(seed),
         )?;
@@ -898,8 +876,7 @@ impl SgdOutlierFit {
         w: Option<&Vector>,
         config: &SGDOneClassSVM,
     ) -> Result<()> {
-        config.options.check_continuation(&self.config.options)?;
-        *self = config.train(x.into(), w, Some(&self.state), true)?;
+        *self = config.train(x.into(), w, Some(self), true)?;
         Ok(())
     }
     pub fn n_iter(&self) -> usize {

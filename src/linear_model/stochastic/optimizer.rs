@@ -6,6 +6,9 @@ use crate::{
 };
 use ndarray::{ArrayView1, Axis};
 
+mod continuation;
+use continuation::Saved;
+
 const SPARSE_BIAS_RATE: f64 = 0.01;
 const GRADIENT_LIMIT: f64 = 1e12;
 
@@ -117,9 +120,12 @@ fn shuffle(order: &mut [usize], seed: u32) {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct State {
     last: LinearModel,
-    // After moving the start into the future, a previously learned buffer
-    // can exist before it is shown again. `averaged` controls visibility.
     mean: Option<LinearModel>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    saved: Option<Box<Saved>>,
     pub(super) averaged: usize,
     pub iterations: usize,
     pub stop_reason: SolverStop,
@@ -133,17 +139,14 @@ pub(super) struct State {
 
 impl State {
     pub fn model(&self) -> &LinearModel {
-        self.mean
-            .as_ref()
-            .filter(|_| self.averaged > 0)
-            .unwrap_or(&self.last)
+        self.mean.as_ref().unwrap_or(&self.last)
     }
 
     // In the pinned binary wrapper, the standard intercept is only
     // written back while the average is not yet exposed to callers.
     pub(super) fn retain_standard_intercept(&mut self, previous: Option<&Self>) {
         if self.averaged > 0 {
-            self.last.intercept = previous.map_or(0., |s| s.last.intercept);
+            self.last.intercept = previous.map_or(0., |s| s.standard().1);
         }
     }
 
@@ -175,10 +178,6 @@ impl State {
         let limit = cfg
             .average
             .map_or(0, |start| self.seen.saturating_sub(start - 1));
-        let waiting = cfg.average.is_some_and(|start| start > self.seen)
-            && self.stop_reason == SolverStop::PartialFit
-            && self.seen > 1
-            && !matches!(cfg.learning_rate, SgdRate::Pa1(_));
         // PA-I may skip zero-norm rows. They count towards the public sample
         // clock but do not add an iterate to the running average.
         width > 0
@@ -189,8 +188,9 @@ impl State {
             && self.seen.is_multiple_of(it)
             && self.averaged <= limit
             && (matches!(cfg.learning_rate, SgdRate::Pa1(_)) || self.averaged == limit)
-            && (waiting || (self.averaged > 0) == self.mean.is_some())
+            && (self.averaged > 0) == self.mean.is_some()
             && self.mean.as_ref().is_none_or(valid)
+            && self.valid_saved(cfg, width)
     }
 }
 
@@ -479,13 +479,14 @@ impl Solver {
         &self,
         x: Features<'_>,
         target: impl Fn(usize) -> (f64, f64),
-        previous: Option<&State>,
+        prior: Option<(&State, &SgdOptions)>,
         partial: bool,
         shuffle_seed: Option<u32>,
     ) -> Result<State> {
         let (n, p) = x.shape();
         let cfg = self.options;
         let epochs = if partial { 1 } else { cfg.max_iter };
+        let previous = prior.map(|(s, _)| s);
         let seen = previous.map_or(0, |s| s.seen);
         if previous.is_some_and(|s| s.last.coef.len() != p)
             || epochs
@@ -503,17 +504,20 @@ impl Solver {
                 (cfg.alpha * r, cfg.alpha * (1. - r))
             }
         };
-        // Disabling averaging promotes the visible predictor to the next
-        // iterate. Otherwise training always continues from the standard one.
+        let mut saved = match prior {
+            Some((s, old)) => s.continuation(old, &cfg)?,
+            None => None,
+        };
         let initial = previous.map(|s| {
             if cfg.average.is_none() {
-                s.model()
+                let visible = s.model();
+                (&visible.coef, visible.intercept)
             } else {
-                &s.last
+                s.standard()
             }
         });
-        let raw = initial.map_or_else(|| Vector::zeros(p), |m| m.coef.clone());
-        let mut bias = initial.map_or(f64::from(self.one_class), |m| m.intercept);
+        let raw = initial.map_or_else(|| Vector::zeros(p), |(coef, _)| coef.clone());
+        let mut bias = initial.map_or(f64::from(self.one_class), |(_, intercept)| intercept);
         let mut count = match cfg.average {
             None => 0,
             Some(_) if matches!(cfg.learning_rate, SgdRate::Pa1(_)) => {
@@ -521,8 +525,8 @@ impl Solver {
             }
             Some(start) => seen.saturating_sub(start - 1),
         };
-        let mean = previous.and_then(|s| s.mean.as_ref());
-        let mut avg_bias = mean.map_or(0., |m| m.intercept);
+        let mean = previous.and_then(State::average);
+        let mut avg_bias = mean.map_or(0., |(_, intercept)| intercept);
         let mut w = Weights {
             l1: raw.iter().map(|a| a.abs()).sum(),
             l2: raw.dot(&raw),
@@ -533,7 +537,9 @@ impl Solver {
                 // The reference stores slopes in a lazy buffer with an
                 // initial divisor of one, even when a revised start is
                 // ahead of the clock. The intercept uses the online mean.
-                .map(|_| mean.map_or_else(|| Vector::zeros(p), |m| &m.coef * count.max(1) as f64)),
+                .map(|_| {
+                    mean.map_or_else(|| Vector::zeros(p), |(coef, _)| coef * count.max(1) as f64)
+                }),
             pending: 0.,
             budget: 0.,
             truncation: (l1 > 0.).then(|| Vector::zeros(p)),
@@ -637,7 +643,7 @@ impl Solver {
             }
         }
         w.flush();
-        let mean = w
+        let mut mean = w
             .sum
             .filter(|_| count > 0 || mean.is_some())
             .map(|sum| LinearModel {
@@ -650,6 +656,11 @@ impl Solver {
         {
             return Err("SGD average overflow; rescale inputs");
         }
+        if count == 0
+            && let Some(deferred) = mean.take()
+        {
+            saved = Some(Box::new(Saved::Deferred(deferred)));
+        }
         Ok(State {
             last: LinearModel {
                 coef: w.raw,
@@ -661,6 +672,7 @@ impl Solver {
                 && (bias != 0. || mean.as_ref().is_some_and(|m| m.intercept != 0.)))
             .then_some(bias),
             mean,
+            saved,
             averaged: count,
             seen: seen + iterations * n,
             iterations,

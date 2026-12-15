@@ -1,5 +1,7 @@
 #![cfg(feature = "reference")]
 //! Change the settings between calls, without replaying the first batch.
+//! The unsupervised cases cover Birch, IncrementalPCA, MiniBatchNMF and
+//! LatentDirichletAllocation on independent held-out rows.
 use numpy::{PyReadonlyArrayDyn, ToPyArray};
 use pyo3::{prelude::*, types::PyDict};
 use rand::{Rng, SeedableRng, rngs::StdRng};
@@ -12,6 +14,33 @@ use sklearn_rust::{
     },
     naive_bayes::{BernoulliNB, CategoricalNB, ComplementNB, DiscreteOptions, MultinomialNB},
 };
+
+#[path = "continuation_reference/unsupervised.rs"]
+mod unsupervised;
+
+#[test]
+#[ignore = "requires pinned scikit-learn"]
+fn birch_split_settings_follow_the_parent() -> PyResult<()> {
+    reference(unsupervised::birch)
+}
+
+#[test]
+#[ignore = "requires pinned scikit-learn"]
+fn incremental_whitening_is_a_readout_choice() -> PyResult<()> {
+    reference(unsupervised::whitening)
+}
+
+#[test]
+#[ignore = "requires pinned scikit-learn"]
+fn nmf_retains_discount_when_penalties_change() -> PyResult<()> {
+    reference(unsupervised::nmf)
+}
+
+#[test]
+#[ignore = "requires pinned scikit-learn"]
+fn online_topics_keep_priors_and_change_schedule() -> PyResult<()> {
+    reference(unsupervised::topics)
+}
 
 fn reference(test: impl FnOnce(Python<'_>) -> PyResult<()>) -> PyResult<()> {
     Python::initialize();
@@ -226,7 +255,8 @@ fn averaged_steps_across_reconfigured_batches_and_restarts() -> PyResult<()> {
                 (174, 17, 1., 0.04, Some(29), true),
                 (175, 2011, 0.3, 0.01, Some(29), true),
                 (176, 1024, 1., 0.02, Some(13), false),
-                (178, 1044, 0.5, 0.01, None, true),
+                (178, 512, 0.5, 0.01, None, true),
+                (179, 532, 0.5, 0.01, Some(41), true),
             ] {
                 let x = features(seed, n);
                 let y = Vector::from_shape_fn(n, |i| x[[i, 0]] - 0.7 * x[[i, 4]] + 0.15);

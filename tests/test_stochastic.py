@@ -226,6 +226,28 @@ def test_change_intercept_and_averaging_without_replaying_samples(samples, name,
         assert ours.t_ == 74
 
 
+@pytest.mark.parametrize("name", ["SGDRegressor", "SGDClassifier", "SGDOneClassSVM"])
+@pytest.mark.parametrize("start", [1, 33])
+def test_resume_initialized_average_after_pause(samples, name, start):
+    x, y, w = samples
+    params = dict(learning_rate="constant", eta0=.03, random_state=207, average=start)
+    if name == "SGDClassifier":
+        params["loss"] = "log_loss"
+        y = (y > 0.).astype(int)
+    ours, expected = getattr(rust, name)(**params), getattr(ref, name)(**params)
+    for a, b, average in [(0, 13, start), (13, 21, False), (21, 28, False), (28, 41, 5),
+                          (41, 53, 66), (53, 59, False), (59, 71, 66)]:
+        extra = dict(classes=[0, 1]) if a == 0 and name == "SGDClassifier" else {}
+        target = None if name == "SGDOneClassSVM" else y[a:b]
+        if a == 28:
+            with pytest.raises(ValueError):
+                ours.set_params(average=average).partial_fit(x[a:b, :-1], target)
+            compare(ours, expected, x[71:])
+        for model in (expected, ours):
+            model.set_params(average=average).partial_fit(x[a:b], target, sample_weight=w[a:b], **extra)
+        compare(ours, expected, x[71:])
+
+
 @pytest.mark.parametrize("name", ["SGDRegressor", "SGDClassifier"])
 @pytest.mark.parametrize("penalty", ["l1", "elasticnet"])
 def test_averaged_penalty_matches_reference_across_batches(samples, name, penalty):

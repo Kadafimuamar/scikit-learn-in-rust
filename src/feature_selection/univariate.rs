@@ -10,11 +10,13 @@ pub(super) fn support(
 ) -> Result<Vec<usize>> {
     use GenericUnivariateSelect::*;
     let width = scores.len();
+    // Neither comparison holds for NaN: undefined tests are allowed.
+    // Accumulate both bounds together so dense families can be vectorized.
     if width == 0
         || pvalues.len() != width
         || pvalues
             .iter()
-            .any(|v| !v.is_nan() && !(0.0..=1.0).contains(v))
+            .fold(false, |bad, &p| bad | (p < 0.) | (p > 1.))
     {
         return Err("invalid univariate scores");
     }
@@ -56,28 +58,16 @@ fn k_best(scores: &Vector, k: usize) -> Vec<usize> {
     if k <= scores.len() / 64 {
         return shortlist(scores, k);
     }
-    let (cutoff, mut ties) = top_boundary(scores, k);
-    // Fill the output backwards so later columns win ties. Each rejected
-    // index is overwritten in the same slot on the next iteration.
-    let mut indices = vec![0; k];
-    let mut slots = k;
-    for (i, &value) in scores.iter().enumerate().rev() {
-        let v = clean(value);
-        indices[slots - 1] = i;
-        let take_tie = (v == cutoff) & (ties > 0);
-        ties -= usize::from(take_tie);
-        slots -= usize::from((v > cutoff) | take_tie);
-        if slots == 0 {
-            break;
-        }
-    }
-    indices
+    let packed = scores.as_standard_layout();
+    let values = packed.as_slice().unwrap();
+    let (cutoff, ties) = top_boundary(values, k);
+    ranked_indices(values, cutoff, ties, k, true)
 }
 
 // Discard everything below the top k of each prefix before reading
 // another block. Only the scores matter here; recover the actual tied
 // indices from the original order once the final boundary is known.
-fn top_boundary(scores: &Vector, k: usize) -> (f64, usize) {
+fn top_boundary(scores: &[f64], k: usize) -> (f64, usize) {
     let capacity = scores.len().min((4 * k).max(65_536));
     let mut values = Vec::with_capacity(capacity);
     let mut input = scores.iter().copied().map(clean);
@@ -127,6 +117,8 @@ fn percentile(scores: &Vector, q: f64) -> Vec<usize> {
     if q == 100. {
         return (0..scores.len()).collect();
     }
+    let packed = scores.as_standard_layout();
+    let scores = packed.as_slice().unwrap();
     let mut values: Vec<_> = scores.iter().copied().map(clean).collect();
     let cutoff = percentile_cutoff(&mut values, q);
     let above = values.iter().filter(|&&v| v > cutoff).count();
@@ -134,7 +126,7 @@ fn percentile(scores: &Vector, q: f64) -> Vec<usize> {
     // Take the *earliest* ties. If interpolation rounded down and there
     // are already more than quota above the cutoff, the reference slice
     // ties[:quota - above] has a negative end, relative to the last tie.
-    let mut remaining = if above <= quota {
+    let remaining = if above <= quota {
         quota - above
     } else {
         values
@@ -144,15 +136,54 @@ fn percentile(scores: &Vector, q: f64) -> Vec<usize> {
             .saturating_sub(above - quota)
     };
     drop(values);
-    let mut indices = Vec::with_capacity(above + remaining);
-    for (i, &value) in scores.iter().enumerate() {
-        let v = clean(value);
-        if v > cutoff {
-            indices.push(i);
-        } else if v == cutoff && remaining > 0 {
-            indices.push(i);
-            remaining -= 1;
+    ranked_indices(scores, cutoff, remaining, above + remaining, false)
+}
+
+// Compare a block at a time before visiting selected positions. The low
+// bit is the first feature to consider: right to left for k-best, left
+// to right for percentile. Only tied scores spend the tie budget.
+fn ranked_indices(
+    scores: &[f64],
+    cutoff: f64,
+    mut ties: usize,
+    capacity: usize,
+    late: bool,
+) -> Vec<usize> {
+    let mut indices = Vec::with_capacity(capacity);
+    let (blocks, tail) = scores.as_chunks::<32>();
+    let mut visit = |base: usize, block: &[f64]| {
+        let (mut keep, mut equal) = (0_u32, 0_u32);
+        for (i, &value) in block.iter().enumerate() {
+            let v = clean(value);
+            keep |= u32::from(v > cutoff) << i;
+            equal |= u32::from(v == cutoff) << i;
         }
+        if late {
+            keep = keep.reverse_bits();
+            equal = equal.reverse_bits();
+        }
+        while equal != 0 && ties > 0 {
+            keep |= 1 << equal.trailing_zeros();
+            equal &= equal - 1;
+            ties -= 1;
+        }
+        while keep != 0 {
+            let bit = keep.trailing_zeros() as usize;
+            indices.push(base + if late { 31 - bit } else { bit });
+            keep &= keep - 1;
+        }
+    };
+    if late {
+        visit(32 * blocks.len(), tail);
+        for (i, block) in blocks.iter().enumerate().rev() {
+            visit(32 * i, block);
+        }
+        indices.reverse();
+    } else {
+        for (i, block) in blocks.iter().enumerate() {
+            visit(32 * i, block);
+        }
+        visit(32 * blocks.len(), tail);
     }
     indices
 }

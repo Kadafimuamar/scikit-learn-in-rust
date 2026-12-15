@@ -1,0 +1,117 @@
+cargo xtask reference preprocessing_reference
+Date: 2026-12-15
+rustc 1.100.1 (20ddd0171 2026-11-25)
+Python 3.12.3
+scikit-learn 1.10.0 | NumPy 2.3.5
+Linux x86_64
+
+ Downloading crates ...
+  Downloaded pyo3-build-config v0.28.3
+  Downloaded numpy v0.28.0
+  Downloaded pyo3-macros v0.28.3
+  Downloaded rustc-hash v2.1.4
+  Downloaded target-lexicon v0.13.6
+  Downloaded pyo3-macros-backend v0.28.3
+  Downloaded pyo3-ffi v0.28.3
+  Downloaded pyo3 v0.28.3
+   Compiling libm v0.2.16
+   Compiling num-traits v0.2.19
+   Compiling target-lexicon v0.13.6
+   Compiling pyo3-build-config v0.28.3
+   Compiling syn v2.0.119
+   Compiling num-integer v0.1.47
+   Compiling zerocopy v0.8.66
+   Compiling crossbeam-utils v0.8.23
+   Compiling zerocopy-derive v0.8.66
+   Compiling crossbeam-epoch v0.9.21
+   Compiling aws-lc-sys v0.48.0
+   Compiling once_cell v1.21.4
+   Compiling crossbeam-deque v0.8.8
+   Compiling num-complex v0.4.6
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling matrixmultiply v0.3.11
+   Compiling rayon-core v1.13.0
+   Compiling heck v0.5.0
+   Compiling getrandom v0.3.4
+   Compiling pyo3-ffi v0.28.3
+   Compiling pyo3-macros-backend v0.28.3
+   Compiling getrandom v0.4.4
+   Compiling rawpointer v0.2.1
+   Compiling serde_core v1.0.230
+   Compiling aws-lc-rs v1.20.0
+   Compiling approx v0.5.1
+   Compiling syn v3.0.10
+   Compiling zstd-safe v8.4.0
+   Compiling httparse v1.10.1
+   Compiling version_check v0.9.5
+   Compiling either v1.19.0
+   Compiling bytemuck v1.25.2
+   Compiling rayon v1.12.0
+   Compiling wide v1.8.0
+   Compiling ahash v0.8.17
+   Compiling rand_core v0.9.5
+   Compiling ppv-lite86 v0.2.21
+   Compiling pyo3 v0.28.3
+   Compiling hashbrown v0.17.2
+   Compiling simd-adler32 v0.3.10
+   Compiling strength_reduce v0.2.4
+   Compiling transpose v0.2.3
+   Compiling miniz_oxide v0.9.1
+   Compiling rustls v0.23.49
+   Compiling rustls-webpki v0.103.17
+   Compiling rand_chacha v0.9.0
+   Compiling pyo3-macros v0.28.3
+   Compiling simba v0.10.2
+   Compiling ndarray v0.17.2
+   Compiling http v1.6.0
+   Compiling primal-check v0.3.4
+   Compiling num-rational v0.4.2
+   Compiling numpy v0.28.0
+   Compiling base64 v0.23.1
+   Compiling clap_lex v1.1.2
+   Compiling equivalent v1.0.3
+   Compiling iana-time-zone v0.1.65
+   Compiling anstyle v1.0.15
+   Compiling clap_builder v4.6.10
+   Compiling chrono v0.4.46
+   Compiling indexmap v2.15.0
+   Compiling anyhow v1.0.105
+   Compiling ureq-proto v0.7.2
+   Compiling nalgebra v0.35.0
+   Compiling rustfft v6.4.1
+   Compiling flate2 v1.1.11
+   Compiling zstd v0.14.5
+   Compiling rand v0.9.5
+   Compiling serde_derive v1.0.230
+   Compiling clap_derive v4.6.9
+   Compiling statrs v0.18.0
+   Compiling csv-core v0.1.13
+   Compiling half v2.7.1
+   Compiling num-bigint v0.5.1
+   Compiling rustc-hash v2.1.4
+   Compiling murmur3 v0.6.1
+   Compiling typed-path v0.12.4
+   Compiling seq-macro v0.3.6
+   Compiling ryu v1.0.23
+   Compiling twox-hash v2.1.5
+   Compiling tempfile v3.27.0
+   Compiling parquet v60.2.0
+   Compiling csv v1.4.0
+   Compiling zip v8.6.0
+   Compiling ureq v3.6.0
+   Compiling scikit-learn-in-rust v0.1.0 (/mnt/c/Users/DELL/Documents/Codex/2026-12-15/https-github-com-dmoliveira-scikit-learn-2/work/scikit-learn-in-rust)
+   Compiling serde v1.0.230
+   Compiling clap v4.6.10
+   Compiling tar v0.4.46
+   Compiling serde_json v1.0.157
+   Compiling sysinfo v0.32.1
+   Compiling memory-stats v1.2.0
+   Compiling sklearn-bench v0.1.0 (/mnt/c/Users/DELL/Documents/Codex/2026-12-15/https-github-com-dmoliveira-scikit-learn-2/work/scikit-learn-in-rust/benchmarks)
+    Finished `test` profile [unoptimized] target(s) in 6m 56s
+     Running tests/preprocessing_reference.rs (/mnt/a/Codex/issue38-build/debug/build/sklearn-bench/85249ed1d8e5b706/out/preprocessing_reference-85249ed1d8e5b706)
+
+running 1 test
+test standard_scaler_constant_column_matches_sklearn ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.57s
+

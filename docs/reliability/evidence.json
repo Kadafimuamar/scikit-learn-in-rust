@@ -2,8 +2,8 @@
   "inventory_count": 207,
   "imported_count": 53,
   "unknown_count": 154,
-  "untested_count": 6,
-  "passed_count": 47,
+  "untested_count": 5,
+  "passed_count": 48,
   "failed_count": 0,
   "estimators": [
     {
@@ -7401,13 +7401,14 @@
       "name": "StandardScaler",
       "implementation": "core",
       "python": true,
-      "status": "untested",
+      "status": "passed",
       "imported": true,
       "source": [
         "src/preprocessing.rs"
       ],
       "tests": [
-        "tests/checkpoints.rs"
+        "tests/checkpoints.rs",
+        "benchmarks/tests/preprocessing_reference.rs"
       ],
       "theorems": [
         {
@@ -7416,7 +7417,18 @@
           "scope": "Centered cross-products decompose across a split with fixed centers."
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "test": "standard_scaler_constant_column_matches_sklearn",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "scikit-learn 1.10.0",
+          "samples": 4,
+          "options": "Default centering and scaling; four training rows, three features with one constant column, two held-out rows; means, scales and transforms within 1e-12.",
+          "command": "cargo xtask reference preprocessing_reference",
+          "report": "docs/reliability/runs/preprocessing-reference-2026-12-15.txt"
+        }
+      ],
       "benchmarks": [
         {
           "case": "scale",

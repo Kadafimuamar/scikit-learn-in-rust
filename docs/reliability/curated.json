@@ -1142,11 +1142,24 @@
       ],
       "module": "preprocessing",
       "name": "StandardScaler",
+      "checks": [
+        {
+          "command": "cargo xtask reference preprocessing_reference",
+          "date": "2026-12-15",
+          "options": "Default centering and scaling; four training rows, three features with one constant column, two held-out rows; means, scales and transforms within 1e-12.",
+          "report": "docs/reliability/runs/preprocessing-reference-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "standard_scaler_constant_column_matches_sklearn",
+          "version": "scikit-learn 1.10.0"
+        }
+      ],
       "source": [
         "src/preprocessing.rs"
       ],
       "tests": [
-        "tests/checkpoints.rs"
+        "tests/checkpoints.rs",
+        "benchmarks/tests/preprocessing_reference.rs"
       ],
       "theorems": [
         {

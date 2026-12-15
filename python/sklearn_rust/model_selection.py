@@ -305,7 +305,11 @@ class FixedThresholdClassifier(_Classifier, _Estimator):
 
 
 class TunedThresholdClassifierCV(_Classifier, _Estimator):
-    """Classifier that tunes the probability threshold using cross-validation."""
+    """Tune a probability threshold by averaging validation fold scores.
+
+    Explicit thresholds are scored in the supplied order; the first maximum
+    wins a tie. An integer requests interpolated, fold-specific grids.
+    """
     _params = ("estimator", "scoring", "cv", "thresholds", "refit")
 
     def __init__(self, estimator, *, scoring="balanced_accuracy", cv=None, thresholds=100, refit=True):
@@ -341,13 +345,14 @@ class TunedThresholdClassifierCV(_Classifier, _Estimator):
         automatic = isinstance(self.thresholds, numbers.Integral)
         if automatic:
             count = _integer(self.thresholds, "thresholds", 2)
+            curves = []
         else:
             grid = np.asarray(self.thresholds, dtype=np.float64)
             if grid.ndim != 1 or grid.size < 2 or not np.isfinite(grid).all():
                 raise ValueError("Expected at least two finite thresholds")
+            total = np.zeros_like(grid)
 
         # Unlike stacking, holdouts may omit rows or reuse them across folds.
-        curves = []
         for train, test in splits:
             m = copy.deepcopy(self.estimator).fit(x[train], y_arr[train])
             if len(m.classes_) != 2:
@@ -355,15 +360,22 @@ class TunedThresholdClassifierCV(_Classifier, _Estimator):
             prob = m.predict_proba(x[test])[:, 1]
             if automatic:
                 grid = np.linspace(prob.min(), prob.max(), count)
-            if np.isclose(grid[0], grid[-1]):
-                raise ValueError("Cannot optimize the decision threshold with constant predictions")
+                if np.isclose(grid[0], grid[-1]):
+                    raise ValueError("Cannot optimize the decision threshold with constant predictions")
             held_out = y_arr[test]
             scores = [score_fn(held_out, np.where(prob >= t, classes[1], classes[0])) for t in grid]
-            curves.append((grid, scores))
+            if automatic:
+                curves.append((grid, scores))
+            else:
+                # Explicit cutoffs are already aligned. Interpolating them
+                # would assume increasing order and corrupt descending grids.
+                total += scores
 
         if automatic:
             grid = np.linspace(min(g[0] for g, _ in curves), max(g[-1] for g, _ in curves), count)
-        mean = np.mean([np.interp(grid, g, scores) for g, scores in curves], axis=0)
+            mean = np.mean([np.interp(grid, g, scores) for g, scores in curves], axis=0)
+        else:
+            mean = total / len(splits)
         best = np.argmax(mean)
         self.estimator_ = copy.deepcopy(self.estimator).fit(x, y_arr) if self.refit else m
         self.classes_ = classes

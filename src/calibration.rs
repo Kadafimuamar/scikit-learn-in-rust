@@ -7,6 +7,7 @@ use crate::{
     isotonic::{IsotonicModel, IsotonicRegression, OutOfBounds},
     lbfgs, logit,
     model_selection::{Split, cross_fit},
+    reduction::roundoff,
 };
 
 #[cfg(feature = "full")]
@@ -52,12 +53,19 @@ pub struct CalibratedClassifierCV {
 
 /// Calibrated estimator(s) and their original label order (ascending).
 pub struct FittedCalibratedClassifier<F, R> {
-    models: Vec<(F, Vec<Curve>)>,
+    models: Vec<(F, CalibrationMap)>,
     response: R,
-    input: CalibrationInput,
-    method: CalibrationMethod,
     classes: Vec<usize>,
     width: usize,
+}
+
+/// A fitted mapping from classifier responses to calibrated probabilities.
+/// Use this directly when the base estimator supplies its own held-out scores.
+pub struct CalibrationMap {
+    curves: Vec<Curve>,
+    input: CalibrationInput,
+    method: CalibrationMethod,
+    classes: usize,
 }
 
 enum Curve {
@@ -84,33 +92,45 @@ impl Curve {
 
         let positives = targets.sum();
         let negatives = y.len() as f64 - positives;
+        // Store hard label minus smoothed target. Computing the positive
+        // correction directly avoids subtracting two probabilities near 1.
         targets.mapv_inplace(|v| {
             if v == 1. {
-                (positives + 1.) / (positives + 2.)
+                1. / (positives + 2.)
             } else {
-                1. / (negatives + 2.)
+                -1. / (negatives + 2.)
             }
         });
-        // Bound training scores in [-1, 1] even for large decision margins.
+        // Keep ordinary logit units. As in the reference, rescale large
+        // responses at 30; also amplify narrow spans so the slope gradient
+        // does not disappear below the optimizer's absolute tolerance.
         let lo = scores.iter().copied().fold(f64::INFINITY, f64::min);
         let hi = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         let center = lo.midpoint(hi);
-        let scale = if lo == hi {
+        let radius = (hi - center).max(center - lo);
+        let scale = if radius == 0. || (1.0..30.0).contains(&radius) {
             1.
         } else {
-            (hi - center).max(center - lo)
+            radius
         };
         let scaled = scores.mapv(|v| (v - center) / scale);
         let initial = ((positives + 1.) / (negatives + 1.)).ln();
         let solution = lbfgs::minimize(vec![0., initial], 100, 1e-10, |w, g| {
             let mut loss = 0.;
-            for (&s, &t) in scaled.iter().zip(&targets) {
+            let mut tail = 0.;
+            for (&s, &offset) in scaled.iter().zip(&targets) {
                 let z = w[0] * s + w[1];
-                let (softplus, p) = logit::binary_loss(z, 0);
-                loss += softplus - t * z;
-                g[0] += (p - t) * s;
-                g[1] += p - t;
+                let (hard_loss, gradient) = logit::binary_loss(z, usize::from(offset > 0.));
+                loss += hard_loss + offset * z;
+                let residual = gradient + offset;
+                g[0] += residual * s;
+                // Opposite margins can cancel exactly. A spurious intercept
+                // can break a 50:50 tie even if the loss is unchanged.
+                let next = g[1] + residual;
+                tail += roundoff(g[1], residual, next);
+                g[1] = next;
             }
+            g[1] += tail;
             loss
         })?;
         Ok(Self::Sigmoid {
@@ -149,7 +169,7 @@ impl CalibrationInput {
         rows: usize,
         classes: usize,
     ) -> Result<Matrix> {
-        if scores.nrows() != rows || !finite_matrix(scores.view()) {
+        if rows == 0 || scores.nrows() != rows || !finite_matrix(scores.view()) {
             return Err("expected finite responses aligned with X");
         }
         if matches!(self, Self::Probabilities)
@@ -175,10 +195,97 @@ impl CalibrationInput {
         ) {
             scores.mapv_inplace(|p| {
                 let p = p.clamp(f64::EPSILON, 1. - f64::EPSILON);
-                p.ln() - (-p).ln_1p()
+                // Match the reference logit: close to even odds avoid
+                // subtracting nearly equal logarithms or rounding p/(1-p).
+                if (0.3..=0.65).contains(&p) {
+                    let d = 2. * (p - 0.5);
+                    d.ln_1p() - (-d).ln_1p()
+                } else {
+                    (p / (1. - p)).ln()
+                }
             });
         }
         Ok(scores)
+    }
+}
+
+impl CalibrationMap {
+    /// Fit on responses from rows the base classifier did **not** train on.
+    /// `classes` lists the classifier's labels in ascending column order,
+    /// including any absent from this holdout. For binary classification a
+    /// single response column denotes the larger label.
+    pub fn fit(
+        method: CalibrationMethod,
+        input: CalibrationInput,
+        responses: Matrix,
+        y: &Labels,
+        classes: &[usize],
+    ) -> Result<Self> {
+        if classes.len() < 2 || classes.windows(2).any(|p| p[0] >= p[1]) {
+            return Err("expected at least two distinct classes in ascending order");
+        }
+        if y.iter().any(|label| classes.binary_search(label).is_err()) {
+            return Err("unknown calibration class");
+        }
+        let scores = input.prepare(method, responses, y.len(), classes.len())?;
+        Self::from_scores(method, input, &scores, y, classes)
+    }
+
+    // Pooled cross-validation has already prepared each fold's responses.
+    fn from_scores(
+        method: CalibrationMethod,
+        input: CalibrationInput,
+        scores: &Matrix,
+        y: &Labels,
+        classes: &[usize],
+    ) -> Result<Self> {
+        let labels = if classes.len() == 2 {
+            &classes[1..]
+        } else {
+            classes
+        };
+        let curves = labels
+            .iter()
+            .enumerate()
+            .map(|(j, &label)| Curve::fit(method, &scores.column(j).to_owned(), y, label))
+            .collect::<Result<_>>()?;
+        Ok(Self {
+            curves,
+            input,
+            method,
+            classes: classes.len(),
+        })
+    }
+
+    /// Apply the learned curves in training class order. For binary outputs
+    /// the first probability is the complement of the second. Multiclass
+    /// outputs are normalized per row, using a uniform row if all are zero.
+    pub fn predict_proba(&self, responses: Matrix) -> Result<Matrix> {
+        let rows = responses.nrows();
+        let scores = self
+            .input
+            .prepare(self.method, responses, rows, self.classes)?;
+        let mut probs = Matrix::zeros((rows, self.classes));
+        for (j, curve) in self.curves.iter().enumerate() {
+            let p = curve.predict(&scores.column(j).to_owned())?;
+            if self.classes == 2 {
+                for (mut row, value) in probs.rows_mut().into_iter().zip(p) {
+                    row[0] = 1. - value;
+                    row[1] = value;
+                }
+                return Ok(probs);
+            }
+            probs.column_mut(j).assign(&p);
+        }
+        for mut row in probs.rows_mut() {
+            let sum = row.sum();
+            if sum == 0. {
+                row.fill(1. / self.classes as f64);
+            } else {
+                row /= sum;
+            }
+        }
+        Ok(probs)
     }
 }
 
@@ -212,22 +319,12 @@ impl CalibratedClassifierCV {
         if classes.len() < 2 {
             return Err("calibration requires at least two classes");
         }
-        let labels = if classes.len() == 2 {
-            &classes[1..]
-        } else {
-            &classes[..]
-        };
-        let calibrate = |scores: &Matrix, actual: &Labels| -> Result<Vec<Curve>> {
-            labels
-                .iter()
-                .enumerate()
-                .map(|(j, &label)| {
-                    Curve::fit(self.method, &scores.column(j).to_owned(), actual, label)
-                })
-                .collect()
+        let calibrate = |scores: &Matrix, actual: &Labels| {
+            CalibrationMap::from_scores(self.method, self.input, scores, actual, &classes)
         };
         let mut models = Vec::new();
-        let mut pooled = (!self.ensemble).then(|| Matrix::zeros((y.len(), labels.len())));
+        let width = if classes.len() == 2 { 1 } else { classes.len() };
+        let mut pooled = (!self.ensemble).then(|| Matrix::zeros((y.len(), width)));
         let mut seen = vec![false; y.len()];
         cross_fit(
             x,
@@ -266,8 +363,6 @@ impl CalibratedClassifierCV {
         Ok(FittedCalibratedClassifier {
             models,
             response,
-            input: self.input,
-            method: self.method,
             classes,
             width: x.ncols(),
         })
@@ -283,33 +378,13 @@ impl<F, R: Fn(&F, &Matrix) -> Result<Matrix>> FittedCalibratedClassifier<F, R> {
     /// normalized per estimator; a row of all zeros becomes uniform.
     pub fn predict_proba(&self, x: &Matrix) -> Result<Matrix> {
         check(x, self.width)?;
-        let n = self.classes.len();
-        let mut total = Matrix::zeros((x.nrows(), n));
-        for (model, curves) in &self.models {
-            let scores =
-                self.input
-                    .prepare(self.method, (self.response)(model, x)?, x.nrows(), n)?;
-            let mut probs = Matrix::zeros(total.dim());
-            for (j, curve) in curves.iter().enumerate() {
-                let p = curve.predict(&scores.column(j).to_owned())?;
-                if n == 2 {
-                    probs.column_mut(0).assign(&(1. - &p));
-                    probs.column_mut(1).assign(&p);
-                } else {
-                    probs.column_mut(j).assign(&p);
-                }
+        let mut total = Matrix::zeros((x.nrows(), self.classes.len()));
+        for (model, calibration) in &self.models {
+            let responses = (self.response)(model, x)?;
+            if responses.nrows() != x.nrows() {
+                return Err("expected responses aligned with X");
             }
-            if n > 2 {
-                for mut row in probs.rows_mut() {
-                    let sum = row.sum();
-                    if sum == 0. {
-                        row.fill(1. / n as f64);
-                    } else {
-                        row /= sum;
-                    }
-                }
-            }
-            total += &probs;
+            total += &calibration.predict_proba(responses)?;
         }
         Ok(total / self.models.len() as f64)
     }
@@ -339,6 +414,48 @@ mod tests {
                 test: vec![3, 0],
             },
         ]
+    }
+
+    #[test]
+    fn symmetric_margins_keep_the_midpoint_tied_across_scales() -> Result<()> {
+        for unit in [1e-200, 1., 10., 1e200] {
+            let map = CalibrationMap::fit(
+                CalibrationMethod::Sigmoid,
+                CalibrationInput::DecisionScores,
+                array![[-3.], [-2.], [-1.], [1.], [2.], [3.]] * unit,
+                &array![7, 7, 7, 42, 42, 42],
+                &[7, 42],
+            )?;
+            let p = map.predict_proba(array![[-unit], [0.], [unit]])?;
+            assert_eq!(p.row(1), array![0.5, 0.5]);
+            assert!(p[[0, 1]] < 0.5 && p[[2, 1]] > 0.5);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn calibration_map_uses_training_classes_even_when_the_holdout_has_only_one() -> Result<()> {
+        let fit = |classes: &[usize]| {
+            CalibrationMap::fit(
+                CalibrationMethod::Sigmoid,
+                CalibrationInput::Probabilities,
+                array![[0.1], [0.9]],
+                &array![42, 42],
+                classes,
+            )
+        };
+        // Two positives, no negatives: every target is (2 + 1) / (2 + 2).
+        let map = fit(&[7, 42])?;
+        let p = map.predict_proba(array![[1., 0.], [0., 1.]])?;
+        for row in p.rows() {
+            assert!((row[1] - 0.75).abs() < 1e-12);
+            assert_eq!(row.sum(), 1.);
+        }
+        assert!(map.predict_proba(array![[0.1, 0.7]]).is_err());
+        assert!(fit(&[7, 8]).is_err());
+        assert!(fit(&[42, 7]).is_err());
+        assert!(fit(&[42, 42]).is_err());
+        Ok(())
     }
 
     #[test]

@@ -13,6 +13,7 @@ mod active;
 mod baselines;
 mod bayesian;
 mod boosting;
+mod calibration;
 mod centroid;
 mod coordinate;
 mod covariance;
@@ -294,6 +295,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<encoders::OrdinalEnc>()?;
     m.add_class::<encoders::OneHotEnc>()?;
     m.add_class::<isotonic::Isotonic>()?;
+    m.add_class::<calibration::CalibrationMap>()?;
     m.add_class::<target::TargetMeans>()?;
     m.add_class::<covariance::Moments>()?;
     m.add_class::<covariance::Covariance>()?;

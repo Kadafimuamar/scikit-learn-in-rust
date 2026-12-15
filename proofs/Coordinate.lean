@@ -358,6 +358,12 @@ theorem masked_fold (left right : List (Int × Int)) (loss : Int) :
     ((left ++ right).map (fun x => x.1*x.2)).sum := by
   simp
 
+-- For a binary label y with n held-out examples of its class, Platt's
+-- target is (n*y+1)/(n+2). Compute the hard-label loss and a signed
+-- correction instead. With z=1 and base=p this also gives the gradient.
+theorem platt_signed_offset (n y z base : Int) :
+    (n+2)*(base-y*z) + (2*y-1)*z = (n+2)*base - (n*y+1)*z := by grind
+
 -- A row carries its class, nonnegative weight, and loss (or one gradient
 -- coordinate) at fixed logits. Zero mass permits skipping these rows in
 -- the sum. It does not permit changing the number of logits.

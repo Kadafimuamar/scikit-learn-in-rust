@@ -148,6 +148,33 @@ for an explicit list. With an integer count, different folds can have
 different probability ranges, so interpolation onto a common grid is
 still needed. [Try the six permutations and the holdout checks](../tests/test_cv_splits.py).
 
+## Which rows teach the probability curve?
+
+Train a classifier on one part of the data and ask it for probabilities
+on a separate holdout. Suppose the two negative rows get `0.25` and the
+two positive rows get `0.75`. Platt scaling smooths the negative target
+to `1 / (2 + 2)` and the positive target to `(2 + 1) / (2 + 2)`. The
+reported probabilities already match those targets. The fitted sigmoid
+of the **log-odds** should therefore leave even an unseen `0.6` at `0.6`.
+Using the training counts, or fitting a regularized classifier on the
+raw probabilities, changes this answer.
+
+`CalibratedClassifierCV` fits one curve per binary fold and uses the
+complement for the other label. With more classes it fits one curve per
+class and normalizes the row before averaging across folds. Each training
+fold needs every class; the holdout can lack one. The Python wrapper
+prefers `predict_proba`, as in scikit-learn 1.10, and falls back to
+`decision_function`. Margins go straight to the curve. Isotonic calibration
+uses probabilities directly. The wrapper defaults to logistic regression;
+pass the same base classifier on both sides for a paired comparison.
+
+The [wrapper checks](../tests/test_calibration.py) exercise the example,
+reversed class columns, probabilities and margins. Rust's
+[`CalibrationMap`](../src/calibration.rs) also accepts precomputed holdout
+responses. [Lean checks the signed correction](../proofs/Coordinate.lean)
+used to evaluate the smoothed loss. Run `cargo xtask reference calibration_reference`
+for the independent Rust comparison.
+
 ## One pipeline per label column
 
 A parcel can have both a route and a bin. The route numbers and bin numbers

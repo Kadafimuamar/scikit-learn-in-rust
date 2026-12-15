@@ -1,8 +1,10 @@
 """Meta-estimators for column-wise transformations and target transformations."""
 import copy
+import numbers
 import numpy as np
 
-from ._base import _array, _Estimator, _fresh_estimator, _Regressor, _Transformer
+from ._base import (_array, _Estimator, _feature_block, _fresh_estimator, _Regressor,
+                    _stack_blocks, _Transformer)
 
 
 class ColumnTransformer(_Transformer):
@@ -10,12 +12,15 @@ class ColumnTransformer(_Transformer):
 
     Inspect ``transformers_`` for the fitted branches. Supervised encoders may
     return cross-fitted training values that differ from ``transform(X)``.
+    With a sparse branch, training density strictly below ``sparse_threshold``
+    selects CSR for training and later queries. Dense branches count as full.
     """
-    _params = ("transformers", "remainder")
+    _params = ("transformers", "remainder", "sparse_threshold")
 
-    def __init__(self, transformers, *, remainder="drop"):
+    def __init__(self, transformers, *, remainder="drop", sparse_threshold=0.3):
         self.transformers = transformers
         self.remainder = remainder
+        self.sparse_threshold = sparse_threshold
 
     @staticmethod
     def _col_indices(arr, cols):
@@ -51,6 +56,8 @@ class ColumnTransformer(_Transformer):
         return self
 
     def fit_transform(self, X, y=None):
+        if not isinstance(self.sparse_threshold, numbers.Real) or not 0 <= self.sparse_threshold <= 1:
+            raise ValueError("sparse_threshold must be between 0 and 1")
         arr = np.asarray(X)
         n_cols = arr.shape[1]
         used = set()
@@ -67,15 +74,19 @@ class ColumnTransformer(_Transformer):
                 out = sub
             else:
                 trans = _fresh_estimator(trans)
-                out = np.asarray(trans.fit_transform(sub, y))
-                if out.ndim == 1:
-                    out = out[:, None]
+                out = _feature_block(trans.fit_transform(sub, y))
             blocks.append(out)
             fitted.append((name, trans, idx))
         rem = [j for j in range(n_cols) if j not in used]
         if rem and self.remainder == "passthrough":
             blocks.append(arr[:, rem])
-        result = np.hstack(blocks) if blocks else np.empty((len(arr), 0))
+        sparse = False
+        if any(hasattr(b, "tocsr") for b in blocks):
+            stored = sum(b.nnz if hasattr(b, "tocsr") else b.size for b in blocks)
+            total = sum(b.shape[0] * b.shape[1] for b in blocks)
+            sparse = total > 0 and stored / total < self.sparse_threshold
+        result = _stack_blocks(blocks, len(arr), sparse=sparse)
+        self.sparse_output_ = sparse
         self.transformers_ = fitted
         self._remainder_cols = rem
         self.n_features_in_ = n_cols
@@ -91,13 +102,11 @@ class ColumnTransformer(_Transformer):
             if trans == "passthrough":
                 out = sub
             else:
-                out = np.asarray(trans.transform(sub))
-                if out.ndim == 1:
-                    out = out[:, None]
+                out = _feature_block(trans.transform(sub))
             blocks.append(out)
         if self._remainder_cols and self.remainder == "passthrough":
             blocks.append(arr[:, self._remainder_cols])
-        return np.hstack(blocks) if blocks else np.empty((len(arr), 0))
+        return _stack_blocks(blocks, len(arr), sparse=self.sparse_output_)
 
 
 class TransformedTargetRegressor(_Regressor, _Estimator):

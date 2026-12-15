@@ -169,6 +169,39 @@ class GradientBoostingClassifier(_Classifier, _Boosting):
             yield self._decode(scores, classes)
 
 
+def _stack_partition(splits, n):
+    """The final estimator needs exactly one held-out prediction per row."""
+    visits = np.zeros(n, dtype=np.intp)
+    checked = []
+    for train, test in splits:
+        rows = np.asarray(test)
+        if rows.dtype == bool and rows.shape == (n,):
+            rows = np.flatnonzero(rows)
+        if (rows.ndim != 1 or rows.dtype.kind not in "iu" or not rows.size
+                or rows.min() < 0 or rows.max() >= n):
+            raise ValueError("Expected a partition of valid row indices")
+        np.add.at(visits, rows, 1)
+        checked.append((np.asarray(train), rows))
+    if not checked or np.any(visits != 1):
+        raise ValueError("Stacking requires validation folds to form a partition")
+    return checked
+
+
+def _stack_predictions(model, x, classes):
+    if classes is None or not hasattr(model, "predict_proba"):
+        pred = np.asarray(model.predict(x))
+        return pred[:, None] if pred.ndim == 1 else pred
+    pred = model.predict_proba(x)
+    if np.array_equal(model.classes_, classes):
+        return pred
+    if len(model.classes_) < len(classes):
+        warnings.warn("Training fold is missing classes; their probabilities are zero.",
+                      RuntimeWarning, stacklevel=3)
+    aligned = np.zeros((len(x), len(classes)), dtype=np.float64)
+    aligned[:, np.searchsorted(classes, model.classes_)] = pred
+    return aligned
+
+
 class _Stacking(_Transformer):
     _params = ("estimators", "final_estimator", "cv")
 
@@ -184,6 +217,8 @@ class _Stacking(_Transformer):
             raise ValueError("estimators must not be empty")
         n = len(x)
         splits = _cv_splits(self.cv, x, y, classifier=is_classifier)
+        splits = _stack_partition(splits, n)
+        classes = self.classes_ if is_classifier else None
         oof_blocks = []
         self.estimators_ = []
         self.named_estimators_ = {}
@@ -191,11 +226,9 @@ class _Stacking(_Transformer):
             cols = None
             for train, test in splits:
                 m = _fresh_estimator(est).fit(x[train], y[train])
-                pred = m.predict_proba(x[test]) if (is_classifier and hasattr(m, "predict_proba")) else np.asarray(m.predict(x[test]))
-                if pred.ndim == 1:
-                    pred = pred[:, None]
+                pred = _stack_predictions(m, x[test], classes)
                 if cols is None:
-                    cols = np.zeros((n, pred.shape[1]), dtype=np.float64)
+                    cols = np.empty((n, pred.shape[1]), dtype=np.float64)
                 cols[test] = pred
             oof_blocks.append(cols)
             fitted = _fresh_estimator(est).fit(x, y)
@@ -213,13 +246,8 @@ class _Stacking(_Transformer):
 
     def transform(self, X):
         x = _array(X)
-        blocks = []
-        for m in self.estimators_:
-            pred = m.predict_proba(x) if (isinstance(self, StackingClassifier) and hasattr(m, "predict_proba")) else np.asarray(m.predict(x))
-            if pred.ndim == 1:
-                pred = pred[:, None]
-            blocks.append(pred)
-        return np.hstack(blocks)
+        classes = self.classes_ if isinstance(self, StackingClassifier) else None
+        return np.hstack([_stack_predictions(m, x, classes) for m in self.estimators_])
 
 
 class StackingRegressor(_Stacking, _Regressor):

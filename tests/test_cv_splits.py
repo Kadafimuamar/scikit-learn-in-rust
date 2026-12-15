@@ -1,3 +1,4 @@
+import itertools
 import warnings
 
 import numpy as np
@@ -208,6 +209,39 @@ def test_threshold_averages_overlapping_folds_with_equal_weight():
     assert_allclose(actual.best_score_, (1. + 2. / 3.) / 2.)
     assert actual.best_score_ == expected.best_score_
     assert actual.best_threshold_ == expected.best_threshold_
+
+
+def test_explicit_thresholds_score_the_same_candidates_in_any_order():
+    # The 1.10.0 reference also interpolates descending grids incorrectly.
+    # Count correct predictions directly, with each probability held out.
+    x = np.array([-2., -1., 1., 2., -1.5, -.5, .5, 1.5])[:, None]
+    y = np.array([0, 0, 1, 1] * 2)
+    splits = list(ref.StratifiedKFold(2).split(x, y))
+    folds = [(rust.LogisticRegression().fit(x[a], y[a]).predict_proba(x[b])[:, 1], y[b])
+             for a, b in splits]
+    for grid in itertools.permutations([.01, .5, .99]):
+        scores = [np.mean([np.mean((p >= t) == truth) for p, truth in folds]) for t in grid]
+        model = rust.TunedThresholdClassifierCV(rust.LogisticRegression(), cv=splits,
+                                                scoring="accuracy", thresholds=grid).fit(x, y)
+        assert model.best_threshold_ == grid[np.argmax(scores)] == .5
+        assert model.best_score_ == max(scores) == 1.
+
+
+def test_explicit_threshold_ties_use_caller_order_and_keep_the_selected_holdout():
+    x = np.array([-2., -1., 1., 2., -1.5, 1.5, 1.1])[:, None]
+    y = np.array([0, 0, 1, 1, 0, 1, 0])
+    cv = [(np.arange(4), np.array([4, 5, 6]))]
+    model = rust.TunedThresholdClassifierCV(rust.KNeighborsClassifier(1), cv=cv,
+                                            scoring="accuracy", refit=False)
+    for grid in ([.75, .25, .75], [.25, .75, .25]):
+        model.set_params(thresholds=grid).fit(x, y)
+        assert model.best_threshold_ == grid[0]
+        assert model.best_score_ == 2 / 3
+        assert_array_equal(model.predict(x[4:]), [0, 1, 1])
+    for invalid in [np.nan, np.inf, -np.inf]:
+        with pytest.raises(ValueError, match="finite"):
+            model.set_params(thresholds=[.1, invalid, .9]).fit(x, y)
+        assert_array_equal(model.predict(x[4:]), [0, 1, 1])
 
 
 def test_threshold_interpolates_different_probability_ranges():

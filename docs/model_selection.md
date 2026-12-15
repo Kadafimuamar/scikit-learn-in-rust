@@ -105,6 +105,20 @@ Try the [native checks](../tests/validation_plans.rs), [Python comparisons](../t
 and `cargo xtask reference selection_reference`. The reference compares
 weighted sparse Lasso paths with scikit-learn on grouped and gapped rows.
 
+## Can reversing a threshold list change the winner?
+
+Suppose the validation probabilities are 0.2 and 0.8, and only the
+second row is positive. Cutoffs `[0.99, 0.5, 0.01]` give accuracies
+`[0.5, 1, 0.5]` using `probability >= cutoff`. Reversing the list
+must still select 0.5. For an exact tie, the first maximum wins.
+
+Python `TunedThresholdClassifierCV` averages scores at each supplied
+cutoff, giving each fold equal weight. This deliberately differs from
+scikit-learn 1.10.0, whose interpolation assumes ascending cutoffs even
+for an explicit list. With an integer count, different folds can have
+different probability ranges, so interpolation onto a common grid is
+still needed. [Try the six permutations and the holdout checks](../tests/test_cv_splits.py).
+
 ## One pipeline per label column
 
 A parcel can have both a route and a bin. The route numbers and bin numbers

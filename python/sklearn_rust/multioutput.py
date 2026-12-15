@@ -29,6 +29,10 @@ class MultiOutputRegressor(_Regressor, _Estimator):
         return np.column_stack([m.predict(x) for m in self.estimators_])
 
 
+def _subset_accuracy(pred, y):
+    return float(np.mean(np.all(pred == np.asarray(y), axis=1)))
+
+
 class MultiOutputClassifier(_Estimator):
     """Multi target classification."""
     _estimator_type = "classifier"
@@ -60,7 +64,7 @@ class MultiOutputClassifier(_Estimator):
         return [m.predict_proba(x) for m in self.estimators_]
 
     def score(self, X, y):
-        return float(np.mean(np.all(self.predict(X) == np.asarray(y), axis=1)))
+        return _subset_accuracy(self.predict(X), y)
 
 
 class _ChainBase(_Estimator):
@@ -108,6 +112,9 @@ class ClassifierChain(_ChainBase):
     """A multi-label model that arranges binary classifiers into a chain."""
     _estimator_type = "classifier"
     _requires_y = True
+
+    def score(self, X, y):
+        return _subset_accuracy(self.predict(X), y)
 
 
 class RegressorChain(_ChainBase, _Regressor):

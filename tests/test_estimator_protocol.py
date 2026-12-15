@@ -10,9 +10,9 @@ from numpy.testing import assert_allclose, assert_array_equal
 import sklearn_rust as rust
 
 pytest.importorskip("sklearn")
-from sklearn import ensemble, linear_model, naive_bayes, preprocessing
+from sklearn import ensemble, linear_model, multioutput, naive_bayes, preprocessing
 from sklearn.base import get_tags
-from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_val_score
+from sklearn.model_selection import GridSearchCV, KFold, StratifiedKFold, cross_val_score
 from sklearn.utils import all_estimators
 
 REFERENCE = dict(all_estimators())
@@ -104,6 +104,19 @@ def test_tags_match_reference(name):
 def test_meta_estimators_report_inner_sparse_support(wrap):
     assert get_tags(wrap(rust.LogisticRegression())).input_tags.sparse
     assert not get_tags(wrap(rust.DecisionTreeClassifier())).input_tags.sparse
+
+
+def test_grid_search_does_not_stratify_multioutput_targets():
+    rng = np.random.default_rng(4)
+    x = rng.normal(size=(30, 3))
+    y = np.column_stack([x[:, 0] > 0, x[:, 1] > 0]).astype(int)
+    for ours, ref in ((rust.MultiOutputClassifier(rust.LogisticRegression()),
+                       multioutput.MultiOutputClassifier(rust.LogisticRegression())),
+                      (rust.ClassifierChain(rust.LogisticRegression()),
+                       multioutput.ClassifierChain(rust.LogisticRegression()))):
+        search = rust.GridSearchCV(ours, {}, cv=3).fit(x, y)
+        expected = cross_val_score(ref, x, y, cv=KFold(3))
+        assert_allclose(search.cv_results_["mean_test_score"], [expected.mean()])
 
 
 def test_cross_val_score_stratifies_classifiers():

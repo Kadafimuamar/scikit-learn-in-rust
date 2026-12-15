@@ -1,12 +1,13 @@
 #![cfg(feature = "reference")]
 
 use anyhow::Result;
-use numpy::{IntoPyArray, ToPyArray};
+use numpy::{IntoPyArray, PyReadonlyArray2, ToPyArray};
 use pyo3::{prelude::*, types::PyDict};
 use sklearn_rust::{
-    Matrix, Vector,
+    Labels, Matrix, Vector,
     feature_selection::{RFE, RFECV, SelectFromModel, SequentialFeatureSelector},
-    linear_model::{LinearModel, LinearRegression},
+    linear_model::{LinearModel, LinearRegression, LogisticModel, LogisticRegression},
+    metrics::native::accuracy_score,
 };
 
 fn compare(kind: &str) -> Result<()> {
@@ -111,4 +112,110 @@ fn select_from_model_reference() -> Result<()> {
 #[ignore]
 fn sequential_reference() -> Result<()> {
     compare("SequentialFeatureSelector")
+}
+
+// With the rows in class order, contiguous validation blocks contain a
+// single class. The input generation reproduces issue #155.
+fn ordered_binary(py: Python<'_>) -> PyResult<(Matrix, Labels)> {
+    let draws = py
+        .import("numpy.random")?
+        .call_method1("RandomState", (3,))?
+        .call_method1("standard_normal", ((20, 3),))?;
+    let mut x = draws
+        .extract::<PyReadonlyArray2<f64>>()?
+        .as_array()
+        .to_owned();
+    let y = Labels::from_shape_fn(20, |i| usize::from(i >= 10));
+    for mut row in x.rows_mut().into_iter().skip(10) {
+        row[0] += 0.9;
+        row[1] += 0.3;
+    }
+    Ok((x, y))
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn environment"]
+fn rfecv_ordered_classes() -> Result<()> {
+    Python::initialize();
+    Python::attach(|py| -> Result<()> {
+        let (x, y) = ordered_binary(py)?;
+        let estimator = py
+            .import("sklearn.linear_model")?
+            .getattr("LogisticRegression")?
+            .call0()?;
+        let reference = py
+            .import("sklearn.feature_selection")?
+            .getattr("RFECV")?
+            .call1((estimator,))?
+            .call_method1("fit", (x.to_pyarray(py), y.to_pyarray(py)))?;
+        let expected: Vec<f64> = reference
+            .getattr("cv_results_")?
+            .get_item("mean_test_score")?
+            .extract()?;
+        let native = RFECV::default()
+            .fit_classification(
+                &x,
+                &y,
+                |x, y| LogisticRegression::new().fit(x, y),
+                |m: &LogisticModel| Ok(m.weight_matrix().row(0).to_owned()),
+                |m, x, y| accuracy_score(y, &m.predict(x)?),
+            )
+            .map_err(anyhow::Error::msg)?;
+        // Fold accuracies are discrete; only the final mean can round.
+        assert_eq!(native.cv_scores.len(), expected.len());
+        assert!(
+            native
+                .cv_scores
+                .iter()
+                .zip(&expected)
+                .all(|(a, b)| (a - b).abs() < 1e-14),
+            "{:?} vs {expected:?}",
+            native.cv_scores
+        );
+        let ranks: Vec<usize> = reference.getattr("ranking_")?.extract()?;
+        assert_eq!(native.ranking, ranks);
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn environment"]
+fn sequential_ordered_classes() -> Result<()> {
+    Python::initialize();
+    Python::attach(|py| -> Result<()> {
+        let (x, y) = ordered_binary(py)?;
+        let class = py
+            .import("sklearn.feature_selection")?
+            .getattr("SequentialFeatureSelector")?;
+        for (direction, backward) in [("forward", false), ("backward", true)] {
+            for n in [1, 2] {
+                let kwargs = PyDict::new(py);
+                kwargs.set_item("direction", direction)?;
+                kwargs.set_item("n_features_to_select", n)?;
+                let estimator = py
+                    .import("sklearn.linear_model")?
+                    .getattr("LogisticRegression")?
+                    .call0()?;
+                let expected: Vec<usize> = class
+                    .call((estimator,), Some(&kwargs))?
+                    .call_method1("fit", (x.to_pyarray(py), y.to_pyarray(py)))?
+                    .call_method1("get_support", (true,))?
+                    .extract()?;
+                let native = SequentialFeatureSelector {
+                    n_features: Some(n),
+                    backward,
+                    folds: 5,
+                }
+                .fit_classification(
+                    &x,
+                    &y,
+                    |x, y| LogisticRegression::new().fit(x, y),
+                    |m, x, y| accuracy_score(y, &m.predict(x)?),
+                )
+                .map_err(anyhow::Error::msg)?;
+                assert_eq!(native.indices, expected, "{direction}, {n} features");
+            }
+        }
+        Ok(())
+    })
 }

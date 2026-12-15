@@ -22,7 +22,8 @@ pub struct RFE {
 }
 
 /// Cross-validated RFE; defaults to one minimum feature, step one and five
-/// deterministic unshuffled contiguous folds. Scores must be maximized.
+/// unshuffled folds. Use [`RFECV::fit_classification`] to stratify by label.
+/// Scores must be maximized.
 #[derive(Clone, Copy, Debug)]
 pub struct RFECV {
     pub min_features: usize,
@@ -38,8 +39,9 @@ pub struct SelectFromModel {
 }
 
 /// Greedy forward or backward cross-validated selection. Defaults to forward,
-/// half the features and five deterministic unshuffled contiguous folds.
-/// Scores must be maximized; stratification and tolerance are not supported.
+/// half the features and five unshuffled folds. Use
+/// [`SequentialFeatureSelector::fit_classification`] to stratify by label.
+/// Scores must be maximized; stopping by tolerance is not supported.
 #[derive(Clone, Copy, Debug)]
 pub struct SequentialFeatureSelector {
     pub n_features: Option<usize>,

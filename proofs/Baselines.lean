@@ -281,4 +281,17 @@ theorem stack_fold_cover (k row : Nat) (hk : 0 < k) :
   have inv := stack_fold_index k f i hf
   exact ⟨inv.1.symm, inv.2.symm⟩
 
+-- With one omission per group, slot f of the compact training block used
+-- to contain original row f+1. Advancing the omission puts row f there.
+theorem stack_swap_slot (k f i : Nat) (hf : f + 1 < k) :
+    f < k - 1 ∧
+    f + i * (k - 1) + i = f + i * k ∧
+    f + i * (k - 1) + (i + 1) = f + 1 + i * k := by
+  have size : k = k - 1 + 1 := by omega
+  have offset : i * k = i * (k - 1) + i := by
+    calc
+      i * k = i * (k - 1 + 1) := congrArg (i * ·) size
+      _ = _ := Nat.mul_succ _ _
+  omega
+
 end Baselines

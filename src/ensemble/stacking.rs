@@ -4,7 +4,7 @@ use crate::{
     Array1, Axis, Labels, Matrix, Result, Vector, check, classes, parallel::try_map_bounded,
     supervised,
 };
-use ndarray::s;
+use ndarray::{Zip, s};
 use std::num::NonZeroUsize;
 
 /// Each base regressor supplies one column to the final estimator.
@@ -51,17 +51,41 @@ impl<T> Stack<T> {
     /// training rows these differ from the out-of-fold features used to fit
     /// the final estimator.
     pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
+        self.transform_bounded(x, NonZeroUsize::MIN)
+    }
+
+    /// Evaluate independent base models in batches. The cap includes completed
+    /// blocks waiting for earlier models; columns stay in base estimator order.
+    /// Choose this separately from the training width, even after a serial fit.
+    pub fn transform_bounded(&self, x: &Matrix, width: NonZeroUsize) -> Result<Matrix> {
         check(x, self.width)?;
         let cols = self.encoding.columns;
         let mut out = Matrix::zeros((x.nrows(), cols * self.models.len()));
-        for (mut dest, model) in out.axis_chunks_iter_mut(Axis(1), cols).zip(&self.models) {
-            dest.assign(&self.encoding.predict(model, x)?);
+        if width.get() == 1 {
+            for (mut dest, model) in out.axis_chunks_iter_mut(Axis(1), cols).zip(&self.models) {
+                dest.assign(&self.encoding.predict(model, x)?);
+            }
+        } else {
+            try_map_bounded(
+                self.models.len(),
+                width,
+                |j| self.encoding.predict(&self.models[j], x),
+                |j, block| {
+                    out.slice_mut(s![.., j * cols..(j + 1) * cols])
+                        .assign(&block)
+                },
+            )?;
         }
         Ok(out)
     }
 
     pub fn predict(&self, x: &Matrix) -> Result<Array1<T>> {
-        let predictions = (self.meta)(&self.transform(x)?)?;
+        self.predict_bounded(x, NonZeroUsize::MIN)
+    }
+
+    /// Use [`Self::transform_bounded`] and apply the final estimator once.
+    pub fn predict_bounded(&self, x: &Matrix, width: NonZeroUsize) -> Result<Array1<T>> {
+        let predictions = (self.meta)(&self.transform_bounded(x, width)?)?;
         if predictions.len() != x.nrows() {
             return Err("final estimator returned wrong row count");
         }
@@ -84,13 +108,58 @@ struct Fold<T> {
 
 impl<T: Clone> Fold<T> {
     fn new(x: &Matrix, y: &Array1<T>, folds: usize, f: usize) -> Self {
-        let mut rows = Vec::with_capacity(x.nrows());
-        rows.extend((0..x.nrows()).filter(|i| i % folds != f));
-        Self {
-            x: x.select(Axis(0), &rows),
-            y: y.select(Axis(0), &rows),
-            held_out: x.slice(s![f..;folds, ..]).to_owned(),
+        let test = (x.nrows() - f).div_ceil(folds);
+        let train = x.nrows() - test;
+        let mut features = Vec::with_capacity(train * x.ncols());
+        let mut targets = Vec::with_capacity(train);
+        let mut held_out = Vec::with_capacity(test * x.ncols());
+        for (i, row) in x.rows().into_iter().enumerate() {
+            let dest = if i % folds == f {
+                &mut held_out
+            } else {
+                targets.push(y[i].clone());
+                &mut features
+            };
+            if let Some(values) = row.as_slice() {
+                dest.extend_from_slice(values);
+            } else {
+                dest.extend(row);
+            }
         }
+        Self {
+            x: Matrix::from_shape_vec((train, x.ncols()), features).unwrap(),
+            y: Array1::from_vec(targets),
+            held_out: Matrix::from_shape_vec((test, x.ncols()), held_out).unwrap(),
+        }
+    }
+
+    fn visit(
+        x: &Matrix,
+        y: &Array1<T>,
+        folds: usize,
+        mut visit: impl FnMut(usize, &Self) -> Result<()>,
+    ) -> Result<()> {
+        let mut fold = Self::new(x, y, folds, 0);
+        visit(0, &fold)?;
+        for next in 1..folds {
+            if next == x.nrows() % folds {
+                // Only here does the final partial group lose its held-out row.
+                drop(fold);
+                fold = Self::new(x, y, folds, next);
+            } else {
+                // Moving the gap in [a, _, c, d] to [a, b, _, d] changes
+                // just one training row. Swap c with b in every group.
+                let f = next - 1;
+                Zip::from(fold.x.slice_mut(s![f..;folds - 1, ..]))
+                    .and(&mut fold.held_out)
+                    .for_each(std::mem::swap);
+                fold.y
+                    .slice_mut(s![f..;folds - 1])
+                    .assign(&y.slice(s![f..;folds]));
+            }
+            visit(next, &fold)?;
+        }
+        Ok(())
     }
 
     fn predict(
@@ -132,22 +201,22 @@ fn stack<T: Clone + Sync>(
         Members::Serial(base) => {
             // Serial trainers can share local state. Keep their original call order.
             for (j, train) in base.iter().enumerate() {
-                for f in 0..folds {
-                    place(j, f, Fold::new(x, y, folds, f).predict(train, &encoding)?);
-                }
+                Fold::visit(x, y, folds, |f, fold| {
+                    place(j, f, fold.predict(train, &encoding)?);
+                    Ok(())
+                })?;
                 models.push(train(x, y)?);
             }
         }
         Members::Bounded(base, width) => {
-            for f in 0..folds {
-                let fold = Fold::new(x, y, folds, f);
+            Fold::visit(x, y, folds, |f, fold| {
                 try_map_bounded(
                     count,
                     width,
                     |j| fold.predict(&base[j], &encoding),
                     |j, block| place(j, f, block),
-                )?;
-            }
+                )
+            })?;
             try_map_bounded(
                 count,
                 width,

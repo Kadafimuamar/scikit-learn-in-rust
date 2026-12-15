@@ -49,6 +49,7 @@ struct Options {
 #[derive(Serialize, Deserialize)]
 struct Timings {
     parallel_fits: Option<NonZeroUsize>,
+    parallel_predictions: Option<NonZeroUsize>,
     fit: Phase,
     predict: Phase,
     transform: Phase,
@@ -93,15 +94,24 @@ pub fn worker() -> Result<()> {
         .map_err(Error::msg)
     })?;
     let (predict, predictions) = measure(query.nrows(), repeats, || {
-        fitted.predict(&query).map_err(Error::msg)
+        match parallel_fits {
+            None => fitted.predict(&query),
+            Some(width) => fitted.predict_bounded(&query, width),
+        }
+        .map_err(Error::msg)
     })?;
     let (transform, columns) = measure(query.nrows(), repeats, || {
-        fitted.transform(&query).map_err(Error::msg)
+        match parallel_fits {
+            None => fitted.transform(&query),
+            Some(width) => fitted.transform_bounded(&query, width),
+        }
+        .map_err(Error::msg)
     })?;
     ensure!(columns.dim() == (query.nrows(), PENALTIES.len()));
     let result = ResultRows {
         timings: Timings {
             parallel_fits,
+            parallel_predictions: parallel_fits,
             fit,
             predict,
             transform,
@@ -129,7 +139,7 @@ fn measure_worker(request: &Request, width: Option<NonZeroUsize>) -> Result<Resu
         output.status
     );
     let rows: ResultRows = serde_json::from_slice(&output.stdout)?;
-    ensure!(rows.timings.parallel_fits == width);
+    ensure!(rows.timings.parallel_fits == width && rows.timings.parallel_predictions == width);
     ensure!(
         rows.predictions.len() == request.job.test
             && rows.columns.len() == request.job.test * PENALTIES.len()
@@ -212,15 +222,9 @@ pub fn run() -> Result<()> {
     }
     let rmse =
         |values| root_mean_squared_error(&truth, &Vector::from_vec(values)).map_err(Error::msg);
+    let (refits, _) = columns.as_chunks::<{ PENALTIES.len() }>();
     let member_rmse = (0..PENALTIES.len())
-        .map(|j| {
-            rmse(
-                columns
-                    .chunks_exact(PENALTIES.len())
-                    .map(|row| row[j])
-                    .collect(),
-            )
-        })
+        .map(|j| rmse(refits.iter().map(|row| row[j]).collect()))
         .collect::<Result<Vec<_>>>()?;
     let report = serde_json::json!({
         "dataset": name, "job": request.job, "folds": FOLDS, "alphas": PENALTIES,

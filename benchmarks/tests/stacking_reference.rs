@@ -11,6 +11,8 @@ use sklearn_rust::{
 };
 use std::{cell::RefCell, num::NonZeroUsize, rc::Rc};
 
+const WIDTH: NonZeroUsize = NonZeroUsize::new(2).unwrap();
+
 fn features() -> (Matrix, Matrix) {
     let x = array![
         [-2.7, 0.4],
@@ -126,9 +128,7 @@ fn regression_fold_features_refits_and_predictions() -> PyResult<()> {
         let fit = Ridge::new(1.).fit(z, y)?;
         Ok(Box::new(move |q| fit.predict(q)))
     });
-    let fit =
-        StackingRegressor::fit_bounded(3, &base, &meta, NonZeroUsize::new(2).unwrap(), &x, &y)
-            .unwrap();
+    let fit = StackingRegressor::fit_bounded(3, &base, &meta, WIDTH, &x, &y).unwrap();
     Python::initialize();
     Python::attach(|py| {
         let (stack, held_out) = reference(py, &x, y.to_pyarray(py).as_any(), false)?;
@@ -144,11 +144,14 @@ fn regression_fold_features_refits_and_predictions() -> PyResult<()> {
         let query = q.to_pyarray(py);
         let columns = stack.call_method1("transform", (&query,))?;
         close.call(
-            (fit.transform(&q).unwrap().to_pyarray(py), columns),
+            (
+                fit.transform_bounded(&q, WIDTH).unwrap().to_pyarray(py),
+                columns,
+            ),
             Some(&tolerance),
         )?;
         let predictions = stack.call_method1("predict", (&query,))?;
-        let actual: Vector = fit.predict(&q).unwrap();
+        let actual: Vector = fit.predict_bounded(&q, WIDTH).unwrap();
         close.call((actual.to_pyarray(py), predictions), Some(&tolerance))?;
         Ok(())
     })
@@ -172,9 +175,7 @@ fn classification_hard_vote_blocks_refits_and_predictions() -> PyResult<()> {
         let fit = RidgeClassifier::default().fit(z, y)?;
         Ok(Box::new(move |q| fit.predict(q)))
     });
-    let fit =
-        StackingClassifier::fit_bounded(3, &base, &meta, NonZeroUsize::new(2).unwrap(), &x, &y)
-            .unwrap();
+    let fit = StackingClassifier::fit_bounded(3, &base, &meta, WIDTH, &x, &y).unwrap();
     Python::initialize();
     Python::attach(|py| {
         let (stack, held_out) = reference(py, &x, y.to_pyarray(py).as_any(), true)?;
@@ -185,9 +186,15 @@ fn classification_hard_vote_blocks_refits_and_predictions() -> PyResult<()> {
         let query = q.to_pyarray(py);
         let votes = stack.call_method1("transform", (&query,))?;
         let expected = encoder.call_method1("transform", (votes,))?;
-        equal.call1((fit.transform(&q).unwrap().to_pyarray(py), expected))?;
+        equal.call1((
+            fit.transform_bounded(&q, WIDTH).unwrap().to_pyarray(py),
+            expected,
+        ))?;
         let predictions = stack.call_method1("predict", (&query,))?;
-        equal.call1((fit.predict(&q).unwrap().to_pyarray(py), predictions))?;
+        equal.call1((
+            fit.predict_bounded(&q, WIDTH).unwrap().to_pyarray(py),
+            predictions,
+        ))?;
         Ok(())
     })
 }

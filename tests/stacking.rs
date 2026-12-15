@@ -44,6 +44,14 @@ fn unequal_folds_exclude_held_out_rows_then_refit_on_every_row() -> Result<()> {
             array![[127., 1127., 2127.], [127., 1127., 2127.]]
         );
         assert_eq!(fit.predict(&query)?, array![1000., 1000.]);
+        assert_eq!(
+            fit.transform_bounded(&query, cap(width))?,
+            fit.transform(&query)?
+        );
+        assert_eq!(
+            fit.predict_bounded(&query, cap(width))?,
+            fit.predict(&query)?
+        );
         assert!(fit.transform(&Matrix::ones((2, 2))).is_err());
     }
     Ok(())
@@ -78,6 +86,44 @@ fn serial_trainers_keep_local_state_and_member_first_call_order() -> Result<()> 
 }
 
 #[test]
+fn strided_inputs_match_independent_splits_for_every_remainder() -> Result<()> {
+    for n in 2..=17 {
+        let x = Matrix::from_shape_fn((3, n), |(j, i)| (100 * j + i) as f64).reversed_axes();
+        let y = Vector::from_iter((0..n).map(|i| i as f64)).slice_move(ndarray::s![..;-1]);
+        for folds in 2..=n {
+            let calls = std::cell::Cell::new(0);
+            let model = StackingRegressor {
+                folds,
+                base: vec![Box::new(move |train, targets| {
+                    let f = calls.get();
+                    calls.set(f + 1);
+                    let rows: Vec<_> = (0..n).filter(|i| i % folds != f).collect();
+                    assert_eq!(train.nrows(), rows.len());
+                    for (j, &i) in rows.iter().enumerate() {
+                        assert_eq!(
+                            train.row(j),
+                            array![i as f64, (100 + i) as f64, (200 + i) as f64]
+                        );
+                        assert_eq!(targets[j], (n - 1 - i) as f64);
+                    }
+                    Ok(Box::new(move |q| {
+                        let held = (f..n).step_by(folds).map(|i| i as f64);
+                        assert_eq!(q.column(0), Vector::from_iter(held));
+                        Ok(q.column(0).to_owned())
+                    }))
+                })],
+                final_estimator: Box::new(move |z, _| {
+                    assert_eq!(z.column(0), Vector::from_iter((0..n).map(|i| i as f64)));
+                    Ok(Box::new(|q| Ok(q.column(0).to_owned())))
+                }),
+            };
+            model.fit(&x, &y)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn hard_votes_use_one_block_per_member_in_sorted_class_order() -> Result<()> {
     let x = array![[5.], [0.], [4.], [1.], [2.], [3.]];
     let y = array![40, 7, 40, 7, 12, 12];
@@ -100,6 +146,8 @@ fn hard_votes_use_one_block_per_member_in_sorted_class_order() -> Result<()> {
     let q = array![[2.5]];
     assert_eq!(fit.transform(&q)?, array![[0., 0., 1., 1., 0., 0.]]);
     assert_eq!(fit.predict(&q)?, array![12]);
+    assert_eq!(fit.transform_bounded(&q, cap(2))?, fit.transform(&q)?);
+    assert_eq!(fit.predict_bounded(&q, cap(2))?, fit.predict(&q)?);
     assert_eq!(
         StackingClassifier::fit_bounded(2, &[always(8)], &meta, cap(1), &x, &y).err(),
         Some("unknown class prediction")
@@ -148,5 +196,33 @@ fn refit_and_final_prediction_lengths_are_checked_at_inference() -> Result<()> {
     assert!(fit.transform(&x).is_err());
     let fit = StackingRegressor::fit_bounded(2, &[tagged(0.)], &meta, cap(1), &x, &y)?;
     assert!(fit.predict(&x).is_err());
+    Ok(())
+}
+
+#[test]
+fn inference_returns_the_first_error_and_skips_later_batches() -> Result<()> {
+    let x = array![[1.], [2.], [3.]];
+    let y = array![1., 2., 3.];
+    let base = (0..3)
+        .map(|j| -> Trainer<f64> {
+            Box::new(move |x, y| {
+                if x.nrows() < 3 {
+                    return tagged(0.)(x, y);
+                }
+                Ok(Box::new(move |_| match j {
+                    0 => Err("first"),
+                    1 => Err("second"),
+                    _ => panic!("later member should not run"),
+                }))
+            })
+        })
+        .collect();
+    let fit = StackingRegressor {
+        folds: 2,
+        base,
+        final_estimator: Box::new(|_, _| Ok(Box::new(|_| panic!("no valid features")))),
+    }
+    .fit(&x, &y)?;
+    assert_eq!(fit.predict_bounded(&x, cap(2)), Err("first"));
     Ok(())
 }

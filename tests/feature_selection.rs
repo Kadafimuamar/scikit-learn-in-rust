@@ -232,3 +232,26 @@ fn percentile_interpolation_can_create_an_endpoint_tie() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn narrow_top_k_keeps_late_ties_and_replaces_a_full_shortlist() -> Result<()> {
+    let top = |scores: Vector| {
+        let p = Vector::ones(scores.len());
+        GenericUnivariateSelect::KBest(10)
+            .select(scores, p)
+            .map(|s| s.indices)
+    };
+    for n in [639, 640, 641, 4097] {
+        // The reverse scan repeatedly replaces all its candidates.
+        let descending = Vector::from_shape_fn(n, |i| (n - i) as f64);
+        assert_eq!(top(descending)?, (0..10).collect::<Vec<_>>());
+        let zero = Vector::from_shape_fn(n, |i| if i % 2 == 0 { 0. } else { -0. });
+        assert_eq!(top(zero)?, (n - 10..n).collect::<Vec<_>>());
+        let mut missing = Vector::from_elem(n, f64::NEG_INFINITY);
+        missing[2] = f64::NAN;
+        missing[3] = f64::MIN;
+        let expected: Vec<_> = [2, 3].into_iter().chain(n - 8..n).collect();
+        assert_eq!(top(missing)?, expected);
+    }
+    Ok(())
+}

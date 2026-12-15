@@ -47,24 +47,60 @@ fn k_best(scores: &Vector, k: usize) -> Vec<usize> {
     if k >= scores.len() {
         return (0..scores.len()).collect();
     }
-    // The tail of a stable ascending sort prefers *later* ties. Count
-    // the tied values on the discarded side of the partition, then skip
-    // that many in feature order. Numeric equality ties +0 and -0.
-    let (cutoff, mut skip) = {
+    if k <= scores.len() / 64 {
+        return shortlist(scores, k);
+    }
+    // Count how many tied features are on the retained side of the
+    // partition. Scan from the end to prefer the later columns.
+    let (cutoff, mut remaining) = {
         let mut values: Vec<_> = scores.iter().copied().map(clean).collect();
-        let (lower, cutoff, _) = values.select_nth_unstable_by(scores.len() - k, f64::total_cmp);
-        (*cutoff, lower.iter().filter(|&&v| v == *cutoff).count())
+        let (_, cutoff, upper) = values.select_nth_unstable_by(scores.len() - k, f64::total_cmp);
+        (*cutoff, 1 + upper.iter().filter(|&&v| v == *cutoff).count())
     };
     let mut indices = Vec::with_capacity(k);
-    for (i, &value) in scores.iter().enumerate() {
+    for (i, &value) in scores.iter().enumerate().rev() {
         let v = clean(value);
-        if v == cutoff && skip > 0 {
-            skip -= 1;
-        } else if v >= cutoff {
+        if v > cutoff {
             indices.push(i);
+        } else if v == cutoff && remaining > 0 {
+            indices.push(i);
+            remaining -= 1;
         }
     }
+    indices.reverse();
     indices
+}
+
+// For a narrow selection, keep at most 2k candidates. After each
+// partition, a score at or below the current kth best cannot displace
+// the k later columns we already saw, including on signed-zero ties.
+fn shortlist(scores: &Vector, k: usize) -> Vec<usize> {
+    let trim = |ids: &mut Vec<usize>| {
+        let (_, &mut last, _) = ids.select_nth_unstable_by(k - 1, |&i, &j| {
+            clean(scores[j])
+                .partial_cmp(&clean(scores[i]))
+                .unwrap()
+                .then(j.cmp(&i))
+        });
+        ids.truncate(k);
+        clean(scores[last])
+    };
+    let start = scores.len() - 2 * k;
+    let mut ids: Vec<_> = (start..scores.len()).collect();
+    let mut cutoff = trim(&mut ids);
+    for i in (0..start).rev() {
+        if clean(scores[i]) > cutoff {
+            ids.push(i);
+            if ids.len() == 2 * k {
+                cutoff = trim(&mut ids);
+            }
+        }
+    }
+    if ids.len() > k {
+        trim(&mut ids);
+    }
+    ids.sort_unstable();
+    ids
 }
 
 fn percentile(scores: &Vector, q: f64) -> Vec<usize> {

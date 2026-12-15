@@ -1176,6 +1176,20 @@ theorem top_k_ties (rows lo hi : List Int) (pivot : Int) (k : Nat)
   simp [List.filter_append, low, high]
   omega
 
+-- A right-to-left scan already holds k later features at least as
+-- strong as the bound. All k outrank an earlier candidate at or below
+-- that bound, including exact ties under the stable top-k rule.
+theorem top_k_prune (later : List (Int × Nat)) (score bound : Int) (i k : Nat)
+    (size : later.length = k) (weak : score ≤ bound)
+    (known : ∀ r ∈ later, bound ≤ r.1 ∧ i < r.2) :
+    (later.filter (fun r => decide (score < r.1 ∨ (score = r.1 ∧ i < r.2)))).length = k := by
+  rw [← size]
+  apply List.length_filter_eq_length_iff.mpr
+  intro r hr
+  have := known r hr
+  apply decide_eq_true
+  omega
+
 -- The pairs need not have the same order after sorting on each endpoint.
 theorem rank_mono {Row : Type} (rows : List Row) (f g : Row → Int) (k : Nat)
     (le : ∀ r ∈ rows, f r ≤ g r) (x y : Int)

@@ -24,10 +24,23 @@ fn compare(scores: Vector, rule: GenericUnivariateSelect) -> Result<()> {
         };
         let reference = module.getattr(class)?.call((), Some(&opts))?;
         reference.setattr("scores_", scores.to_pyarray(py))?;
-        let expected: Vec<usize> = reference
-            .call_method1("get_support", (true,))?
-            .call_method0("tolist")?
-            .extract()?;
+        // Interpolating infinities can intentionally produce a NaN
+        // cutoff. Silence just NumPy's invalid operation in that case.
+        let support = if class == "SelectPercentile" && scores.iter().any(|v| v.is_infinite()) {
+            let opts = PyDict::new(py);
+            opts.set_item("invalid", "ignore")?;
+            let ctx = py
+                .import("numpy")?
+                .getattr("errstate")?
+                .call((), Some(&opts))?;
+            ctx.call_method0("__enter__")?;
+            let result = reference.call_method1("get_support", (true,));
+            ctx.call_method1("__exit__", (py.None(), py.None(), py.None()))?;
+            result?
+        } else {
+            reference.call_method1("get_support", (true,))?
+        };
+        let expected: Vec<usize> = support.call_method0("tolist")?.extract()?;
         let p = Vector::ones(scores.len());
         let fit = rule.select(scores, p).map_err(Error::msg)?;
         assert_eq!(fit.indices, expected, "{rule:?}: {:?}", fit.scores);
@@ -91,7 +104,14 @@ fn families() -> Vec<Vector> {
 #[ignore = "requires the pinned scikit-learn reference environment"]
 fn stable_top_k_on_repeated_and_nonfinite_scores() -> Result<()> {
     for scores in families() {
-        for k in [0, 1, scores.len() / 2, scores.len() - 1, scores.len()] {
+        for k in [
+            0,
+            1,
+            10.min(scores.len()),
+            scores.len() / 2,
+            scores.len() - 1,
+            scores.len(),
+        ] {
             compare(scores.clone(), GenericUnivariateSelect::KBest(k))?;
         }
     }

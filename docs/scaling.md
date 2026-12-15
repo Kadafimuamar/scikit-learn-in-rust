@@ -46,6 +46,52 @@ cargo xtask benchmark scale --train-rows 2000000 --threads 4 --repeats 11
 RAYON_NUM_THREADS=1 cargo run --release --locked --example online_scaler
 ```
 
+### How much does the precision check cost?
+
+The first fix made a borrowed eight-feature update slower: **25.65 →
+38.17 ns/row** across 24 alternating process pairs. The transform checked
+all its answers before writing any of them. That kept a rejected row
+from damaging the caller’s buffer, but calculated every divisor twice.
+
+There is a cheaper check. The smallest positive `f64` is `2⁻¹⁰⁷⁴`.
+Every valid divisor is at least its square root, `2⁻⁵³⁷`. If every
+centered reading has magnitude at most `f64::MAX × 2⁻⁵³⁷`, no division
+can overflow. The fast path checks this bound, then calculates the scores
+once. For larger values it checks the actual divisions first. The
+[boundary test](../tests/online_scaler.rs) accepts the last finite result
+and rejects the next representable input in both directions.
+
+Dense fits also avoid a complete preliminary scan. A nonfinite input
+necessarily spoils a chunk mean; failed fits rescan to distinguish bad
+data from overflow on finite values. The owned matrix transform now
+centers and divides as it writes the output, without a preliminary copy.
+A one-row `partial_fit` uses the same update as `partial_fit_one`.
+
+Compare `fd90e3e` and `d75afe2` on the same data. Each pair uses fresh
+processes; alternate which build runs first. The table gives the median
+of each build’s process medians, then the median of **within-pair** ratios.
+
+| Work | Original | With precision check and optimizations | Ratio | Faster pairs |
+|---|---:|---:|---:|---:|
+| Fit 2,000,000 × 16 | 8.475 ms | 5.113 ms | 1.65× | 8/8 |
+| Transform 50,000 × 16 | 0.2325 ms | 0.1314 ms | 1.80× | 8/8 |
+| One-row matrix transform + update | 124.29 ns/row | 45.50 ns/row | 2.74× | 24/24 |
+| Borrowed transform + update | 25.43 ns/row | 18.75 ns/row | 1.36× | 24/24 |
+
+The first two rows use four threads and 11 timed calls per process.
+Median peak RSS rose slightly: 251.52 → 251.59 MiB for fitting and
+264.01 → 264.09 MiB for transforming. Extra RSS was 0.60 → 0.68 and
+6.14 → 6.19 MiB respectively. All 800,000 held-out values were
+bit-identical across Rust builds. The maximum absolute difference from
+scikit-learn was `1.97e-12` in both the [original](reliability/runs/scale-2m-before.json)
+and [optimized](reliability/runs/scale-2m-after.json) comparisons.
+
+The stream uses one thread and eight timed replays of 8,192 × 8 per
+process, with eight additional borrowed-versus-borrowed controls. On the
+optimized build the 192 control ratios had median 1.0003 and middle half
+0.9972–1.0071. The [raw pairs](profiles/scale-matched.json) also retain
+the slower precision-only build (`348b070`) and executable hashes.
+
 ## Does scanning eight queries at once change the nearest neighbors?
 
 Compare `83d1363` and `74cd8c6` in separate builds, back to back per case:

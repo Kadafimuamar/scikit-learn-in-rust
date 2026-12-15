@@ -8091,6 +8091,71 @@
         },
         {
           "case": "scale",
+          "revision": "d75afe2",
+          "model": "StandardScaler",
+          "dataset": "Sensor calibration",
+          "train": 2000000,
+          "test": 50000,
+          "features": 16,
+          "seed": 42,
+          "threads": 4,
+          "repeats": 11,
+          "train_prefix": 2000000,
+          "batch_rows": null,
+          "average": null,
+          "fetch": null,
+          "options": "Center and scale, transform held-out rows",
+          "prepare_ms": null,
+          "rust": {
+            "fit": {
+              "median_ms": 5.342625,
+              "peak_mib": 251.390625,
+              "extra_mib": 0.609375
+            },
+            "inference": {
+              "median_ms": 0.127542,
+              "peak_mib": 263.9375,
+              "extra_mib": 6.1875
+            }
+          },
+          "python": {
+            "fit": {
+              "median_ms": 79.747084,
+              "peak_mib": 622.296875,
+              "extra_mib": 274.78125
+            },
+            "inference": {
+              "median_ms": 0.766083,
+              "peak_mib": 634.5625,
+              "extra_mib": 6.125
+            }
+          },
+          "scores": [
+            {
+              "name": "Max |mean|",
+              "higher_is_better": false,
+              "rust": 0.007352738685909558,
+              "python": 0.007352738685848132,
+              "dummy": null
+            },
+            {
+              "name": "Max |std − 1|",
+              "higher_is_better": false,
+              "rust": 0.005838247889052406,
+              "python": 0.005838247889049297,
+              "dummy": null
+            }
+          ],
+          "output_gap_name": "Max absolute gap",
+          "output_gap": 1.965538842796377e-12,
+          "date": "2026-12-15",
+          "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+          "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+          "report": "docs/reliability/runs/scale-2m-after.json",
+          "command": "cargo xtask benchmark scale --seed 42 --threads 4 --repeats 11 --train-rows 2000000"
+        },
+        {
+          "case": "scale",
           "revision": "fd90e3e",
           "model": "StandardScaler",
           "dataset": "Sensor calibration",

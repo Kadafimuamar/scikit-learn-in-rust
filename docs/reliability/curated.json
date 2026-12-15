@@ -1697,6 +1697,11 @@
         },
         {
           "case": "scale",
+          "revision": "d75afe2",
+          "report": "docs/reliability/runs/scale-2m-after.json"
+        },
+        {
+          "case": "scale",
           "revision": "fd90e3e",
           "report": "docs/reliability/runs/scale-2m-before.json"
         }

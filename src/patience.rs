@@ -5,8 +5,9 @@
 /// scikit-learn's MLP (`_update_no_improvement_count`) and SGD (`_plain_sgd`)
 /// track the training loss the same way: an epoch stalls when
 /// `loss > best - tol`, any other epoch resets the count, and `best` keeps the
-/// smallest loss. A tie with `tol=0` is therefore not a stall. Each caller
-/// compares the count with its own limit.
+/// smallest loss. A tie with `tol=0` is therefore not a stall. The limits
+/// differ, so callers apply their own: upstream MLP stops when the count
+/// exceeds `n_iter_no_change`, SGD when it reaches it.
 ///
 /// Other early-stopping rules keep their own code. Histogram gradient boosting
 /// follows `_should_stop`, which compares the last `n_iter_no_change` scores

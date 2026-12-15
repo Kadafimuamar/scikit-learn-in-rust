@@ -116,7 +116,9 @@ fn stopping_and_multiclass() {
     }
     .fit(&x, &y)
     .unwrap();
-    assert_eq!(fit.loss_curve().len(), 3);
+    // Every epoch after the first stalls; scikit-learn 1.10.0 stops once
+    // three exceed `n_iter_no_change=2` (`n_iter_ == 4`).
+    assert_eq!(fit.loss_curve().len(), 4);
     assert_eq!(fit.classes(), &[2, 4, 8]);
     assert_eq!(fit.predict_proba(&x).unwrap().dim(), (3, 3));
 }

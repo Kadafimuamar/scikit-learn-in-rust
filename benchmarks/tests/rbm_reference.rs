@@ -256,3 +256,49 @@ fn mlp_flat_loss_at_zero_tolerance_runs_every_epoch() -> PyResult<()> {
         Ok(())
     })
 }
+
+// With a huge `tol` every epoch after the first stalls, so the stopping
+// epoch depends only on the patience limit, which upstream applies strictly.
+#[test]
+#[ignore]
+fn mlp_stops_after_n_iter_no_change_is_exceeded() -> PyResult<()> {
+    Python::initialize();
+    Python::attach(|py| {
+        let x = array![[-1.], [0.], [1.]];
+        let y = array![8_usize, 2, 4];
+        for patience in [1, 2, 3] {
+            let model = MLPClassifier {
+                options: MlpOptions {
+                    max_iter: 100,
+                    tol: Some(1e9),
+                    n_iter_no_change: patience,
+                    shuffle: false,
+                    ..Default::default()
+                },
+            }
+            .fit(&x, &y)
+            .unwrap();
+            let k = PyDict::new(py);
+            k.set_item("solver", "sgd")?;
+            k.set_item("learning_rate", "constant")?;
+            k.set_item("learning_rate_init", 0.001)?;
+            k.set_item("momentum", 0.)?;
+            k.set_item("max_iter", 100)?;
+            k.set_item("tol", 1e9)?;
+            k.set_item("n_iter_no_change", patience)?;
+            k.set_item("shuffle", false)?;
+            k.set_item("random_state", 0)?;
+            let reference = py
+                .import("sklearn.neural_network")?
+                .getattr("MLPClassifier")?
+                .call((), Some(&k))?;
+            reference.call_method1(
+                "fit",
+                (x.clone().into_pyarray(py), y.clone().into_pyarray(py)),
+            )?;
+            let n_iter: usize = reference.getattr("n_iter_")?.extract()?;
+            assert_eq!(model.loss_curve().len(), n_iter, "patience {patience}");
+        }
+        Ok(())
+    })
+}

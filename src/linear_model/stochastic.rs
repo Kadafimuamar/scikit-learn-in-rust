@@ -70,7 +70,10 @@ pub struct SgdOptions {
     pub fit_intercept: bool,
     pub shuffle: bool,
     pub seed: u32,
-    /// First sample (one-based) to include in the model average.
+    /// First sample (one-based) to include in the model average. Moving
+    /// the start on continuation reweights the existing average; earlier
+    /// observations are not replayed. Turning averaging off continues
+    /// from the visible coefficients and discards the averaging buffers.
     pub average: Option<usize>,
     pub max_iter: usize,
     /// Set to `None` for a fixed number of epochs.
@@ -98,14 +101,16 @@ impl SgdOptions {
     // The sample clock also locates the start of the running average.
     // PA-I skips zero-norm rows, so its average has a different clock.
     fn check_continuation(&self, old: &Self) -> Result<()> {
-        if self.average != old.average || self.fit_intercept != old.fit_intercept {
-            return Err("changing SGD averaging or intercept layout requires a fresh fit");
+        if self.average.is_some() && old.average.is_none() {
+            return Err("enabling SGD averaging requires a fresh fit");
         }
-        if self.average.is_some()
-            && matches!(self.learning_rate, SgdRate::Pa1(_))
-                != matches!(old.learning_rate, SgdRate::Pa1(_))
-        {
-            return Err("cannot switch the averaging clock to or from PA-I");
+        if self.average.is_some() {
+            let pa = matches!(self.learning_rate, SgdRate::Pa1(_));
+            if pa != matches!(old.learning_rate, SgdRate::Pa1(_))
+                || (pa && self.average != old.average)
+            {
+                return Err("cannot change the PA-I averaging clock");
+            }
         }
         Ok(())
     }
@@ -290,8 +295,8 @@ impl SgdRegressorFit {
         self.partial_fit_with_config(x, y, w, &config)
     }
 
-    /// Run one pass with new solver settings. Keep the last iterate, sample
-    /// clock and running average. Averaging and intercept layout are fixed.
+    /// Run one pass with new solver settings. Turning off `fit_intercept`
+    /// freezes the current intercept. The sample clock keeps advancing.
     pub fn partial_fit_with_config<'a>(
         &mut self,
         x: impl Into<Features<'a>>,

@@ -198,6 +198,34 @@ def test_binary_average_preserves_pre_average_bias_across_a_rejected_update(samp
         compare(ours, expected, x[70:])
 
 
+@pytest.mark.parametrize("name", ["SGDRegressor", "SGDClassifier", "SGDOneClassSVM"])
+@pytest.mark.parametrize("start", [False, 1, 40])
+def test_change_intercept_and_averaging_without_replaying_samples(samples, name, start):
+    x, y, w = samples
+    params = dict(learning_rate="constant", eta0=.04, random_state=205, average=start)
+    if name == "SGDClassifier":
+        params.update(loss="log_loss")
+        y = (y > 0.).astype(int)
+    ours, expected = getattr(rust, name)(**params), getattr(ref, name)(**params)
+    for a, b, fit_intercept, average in [
+        (0, 17, True, start), (17, 31, False, 6), (31, 46, True, 55),
+        (46, 64, True, 55), (64, 73, False, False),
+    ]:
+        extra = dict(classes=[0, 1]) if name == "SGDClassifier" and a == 0 else {}
+        for model in (expected, ours):
+            model.set_params(fit_intercept=fit_intercept, average=average if start else False)
+            model.partial_fit(x[a:b], None if name == "SGDOneClassSVM" else y[a:b],
+                              sample_weight=w[a:b], **extra)
+        compare(ours, expected, x[73:])
+    # A model initialized without averaging has no second iterate to resume.
+    if not start:
+        with pytest.raises(AttributeError, match="_standard_coef"):
+            expected.set_params(average=True).partial_fit(x, None if name == "SGDOneClassSVM" else y)
+        with pytest.raises(ValueError, match="averaging"):
+            ours.set_params(average=True).partial_fit(x, None if name == "SGDOneClassSVM" else y)
+        assert ours.t_ == 74
+
+
 @pytest.mark.parametrize("name", ["SGDRegressor", "SGDClassifier"])
 @pytest.mark.parametrize("penalty", ["l1", "elasticnet"])
 def test_averaged_penalty_matches_reference_across_batches(samples, name, penalty):

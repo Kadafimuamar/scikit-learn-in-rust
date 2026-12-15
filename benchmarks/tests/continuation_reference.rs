@@ -7,8 +7,8 @@ use sklearn_rust::{
     Labels, Matrix, Vector,
     csr::{CsrMatrix, Features},
     linear_model::{
-        SGDClassifier, SGDRegressor, SgdBatch, SgdLoss, SgdOptions, SgdPenalty, SgdRate,
-        SgdRegressorFit,
+        SGDClassifier, SGDOneClassSVM, SGDRegressor, SgdBatch, SgdLoss, SgdOptions, SgdPenalty,
+        SgdRate, SgdRegressorFit,
     },
     naive_bayes::{BernoulliNB, CategoricalNB, ComplementNB, DiscreteOptions, MultinomialNB},
 };
@@ -222,10 +222,11 @@ fn averaged_steps_across_reconfigured_batches_and_restarts() -> PyResult<()> {
             let mut regression: Option<SgdRegressorFit> = None;
             let mut classifier = None;
             let mut rows = 0;
-            for (seed, n, ratio, eta) in [
-                (174, 17, 1., 0.04),
-                (175, 2011, 0.3, 0.01),
-                (176, 2068, 1., 0.02),
+            for (seed, n, ratio, eta, average, intercept) in [
+                (174, 17, 1., 0.04, Some(29), true),
+                (175, 2011, 0.3, 0.01, Some(29), true),
+                (176, 1024, 1., 0.02, Some(13), false),
+                (178, 1044, 0.5, 0.01, None, true),
             ] {
                 let x = features(seed, n);
                 let y = Vector::from_shape_fn(n, |i| x[[i, 0]] - 0.7 * x[[i, 4]] + 0.15);
@@ -238,7 +239,12 @@ fn averaged_steps_across_reconfigured_batches_and_restarts() -> PyResult<()> {
                 };
                 let params = PyDict::new(py);
                 params.set_item("random_state", seed)?;
-                params.set_item("average", 29)?;
+                if let Some(start) = average {
+                    params.set_item("average", start)?;
+                } else {
+                    params.set_item("average", false)?;
+                }
+                params.set_item("fit_intercept", intercept)?;
                 params.set_item("alpha", 0.003)?;
                 params.set_item("penalty", if ratio == 1. { "l1" } else { "elasticnet" })?;
                 params.set_item("l1_ratio", ratio)?;
@@ -251,7 +257,8 @@ fn averaged_steps_across_reconfigured_batches_and_restarts() -> PyResult<()> {
                 cls.call_method1("partial_fit", (&data, labels.to_pyarray(py), [0, 1]))?;
                 let options = SgdOptions {
                     seed: seed as u32,
-                    average: Some(29),
+                    average,
+                    fit_intercept: intercept,
                     alpha: 0.003,
                     penalty: SgdPenalty::ReferenceElasticNet(ratio),
                     learning_rate: SgdRate::Constant(eta),
@@ -305,5 +312,56 @@ fn averaged_steps_across_reconfigured_batches_and_restarts() -> PyResult<()> {
             }
         }
         Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires pinned scikit-learn"]
+fn one_class_freezes_offset_then_promotes_average() -> PyResult<()> {
+    let mut rng = StdRng::seed_from_u64(205);
+    let mut data = |n| Matrix::from_shape_fn((n, 9), |_| rng.random_range(-1.0..1.));
+    let (a, b, q) = (data(1024), data(3072), data(1025));
+    reference(|py| {
+        let cfg = SGDOneClassSVM {
+            nu: 0.125,
+            options: SgdOptions {
+                shuffle: false,
+                average: Some(13),
+                learning_rate: SgdRate::Constant(0.01),
+                ..Default::default()
+            },
+        };
+        let params = PyDict::new(py);
+        params.set_item("nu", cfg.nu)?;
+        params.set_item("learning_rate", "constant")?;
+        params.set_item("eta0", 0.01)?;
+        params.set_item("average", 13)?;
+        params.set_item("shuffle", false)?;
+        let model = py
+            .import("sklearn.linear_model")?
+            .getattr("SGDOneClassSVM")?
+            .call((), Some(&params))?;
+        model.call_method1("partial_fit", (a.to_pyarray(py),))?;
+        let mut fit = cfg.partial_fit(&a, None).unwrap();
+        let offset = fit.offset();
+        let mut next = cfg;
+        next.nu = 0.25;
+        next.options.fit_intercept = false;
+        next.options.average = None;
+        model.setattr("nu", next.nu)?;
+        model.setattr("fit_intercept", false)?;
+        model.setattr("average", false)?;
+        let sparse = Features::from(&b).to_csr().unwrap();
+        model.call_method1("partial_fit", (csr(py, &sparse)?,))?;
+        fit.partial_fit_with_config(&sparse, None, &next).unwrap();
+        assert_eq!(fit.offset(), offset);
+        assert_eq!(fit.samples_seen(), 4096);
+        close(&[offset], &model.getattr("offset_")?, 1e-10)?;
+        close(fit.coef(), &model.getattr("coef_")?, 1e-10)?;
+        close(
+            &fit.decision_function(&q).unwrap(),
+            &model.call_method1("decision_function", (q.to_pyarray(py),))?,
+            1e-10,
+        )
     })
 }

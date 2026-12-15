@@ -58,6 +58,67 @@ fn continue_sgd_from_the_last_iterate_while_predicting_with_the_average()
 }
 
 #[test]
+fn frozen_bias_and_deferred_average_survive_regression_restart()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut cfg = SGDRegressor {
+        options: SgdOptions {
+            penalty: SgdPenalty::None,
+            learning_rate: SgdRate::Constant(0.25),
+            shuffle: false,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let (x, y) = (array![[1.], [0.]], array![2., 4.]);
+    let mut model = cfg.partial_fit(&x, &y, None)?;
+    cfg.options.fit_intercept = false;
+    model.partial_fit_with_config(&x, &y, None, &cfg)?;
+    assert_eq!((model.coef[0], model.intercept), (0.53125, 1.375));
+    let saved = to_value(&model)?;
+    for invalid in [json!(0.), json!(null), json!(1.)] {
+        let mut bad = saved.clone();
+        bad["state"]["frozen_intercept"] = invalid;
+        assert!(from_value::<SgdRegressorFit>(bad).is_err());
+    }
+    let mut loaded: SgdRegressorFit = from_value(saved)?;
+    loaded.partial_fit_one(&[1.], 1.)?;
+    assert_eq!(loaded.intercept, 1.375);
+    cfg.options.fit_intercept = true;
+    loaded.partial_fit_with_config(&x, &y, None, &cfg)?;
+    assert!(
+        to_value(&loaded)?["state"]
+            .get("frozen_intercept")
+            .is_none()
+    );
+    assert_ne!(loaded.intercept, 1.375);
+
+    cfg.options.average = Some(1);
+    let mut fit = cfg.partial_fit(&x, &y, None)?;
+    cfg.options.average = Some(6);
+    fit.partial_fit_with_config(&x, &y, None, &cfg)?;
+    // The waiting slope buffer is hidden until the sixth sample. On that
+    // sample the pinned lazy sum adds the new slope to the old 0.5.
+    assert_eq!((fit.coef[0], fit.intercept), (0.53125, 2.0546875));
+    let mut restored: SgdRegressorFit = from_slice(&to_vec(&fit)?)?;
+    restored.partial_fit(&x, &y, None)?;
+    assert_eq!(
+        (restored.coef[0], restored.intercept),
+        (0.884765625, 2.43115234375)
+    );
+    cfg.options.average = None;
+    restored.partial_fit_with_config(&x, &y, None, &cfg)?;
+    let saved = to_vec(&restored)?;
+    cfg.options.average = Some(1);
+    assert!(
+        restored
+            .partial_fit_with_config(&x, &y, None, &cfg)
+            .is_err()
+    );
+    assert_eq!(to_vec(&restored)?, saved);
+    Ok(())
+}
+
+#[test]
 fn reject_inconsistent_sgd_state_without_relying_on_a_saved_fast_path_flag()
 -> Result<(), Box<dyn std::error::Error>> {
     let cfg = SGDRegressor {

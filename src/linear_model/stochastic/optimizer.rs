@@ -117,22 +117,32 @@ fn shuffle(order: &mut [usize], seed: u32) {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct State {
     last: LinearModel,
+    // After moving the start into the future, a previously learned buffer
+    // can exist before it is shown again. `averaged` controls visibility.
     mean: Option<LinearModel>,
     pub(super) averaged: usize,
     pub iterations: usize,
     pub stop_reason: SolverStop,
     pub seen: usize,
+    // Distinguish a frozen intercept from a corrupt nonzero bias on an
+    // estimator that never fit one. Old checkpoints need no new field.
+    #[cfg(feature = "serde")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    frozen_intercept: Option<f64>,
 }
 
 impl State {
     pub fn model(&self) -> &LinearModel {
-        self.mean.as_ref().unwrap_or(&self.last)
+        self.mean
+            .as_ref()
+            .filter(|_| self.averaged > 0)
+            .unwrap_or(&self.last)
     }
 
     // In the pinned binary wrapper, the standard intercept is only
     // written back while the average is not yet exposed to callers.
     pub(super) fn retain_standard_intercept(&mut self, previous: Option<&Self>) {
-        if self.mean.is_some() {
+        if self.averaged > 0 {
             self.last.intercept = previous.map_or(0., |s| s.last.intercept);
         }
     }
@@ -144,8 +154,16 @@ impl State {
             m.coef.len() == width
                 && m.coef.iter().all(|v| v.is_finite())
                 && m.intercept.is_finite()
-                && (cfg.fit_intercept || m.intercept == 0.)
+                && (cfg.fit_intercept || self.frozen_intercept.is_some() || m.intercept == 0.)
         };
+        if let Some(bias) = self.frozen_intercept
+            && (cfg.fit_intercept
+                || self.stop_reason != SolverStop::PartialFit
+                || self.seen < 2
+                || bias != self.last.intercept)
+        {
+            return false;
+        }
         let it = self.iterations;
         let stop_ok = match self.stop_reason {
             SolverStop::PartialFit => it == 1,
@@ -157,6 +175,10 @@ impl State {
         let limit = cfg
             .average
             .map_or(0, |start| self.seen.saturating_sub(start - 1));
+        let waiting = cfg.average.is_some_and(|start| start > self.seen)
+            && self.stop_reason == SolverStop::PartialFit
+            && self.seen > 1
+            && !matches!(cfg.learning_rate, SgdRate::Pa1(_));
         // PA-I may skip zero-norm rows. They count towards the public sample
         // clock but do not add an iterate to the running average.
         width > 0
@@ -167,7 +189,7 @@ impl State {
             && self.seen.is_multiple_of(it)
             && self.averaged <= limit
             && (matches!(cfg.learning_rate, SgdRate::Pa1(_)) || self.averaged == limit)
-            && (self.averaged > 0) == self.mean.is_some()
+            && (waiting || (self.averaged > 0) == self.mean.is_some())
             && self.mean.as_ref().is_none_or(valid)
     }
 }
@@ -481,9 +503,24 @@ impl Solver {
                 (cfg.alpha * r, cfg.alpha * (1. - r))
             }
         };
-        let raw = previous.map_or_else(|| Vector::zeros(p), |s| s.last.coef.clone());
-        let mut bias = previous.map_or(f64::from(self.one_class), |s| s.last.intercept);
-        let mut count = previous.map_or(0, |s| s.averaged);
+        // Disabling averaging promotes the visible predictor to the next
+        // iterate. Otherwise training always continues from the standard one.
+        let initial = previous.map(|s| {
+            if cfg.average.is_none() {
+                s.model()
+            } else {
+                &s.last
+            }
+        });
+        let raw = initial.map_or_else(|| Vector::zeros(p), |m| m.coef.clone());
+        let mut bias = initial.map_or(f64::from(self.one_class), |m| m.intercept);
+        let mut count = match cfg.average {
+            None => 0,
+            Some(_) if matches!(cfg.learning_rate, SgdRate::Pa1(_)) => {
+                previous.map_or(0, |s| s.averaged)
+            }
+            Some(start) => seen.saturating_sub(start - 1),
+        };
         let mean = previous.and_then(|s| s.mean.as_ref());
         let mut avg_bias = mean.map_or(0., |m| m.intercept);
         let mut w = Weights {
@@ -493,7 +530,10 @@ impl Solver {
             scale: 1.,
             sum: cfg
                 .average
-                .map(|_| mean.map_or_else(|| Vector::zeros(p), |m| &m.coef * count as f64)),
+                // The reference stores slopes in a lazy buffer with an
+                // initial divisor of one, even when a revised start is
+                // ahead of the clock. The intercept uses the online mean.
+                .map(|_| mean.map_or_else(|| Vector::zeros(p), |m| &m.coef * count.max(1) as f64)),
             pending: 0.,
             budget: 0.,
             truncation: (l1 > 0.).then(|| Vector::zeros(p)),
@@ -597,10 +637,13 @@ impl Solver {
             }
         }
         w.flush();
-        let mean = w.sum.filter(|_| count > 0).map(|sum| LinearModel {
-            coef: sum / count as f64,
-            intercept: avg_bias,
-        });
+        let mean = w
+            .sum
+            .filter(|_| count > 0 || mean.is_some())
+            .map(|sum| LinearModel {
+                coef: sum / count.max(1) as f64,
+                intercept: avg_bias,
+            });
         if mean
             .as_ref()
             .is_some_and(|m| !m.intercept.is_finite() || m.coef.iter().any(|v| !v.is_finite()))
@@ -612,6 +655,11 @@ impl Solver {
                 coef: w.raw,
                 intercept: bias,
             },
+            #[cfg(feature = "serde")]
+            frozen_intercept: (!cfg.fit_intercept
+                && previous.is_some()
+                && (bias != 0. || mean.as_ref().is_some_and(|m| m.intercept != 0.)))
+            .then_some(bias),
             mean,
             averaged: count,
             seen: seen + iterations * n,

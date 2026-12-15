@@ -7928,16 +7928,19 @@
       "status": "passed",
       "imported": true,
       "source": [
-        "src/preprocessing/standard.rs"
+        "src/preprocessing/standard.rs",
+        "src/preprocessing/standard/matrix.rs"
       ],
       "tests": [
         "tests/checkpoints.rs",
         "tests/online_scaler.rs",
+        "tests/scaler_units.rs",
         "tests/online_rebase.rs",
         "benchmarks/tests/online_scaler_reference.rs",
         "benchmarks/tests/online_rebase_reference.rs",
         "benchmarks/tests/preprocessing_reference.rs",
-        "benchmarks/tests/scaler_precision_reference.rs"
+        "benchmarks/tests/scaler_precision_reference.rs",
+        "benchmarks/tests/scaler_inverse_reference.rs"
       ],
       "theorems": [
         {
@@ -7959,6 +7962,16 @@
           "path": "proofs/Streaming.lean",
           "name": "variance_bound_sensor",
           "scope": "Exact decisions for the high-offset sensor, zero-offset control and updated sensor, measured in eighths."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "scaler_snapshot_error",
+          "scope": "The exact shift in a decoded score when the center and divisor have changed since encoding."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "scaler_round_trip",
+          "scope": "Using the same snapshot to encode and decode a rational score recovers the original reading in exact arithmetic."
         }
       ],
       "checks": [
@@ -8021,6 +8034,16 @@
           "options": "A positive sum of squares whose population variance rounds to zero. Check the unit divisor and two finite held-out transforms.",
           "command": "cargo xtask reference scaler_precision_reference",
           "report": "docs/reliability/runs/scaler-precision-2026-12-15.txt"
+        },
+        {
+          "test": "inverse_scores_and_count_follow_the_current_batch_boundary",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8,
+          "options": "Restore three independent three-feature scores after four and eight observations, including constant and near-constant measurements. Compare both storage modes and counts exactly; reject a one-column input.",
+          "command": "cargo xtask reference scaler_inverse_reference",
+          "report": "docs/reliability/runs/scaler-inverse-2026-12-15.txt"
         }
       ],
       "benchmarks": [

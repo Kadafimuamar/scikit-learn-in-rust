@@ -1684,6 +1684,29 @@ print("Divisor:", fit.scale_)
 print("Scores:", fit.transform([[0.5, m+0.5]])[0])
 fit.partial_fit(batch(4))
 print("New divisor:", fit.scale_)`
+  },
+  {
+    title: "Does a score of two always mean 14 °C?",
+    text: "Two readings, 8 and 12 °C, give a mean of 10 and a scale of 2. A reading of 14 °C scores 2. To recover the temperature, multiply the score by the scale and add the mean. Now the sensor moves to a warmer room. Decoding yesterday’s score with the updated scaler answers a different question.",
+    try: "Before running the update, predict the two decoded temperatures. Try a score of zero instead. What do the two answers tell you about the rooms?",
+    imports: "preprocessing::StandardScaler",
+    rust: `let mut live = StandardScaler::fit(&array![[8.], [12.]])?;
+let saved = live.clone();
+let score = saved.transform(&array![[14.]])?;
+live.partial_fit(&array![[18.], [22.]])?;
+for fit in [&saved, &live] {
+    let degrees = fit.inverse_transform(&score)?;
+    println!("{} readings: {:.2} °C", fit.count(), degrees[[0, 0]]);
+}`,
+    python: `from sklearn_rust import StandardScaler
+
+saved = StandardScaler().fit([[8.], [12.]])
+score = saved.transform([[14.]])
+live = StandardScaler().fit([[8.], [12.]])
+live.partial_fit([[18.], [22.]])
+for fit in (saved, live):
+    degrees = fit.inverse_transform(score)[0, 0]
+    print(f"{fit.n_samples_seen_} readings: {degrees:.2f} °C")`
   }
 ];
 

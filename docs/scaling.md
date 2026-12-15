@@ -92,6 +92,63 @@ optimized build the 192 control ratios had median 1.0003 and middle half
 0.9972–1.0071. The [raw pairs](profiles/scale-matched.json) also retain
 the slower precision-only build (`348b070`) and executable hashes.
 
+## Can a score recover the original reading?
+
+Only if you know which scaler produced it. Learn from 8 and 12 °C.
+The center is 10, the scale is 2, so 14 °C has score 2. Learn two more
+readings, 18 and 22 °C, and the center becomes 15 with scale `√29`.
+That same score now decodes to `15 + 2√29 ≈ 25.77 °C`.
+
+```rust
+let mut live = StandardScaler::fit(&array![[8.], [12.]])?;
+let saved = live.clone();
+let mut scores = saved.transform(&array![[14.]])?;
+live.partial_fit(&array![[18.], [22.]])?;
+let different = live.inverse_transform(&scores)?;
+saved.inverse_transform_inplace(&mut scores)?;
+assert_eq!(scores, array![[14.]]);
+```
+
+For a stored score `z`, changing the center from `m` to `n` and the scale
+from `s` to `t` changes the decoded value by `(n − m) + z(t − s)`.
+The [Lean proof](../proofs/Streaming.lean) gives this difference and the
+exact round trip with the same snapshot. Floating point can still round
+both operations. The [reference test](../benchmarks/tests/scaler_inverse_reference.rs)
+starts with independent scores, so two mutually cancelling bugs in
+encoding and decoding would not be enough to pass.
+
+Both [matrix operations](../src/preprocessing/standard/matrix.rs) check
+width, finite input and finite results before writing. A single column
+cannot silently become two. The optional binding exposes the accepted
+row count as `n_samples_seen_`; Rust uses `count()`. A failed update
+leaves the snapshot intact. Try **Recover the units** in the playbook.
+
+### Does reusing the matrix save time?
+
+On this run it saved memory. With 2,000,000 training rows and 50,000 × 16
+held-out values, **799,947 of 800,000** readings returned bit for bit.
+The largest error was `1.42e-14`. Both modes produced identical outputs
+in all [eight workers](profiles/scale-inverse.json).
+
+| Decode scores | Median time | Peak RSS | Extra RSS |
+|---|---:|---:|---:|
+| New matrix | 0.0830 ms | 276.20 MiB | 6.23 MiB |
+| In place | 0.0949 ms | 270.09 MiB | 0.13 MiB |
+
+Each fresh worker reset its input from identical scores outside the timer.
+The new matrix was faster in all four alternating pairs; the in-place
+mode saved about one 6.1 MiB matrix. These are four-thread medians of
+11-call medians with separate RSS warm-ups. Reproduce with
+`cargo xtask profile-scaling --train-rows 2000000 --threads 4 --repeats 11 --rounds 4`.
+
+The [forward regression check](profiles/scale-checked.json) compares
+`d75afe2` with `bc75434`. Checking large inputs in parallel brought the
+held-out transform from 0.1287 to 0.0724 ms (8/8 faster), with peak RSS
+264.09 → 264.07 MiB. Reusing a one-row matrix no longer builds a scale
+vector: 47.60 → 29.57 ns per transform and update (23/24 faster). Neither
+the borrowed row nor the training pass showed a clear change. All
+800,000 scores matched the earlier Rust build exactly.
+
 ## Does scanning eight queries at once change the nearest neighbors?
 
 Compare `83d1363` and `74cd8c6` in separate builds, back to back per case:

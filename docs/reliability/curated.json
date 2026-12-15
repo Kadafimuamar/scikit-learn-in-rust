@@ -1766,21 +1766,34 @@
           "status": "passed",
           "test": "variance_that_rounds_to_zero_uses_unit_scale",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference scaler_inverse_reference",
+          "date": "2026-12-15",
+          "options": "Restore three independent three-feature scores after four and eight observations, including constant and near-constant measurements. Compare both storage modes and counts exactly; reject a one-column input.",
+          "report": "docs/reliability/runs/scaler-inverse-2026-12-15.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "inverse_scores_and_count_follow_the_current_batch_boundary",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "preprocessing",
       "name": "StandardScaler",
       "source": [
-        "src/preprocessing/standard.rs"
+        "src/preprocessing/standard.rs",
+        "src/preprocessing/standard/matrix.rs"
       ],
       "tests": [
         "tests/checkpoints.rs",
         "tests/online_scaler.rs",
+        "tests/scaler_units.rs",
         "tests/online_rebase.rs",
         "benchmarks/tests/online_scaler_reference.rs",
         "benchmarks/tests/online_rebase_reference.rs",
         "benchmarks/tests/preprocessing_reference.rs",
-        "benchmarks/tests/scaler_precision_reference.rs"
+        "benchmarks/tests/scaler_precision_reference.rs",
+        "benchmarks/tests/scaler_inverse_reference.rs"
       ],
       "theorems": [
         {
@@ -1802,6 +1815,16 @@
           "name": "variance_bound_sensor",
           "path": "proofs/Streaming.lean",
           "scope": "Exact decisions for the high-offset sensor, zero-offset control and updated sensor, measured in eighths."
+        },
+        {
+          "name": "scaler_snapshot_error",
+          "path": "proofs/Streaming.lean",
+          "scope": "The exact shift in a decoded score when the center and divisor have changed since encoding."
+        },
+        {
+          "name": "scaler_round_trip",
+          "path": "proofs/Streaming.lean",
+          "scope": "Using the same snapshot to encode and decode a rational score recovers the original reading in exact arithmetic."
         }
       ]
     },

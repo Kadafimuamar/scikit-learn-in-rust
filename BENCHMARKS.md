@@ -35,6 +35,15 @@ To vary the **scale** experiment, pass `--train-rows` from 1,000 to
 independently of the 50,000 held-out sensor rows. Start with the
 [precision and performance checks](docs/scaling.md#when-can-a-positive-variance-give-a-divisor-of-one).
 
+For the inverse operation, run a native pair of fresh workers with a new
+output matrix and a reusable buffer. Reverse worker order on alternate
+rounds. The [round-trip check](docs/scaling.md#can-a-score-recover-the-original-reading)
+compares every held-out value and checks that the two paths agree bit for bit.
+
+```sh
+cargo xtask profile-scaling --train-rows 2000000 --threads 4 --repeats 11 --rounds 4 --output target/scale-inverse.json
+```
+
 The [Rust coordinator](benchmarks/src/main.rs) uses `uv` to provision CPython
 3.12 and the [pinned reference packages](benchmarks/requirements.txt) in
 `benchmarks/.venv/`, separate from Cargo's build cache. The first run may

@@ -361,4 +361,26 @@ theorem fold_partition (n k row : Nat) (ids : Nat → Nat)
   intro f
   simp [hr]
 
+-- Capacity of fold f when n rows have been dealt round-robin from fold 0.
+def foldQuota (n k f : Nat) := n / k + if f < n % k then 1 else 0
+
+-- A class of size m starts where the previous n rows left off. Its first
+-- m % k folds get an extra row, even if those folds wrap around zero.
+-- The resulting total is exactly the ordinary KFold allocation.
+theorem stratified_quota (n m k f : Nat) (hf : f < k) :
+    foldQuota n k f + foldQuota m k ((f + k - n % k) % k) =
+      foldQuota (n + m) k f := by
+  have hk : 0 < k := by omega
+  have hn := Nat.mod_lt n hk
+  have hm := Nat.mod_lt m hk
+  have wrap (x : Nat) (hx : x < k + k) :
+      x % k = if x < k then x else x - k := by
+    split
+    · exact Nat.mod_eq_of_lt (by omega)
+    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+  unfold foldQuota
+  rw [Nat.add_div hk, Nat.add_mod n m k,
+      wrap (n % k + m % k) (by omega), wrap (f + k - n % k) (by omega)]
+  grind
+
 end Baselines

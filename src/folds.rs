@@ -220,4 +220,32 @@ mod tests {
         );
         Ok(())
     }
+
+    #[test]
+    fn stratified_rows_match_indexing_for_strided_inputs_and_wrapped_classes() -> Result<()> {
+        use ndarray::s;
+        let base = Matrix::from_shape_fn((43, 9), |(i, j)| (100 * i + j) as f64);
+        let x = base.slice_move(s![..;-1, ..;-2]);
+        let y = Labels::from_shape_fn(86, |i| i / 2).slice_move(s![..;-2]);
+        // Several classes are smaller than a fold count, including
+        // classes whose allocation wraps back around to fold zero.
+        let labels = y.mapv(|i| if i < 13 { 42 } else { i % 9 });
+        for k in 2..=13 {
+            let plan = stratified_kfold(&labels, k)?;
+            let mut seen = vec![false; x.nrows()];
+            plan.visit(&x, &y, |split| {
+                let test = &split.indices;
+                let train: Vec<_> = (0..y.len()).filter(|i| !test.contains(i)).collect();
+                assert_eq!(split.train, x.select(crate::Axis(0), &train));
+                assert_eq!(split.targets, y.select(crate::Axis(0), &train));
+                assert_eq!(split.test, x.select(crate::Axis(0), test));
+                for &i in test {
+                    assert!(!std::mem::replace(&mut seen[i], true));
+                }
+                Ok(())
+            })?;
+            assert!(seen.into_iter().all(|v| v));
+        }
+        Ok(())
+    }
 }

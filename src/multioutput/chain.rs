@@ -3,7 +3,7 @@ use super::{
     validate,
 };
 use crate::{
-    Array1, Array2, Axis, Labels, Matrix, Result, Vector, check,
+    Array1, Array2, Axis, Labels, Matrix, Result, Vector, check, check_folds,
     metrics::native::{RegressionMetric, RegressionStats},
     mt19937::Mt19937,
     multiclass::{BinaryModel, subset_accuracy},
@@ -23,8 +23,8 @@ pub enum ChainOrder {
 
 impl ChainOrder {
     fn resolve(&self, n: usize, outputs: usize, cv: Option<usize>) -> Result<Vec<usize>> {
-        if cv.is_some_and(|k| !(2..=n).contains(&k)) {
-            return Err("require 2 <= folds <= n_samples");
+        if let Some(k) = cv {
+            check_folds(n, k)?;
         }
         match self {
             Self::Natural => Ok((0..outputs).collect()),

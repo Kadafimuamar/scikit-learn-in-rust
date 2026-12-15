@@ -1,10 +1,10 @@
 //! Block coordinate descent for sparse inverse covariance estimation.
 use super::{FittedCovariance, Precision, inverse};
-use crate::{Axis, Matrix, Result, Vector, check};
+use crate::{Axis, Matrix, Result, Vector, check, check_folds, validation_range};
 use nalgebra::DMatrix;
 use ndarray::{ArrayView2, linalg::general_mat_mul, s};
 use rayon::prelude::*;
-use std::ops::Deref;
+use std::ops::{Deref, Range};
 
 /// Penalize off-diagonal entries of the precision, leaving variances free.
 #[derive(Clone, Copy, Debug)]
@@ -276,9 +276,10 @@ impl GraphicalLassoCV {
     pub fn fit(&self, x: &Matrix) -> Result<GraphicalSelection> {
         let (n, p) = x.dim();
         check(x, p)?;
-        if p < 2 || self.cv < 2 || self.cv > n {
-            return Err("expected at least two features and 2 <= cv <= n_samples");
+        if p < 2 {
+            return Err("expected at least two features");
         }
+        check_folds(n, self.cv)?;
         let (location, s) = empirical(&[x.view()], self.solver.assume_centered);
         let (mut alphas, rounds) = match &self.alphas {
             AlphaGrid::Fixed(v) if !v.is_empty() && v.iter().all(|a| a.is_finite() && *a > 0.) => {
@@ -300,8 +301,7 @@ impl GraphicalLassoCV {
         let folds: Vec<_> = (0..self.cv)
             .into_par_iter()
             .map(|i| {
-                let bound = |k: usize| k * (n / self.cv) + k.min(n % self.cv);
-                let (start, end) = (bound(i), bound(i + 1));
+                let Range { start, end } = validation_range(n, self.cv, i);
                 let (mean, train) =
                     empirical(&[x.slice(s![..start, ..]), x.slice(s![end.., ..])], false);
                 let (test_mean, test) = empirical(&[x.slice(s![start..end, ..])], false);

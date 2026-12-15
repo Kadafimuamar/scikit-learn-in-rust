@@ -2,9 +2,11 @@ import warnings
 
 import numpy as np
 import pytest
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_allclose, assert_array_equal
 from sklearn import model_selection as ref
+from sklearn.feature_selection import SequentialFeatureSelector
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.preprocessing import TargetEncoder
 
 import sklearn_rust as rust
 from sklearn_rust.model_selection import _kfold_splits
@@ -67,3 +69,49 @@ def test_grid_search_scores_match_stratified_folds():
     expected = ref.GridSearchCV(KNeighborsClassifier(), grid, cv=4).fit(x, y)
     actual = rust.GridSearchCV(rust.KNeighborsClassifier(), grid, cv=4).fit(x, y)
     assert_array_equal(actual.cv_results_["mean_test_score"], expected.cv_results_["mean_test_score"])
+
+
+def _classes():
+    rng = np.random.RandomState(0)
+    x = rng.normal(size=(30, 3))
+    y = np.repeat([0, 1], [18, 12])
+    x[y == 1, :2] += 1.2
+    return x, y
+
+
+def test_none_and_split_lists_match_scikit_learn():
+    x, y = _classes()
+    grid = {"n_neighbors": [1, 3, 5, 7]}
+    splits = list(ref.StratifiedKFold(3).split(x, y))[::-1]
+    for cv in [None, splits]:
+        expected = ref.GridSearchCV(KNeighborsClassifier(), grid, cv=cv).fit(x, y)
+        actual = rust.GridSearchCV(rust.KNeighborsClassifier(), grid, cv=cv).fit(x, y)
+        assert_array_equal(actual.cv_results_["mean_test_score"], expected.cv_results_["mean_test_score"])
+        expected = SequentialFeatureSelector(KNeighborsClassifier(3), n_features_to_select=1, cv=cv).fit(x, y)
+        actual = rust.SequentialFeatureSelector(rust.KNeighborsClassifier(3), n_features_to_select=1, cv=cv).fit(x, y)
+        assert_array_equal(actual.support_, expected.support_)
+
+
+@pytest.mark.parametrize("make,result", [
+    (lambda cv: rust.RandomizedSearchCV(rust.KNeighborsClassifier(), {"n_neighbors": [1, 3, 5]}, n_iter=3,
+                                        random_state=0, cv=cv), lambda m, x: m.cv_results_["mean_test_score"]),
+    (lambda cv: rust.RFECV(rust.LogisticRegression(), cv=cv), lambda m, x: m.ranking_),
+    (lambda cv: rust.CalibratedClassifierCV(rust.GaussianNB(), cv=cv), lambda m, x: m.predict_proba(x)),
+    (lambda cv: rust.TunedThresholdClassifierCV(rust.GaussianNB(), cv=cv), lambda m, x: m.best_threshold_),
+    (lambda cv: rust.StackingClassifier([("nb", rust.GaussianNB())], cv=cv), lambda m, x: m.transform(x)),
+], ids=["randomized_search", "rfecv", "calibration", "threshold", "stacking"])
+def test_none_means_five_folds(make, result):
+    x, y = _classes()
+    assert_array_equal(result(make(None).fit(x, y), x), result(make(5).fit(x, y), x))
+
+
+def test_target_encoder_accepts_none_and_split_lists():
+    x = np.repeat([["a"], ["b"], ["c"]], 10, axis=0).astype(object)
+    y = np.random.RandomState(1).normal(size=30)
+    splits = list(ref.KFold(3).split(x))
+    for cv, options in [(None, {"shuffle": False}), (splits, {})]:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            expected = TargetEncoder(cv=cv, **options).fit_transform(x, y)
+        actual = rust.TargetEncoder(cv=cv, **options).fit_transform(x, y)
+        assert_allclose(actual, expected, atol=1e-12)

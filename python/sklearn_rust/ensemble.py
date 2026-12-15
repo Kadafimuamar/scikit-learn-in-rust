@@ -180,16 +180,12 @@ class _Stacking(_Transformer):
         self.cv = cv
 
     def _fit_stack(self, X, y, is_classifier):
-        from .model_selection import _kfold_splits
+        from .model_selection import _cv_splits
         x = _array(X)
         if not self.estimators:
             raise ValueError("estimators must not be empty")
         n = len(x)
-        splits = (
-            list(self.cv.split(x, y))
-            if hasattr(self.cv, "split")
-            else _kfold_splits(n, _integer(self.cv, "cv", 2), y=y, stratified=is_classifier)
-        )
+        splits = _cv_splits(self.cv, x, y, classifier=is_classifier)
         oof_blocks = []
         self.estimators_ = []
         self.named_estimators_ = {}

@@ -862,6 +862,17 @@ function signedVotes(middle) {
   };
 }
 
+function fourthRow(rate) {
+  // A row on the cut goes left. Only the two-by-two partition may split.
+  const probe=(query,position)=>position<=.5 ? 3 : 3+rate*(query<=.5 ? -3 : 6);
+  const dots=[[.25,.75],[.75,.75]];
+  return {
+    probe,height:(x,z)=>probe(x,z)/9,pitch:.66,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"RIGHT":"LEFT"} · ${fmt(probe(x,z))}`]),
+    readout:`No split: 3.00 · Two rows per leaf: ${fmt(probe(.25,.75))} and ${fmt(probe(.75,.75))}`
+  };
+}
+
 function varianceLayout(thousands) {
   const [center,variance,kept]=varianceFits[thousands/5-1];
   const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
@@ -1398,5 +1409,11 @@ export const models = [
     title:"Can a class win without a vote?",
     text:"Two models pick bins 7 and 41. The axes vary their weights from −2 to +2. The flat region shows where bin 12 wins with a score of zero, even though neither chose it. Height is the highest score. Give 12 a vote of its own with the slider. At a tie, the smaller bin number wins.",
     label:"Weight on bin 12",range:[-2,2,.25,0]
+  },
+  {
+    id:"fourth-row",name:"Histogram leaf counts",build:fourthRow,
+    title:"Can a row with zero weight unlock a split?",
+    text:"Two readings at 0 give 0, one at 1 gives 9. A fourth has weight zero. One axis moves that row from 0 to 1; the other moves the query. Height is the prediction after one tree. The flat half stays at 3. On the other half the fourth row is past 0.5, so each leaf has two rows. How does the learning rate change the step?",
+    label:"Learning rate",range:[.1,1,.1,.8]
   }
 ];

@@ -2305,6 +2305,31 @@ enc = OrdinalEncoder(
 z = enc.transform([[np.nan, np.nan]])
 print(z.tolist())  # [[-2.0, -1.0]]
 print(enc.inverse_transform(z).tolist())  # [[nan, None]]`
+  },
+  {
+    title: "Can a row with zero weight unlock a split?",
+    text: "Two readings at 0 have value 0. A reading at 1 has value 9. A fourth reading at 2 has zero weight. The tree learns one possible cut, halfway between 0 and 1. It needs at least two rows on each side. The fourth row makes the split possible, but only the 9 contributes to the right-hand mean.",
+    try: "Move the fourth reading to exactly 0.5. That puts three rows on the left. Why do both predictions become 3? Now change its target from −100 to +100.",
+    imports: "ensemble::HistGradientBoostingRegressor",
+    rust: `let x = array![[0.], [0.], [1.], [2.]];
+let y = array![0., 0., 9., -100.];
+let w = array![1., 1., 1., 0.];
+let fit = HistGradientBoostingRegressor::new()
+    .with_max_iter(1)
+    .with_learning_rate(1.)
+    .with_min_samples_leaf(2)
+    .fit_with_sample_weight(&x, &y, &w)?;
+let q = array![[0.5], [0.51]];
+println!("Cuts: {:?}", fit.bin_thresholds());
+println!("{}", fit.predict(&q)?); // [0, 9]`,
+    python: `from sklearn_rust import HistGradientBoostingRegressor
+
+x = [[0.], [0.], [1.], [2.]]
+y = [0., 0., 9., -100.]
+fit = HistGradientBoostingRegressor(
+    max_iter=1, learning_rate=1., min_samples_leaf=2,
+).fit(x, y, sample_weight=[1., 1., 1., 0.])
+print(fit.predict([[.5], [.51]]).tolist())  # [0.0, 9.0]`
   }
 ];
 

@@ -272,6 +272,19 @@
           <a href="notebooks/signed-votes.ipynb" download aria-label="Download the voting notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-fourth-row">
+        <div class="eyebrow">Histogram boosting</div>
+        <h3>Can a row with zero weight unlock a split?</h3>
+        <div class="chart" data-chart="fourth-row">
+          <img src="notebooks/fourth-row.svg" width="480" height="308" alt="The zero-weight row at 0.55 brings both leaves to two rows. The prediction steps from 0 to 9.">
+        </div>
+        <p>Slide one faulty reading past 0.5. The tree can now split, even though the reading contributes nothing to the mean.</p>
+        <div class="book-links">
+          <a href="notebooks/fourth-row.html">Read notebook →</a>
+          <a href="#models/fourth-row" data-lab="fourth-row" aria-label="Explore histogram leaf counts in 3D">3D ↗</a>
+          <a href="notebooks/fourth-row.ipynb" download aria-label="Download the histogram boosting notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -415,6 +428,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="signed-votes"><small>100</small>Count a missing vote</button>
         <button aria-pressed="false"><small>101</small>Keep a zero-weight class</button>
         <button aria-pressed="false"><small>102</small>Read two blank fields</button>
+        <button aria-pressed="false" data-model="fourth-row"><small>103</small>Count the fourth row</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

@@ -19,6 +19,7 @@ figures first. **Save animation as SVG** gives you a replay for offline use.
 | [Can an empty row have a score?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/blank-note.html) | A blank note moving closer to the principal line as the training mean changes | [blank-note.ipynb](blank-note.ipynb) |
 | [Does measuring twice halve uncertainty?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/repeat-sensor.html) | The uncertainty band of a Gaussian process as a sensor takes more readings | [repeat-sensor.ipynb](repeat-sensor.ipynb) |
 | [Can a class win without a vote?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/signed-votes.html) | Two parcels, a zero score and the difference between ignoring a vote and dropping a voter | [signed-votes.ipynb](signed-votes.ipynb) |
+| [Can a row with zero weight unlock a split?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/fourth-row.html) | A fourth sensor reading changing the row count without changing the weighted mean | [fourth-row.ipynb](fourth-row.ipynb) |
 
 ## Run in Jupyter
 

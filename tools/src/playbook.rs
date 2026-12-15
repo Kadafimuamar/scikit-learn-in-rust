@@ -1428,7 +1428,7 @@ pub fn lessons() -> Result<()> {
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
         const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits,varianceChecks,varianceFits,rfecvChecks,rfecvFits}=await import('./feature-data.js');
         const {sigmoidChecks,sigmoidFits,sensorChecks,sensorFits}=await import('./kernel-data.js');
-        const {voteChecks,voteFits}=await import('./forest-data.js');
+        const {voteChecks,voteFits,fourthChecks,fourthFits}=await import('./forest-data.js');
         const specs=[['kmeans',lloyd],['mini-batch',stream],['bisecting',divisions],
                      ['mean-shift',modes],['affinity',exemplars],['ward',wardCuts],
                      ['birch',birchTrees],['optics',prefixes],['hdbscan',strengths],['spectral',partitions],
@@ -1453,7 +1453,7 @@ pub fn lessons() -> Result<()> {
                      ['variance-layout',varianceFits,varianceChecks],
                      ['batch-loss',batchFits,batchChecks],['rfecv-step',rfecvFits,rfecvChecks],
                      ['blank-note',centeredFits,noteChecks],['repeat-sensor',sensorFits,sensorChecks],
-                     ['signed-votes',voteFits,voteChecks]];
+                     ['signed-votes',voteFits,voteChecks],['fourth-row',fourthFits,fourthChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

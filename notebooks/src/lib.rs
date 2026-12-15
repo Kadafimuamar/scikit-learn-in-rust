@@ -699,3 +699,58 @@ pub fn signed_votes(tree_weight: f64, winners: [usize; 2]) -> Chart {
         labels[winners[0]], labels[winners[1]]
     ))
 }
+
+/// One candidate cut. The hollow marker is counted but has zero weight.
+pub fn fourth_row(rows: &Matrix, cut: f64, predictions: &Vector, leaves: usize) -> Chart {
+    let mut p = Plot::default();
+    let x = |v: f64| 66. + v * 370.;
+    let y = |v: f64| 237. - v * 13.;
+    let position = rows[[3, 0]];
+    let left = rows.column(0).iter().filter(|&&v| v <= cut).count();
+    let right = rows.nrows() - left;
+    let status = if leaves == 1 { "No split" } else { "Split" };
+    p.label(
+        18.,
+        26.,
+        "start",
+        TEXT,
+        &format!("Fourth row at {position:.2}"),
+    );
+    p.label(462., 26., "end", MINT, status);
+    p.label(142., 56., "middle", TEXT, &format!("Left: {left}"));
+    p.label(360., 56., "middle", TEXT, &format!("Right: {right}"));
+    p.line((x(0.), 83.), (x(1.), 83.), GRID, 2.);
+    p.line((x(cut), 47.), (x(cut), 246.), MUTED, 1.);
+    for row in 0..3 {
+        let level = [76., 90., 83.][row];
+        p.dot(x(rows[[row, 0]]), level, 6., ORANGE);
+    }
+    // A ring leaves the filled markers visible at coincident positions.
+    write!(
+        p.0,
+        r#"<circle cx="{:.1}" cy="83" r="14" fill="none" stroke="{ORANGE}" stroke-width="2"/>"#,
+        x(position)
+    )
+    .unwrap();
+    for value in [0., 3., 9.] {
+        p.grid(y(value), &format!("{value}"));
+    }
+    let (a, b) = (predictions[0], predictions[1]);
+    p.line((x(0.), y(a)), (x(cut), y(a)), MINT, 4.);
+    p.line((x(cut), y(b)), (x(1.), y(b)), MINT, 4.);
+    p.dot(x(cut), y(a), 6., MINT);
+    for value in [0., cut, 1.] {
+        p.label(x(value), 263., "middle", MUTED, &format!("{value}"));
+    }
+    p.label(18., 293., "start", ORANGE, "Ring: weight 0");
+    p.label(
+        462.,
+        293.,
+        "end",
+        MINT,
+        &format!("Predictions: {a} and {b}"),
+    );
+    p.finish(format!(
+        "Zero-weight row at {position:.2}. The cut at {cut} puts {left} rows on the left and {right} on the right. {status}. Predictions at 0 and 1: {a} and {b}."
+    ))
+}

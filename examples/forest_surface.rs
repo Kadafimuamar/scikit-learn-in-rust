@@ -1,7 +1,10 @@
-//! Export fitted tree splits and independent signed voting probes for the playbook.
+//! Export fitted tree splits and independent ensemble probes for the playbook.
 use sklearn_rust::{
     Axis, Matrix, Result, array,
-    ensemble::{GradientBoostingRegressor, MaxFeatures, RandomForestRegressor, hard_vote_indices},
+    ensemble::{
+        GradientBoostingRegressor, HistGradientBoostingRegressor, MaxFeatures,
+        RandomForestRegressor, hard_vote_indices,
+    },
     tree::{Node, Tree},
 };
 
@@ -65,8 +68,46 @@ fn signed_votes() -> Result<()> {
     Ok(())
 }
 
+// The axes vary the query and the position of the zero-weight training
+// row. Include both sides of the inclusive cut on each axis.
+fn fourth_row() -> Result<()> {
+    let past = 0.5_f64.next_up();
+    let probes = [
+        [0.25, 0.75],
+        [0.75, 0.75],
+        [0., 0.],
+        [1., 1.],
+        [0.5, 0.5],
+        [past, 0.5],
+        [0.5, past],
+        [past, past],
+    ];
+    println!("export const fourthChecks = {probes:?};");
+    println!("export const fourthFits = [");
+    for step in 1..=10 {
+        let rate = step as f64 / 10.;
+        let tree = HistGradientBoostingRegressor::new()
+            .with_max_iter(1)
+            .with_learning_rate(rate)
+            .with_min_samples_leaf(2);
+        let mut predictions = Vec::new();
+        for [query, position] in probes {
+            let fit = tree.fit_with_sample_weight(
+                &array![[0.], [0.], [1.], [position]],
+                &array![0., 0., 9., -100.],
+                &array![1., 1., 1., 0.],
+            )?;
+            predictions.push(fit.predict(&array![[query]])?[0]);
+        }
+        println!("[{rate}, {predictions:?}],");
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     signed_votes()?;
+    fourth_row()?;
     let x = grid(8);
     let y = x.map_axis(Axis(1), |p| {
         let (u, v) = (p[0], p[1]);

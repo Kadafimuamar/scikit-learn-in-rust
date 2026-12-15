@@ -60,8 +60,11 @@ Move one sensor reading and compare two fitted lines in the
 [Can a class win without a vote?](https://dmoliveira.github.io/scikit-learn-in-rust/#models/signed-votes)
 Try giving two models negative weights in the [parcel sorting notebook](notebooks/signed-votes.ipynb).
 
+[Can a row with zero weight unlock a split?](https://dmoliveira.github.io/scikit-learn-in-rust/#models/fourth-row)
+Move a faulty sensor reading in the [histogram boosting notebook](notebooks/fourth-row.ipynb).
+
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all twelve charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all thirteen charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 

@@ -72,6 +72,18 @@ cargo run --release --locked -p sklearn-bench --example cosine -- --rows 768 --t
 cargo xtask reference cosine_reference
 ```
 
+For [false discovery control](docs/selection.md), start with the same
+two million p-values per family. The two cases vary the fraction of
+small p-values. The timer excludes score generation and copying the
+two owned vectors; the memory measurement includes those copies. Each
+worker checks its ordered indices against a full sort after timing.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example select_fdr -- --save-worker target/fdr-before
+cargo run --release --locked -p sklearn-bench --example select_fdr -- --features 2000000 --threads 1 --repeats 7 --rounds 6 --baseline target/fdr-before --output target/fdr.json
+cargo xtask reference univariate_reference
+```
+
 The [Rust coordinator](benchmarks/src/main.rs) uses `uv` to provision CPython
 3.12 and the [pinned reference packages](benchmarks/requirements.txt) in
 `benchmarks/.venv/`, separate from Cargo's build cache. The first run may

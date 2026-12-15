@@ -466,7 +466,7 @@ print(round(fit.predict_proba([[.61,.42]])[0,1], 3))  # 0.266`
   {
     title: "Which words survive a multiple-testing correction?",
     text: "Each column counts a word in six training documents. Compare the totals in the two classes with a χ² test. At α = 0.05, Bonferroni tests each word against 0.05/3 to control the chance of any false discovery. Benjamini–Hochberg targets the expected fraction of false discoveries among selected words. Learn the mask before looking at the new document.",
-    try: "The second word has p ≈ 0.0253. It misses 0.05/3 but passes the second rank’s 2 × 0.05/3. Change α to 0.03 and predict how many columns each rule will keep. In cross-validation, fit the selector again inside each training fold.",
+    try: "Two p-values pass 0.05. Count again at (0.05 / 3) × 2. The second word’s p ≈ 0.0253 still passes, so keep both. Bonferroni keeps just one. Try α = 0.03. In cross-validation, fit the selector again inside each training fold.",
     imports: "feature_selection::{chi2, SelectFdr, SelectFwe}",
     rust: `let x = array![[1.,1.,4.], [2.,2.,5.], [1.,2.,3.],
                [11.,5.,3.], [12.,4.,4.], [13.,6.,5.]];

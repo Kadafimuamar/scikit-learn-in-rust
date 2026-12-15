@@ -496,6 +496,57 @@
       ]
     },
     {
+      "module": "feature_selection",
+      "name": "SelectFdr",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs"],
+      "theorems": [
+        {
+          "name": "fdr_tighten",
+          "path": "proofs/Streaming.lean",
+          "scope": "For nondecreasing cutoffs, recounting at an upper bound on every passing rank yields a no-larger bound that still covers every passing rank."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "χ², alpha 0.05, three classes and 37 features. Compare statistics, indices, dense and sparse transforms and dense inverse on 5,003 held-out rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "step_up_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "20 families of precomputed p-values: adjacent floats at the last and interior ranks, ties, undefined tests, alpha 0 and 1 and a staircase that removes one candidate at a time.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 20,
+          "status": "passed",
+          "test": "step_up_includes_exact_ties_but_excludes_the_next_float",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectFpr",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Unadjusted χ² tests at alpha 0.05. Three classes and 37 features, dense and CSR. Compare scores, p-values, support, transforms and dense inverse on 5,003 new rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "unadjusted_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
       "checks": [
         {
           "command": "cargo xtask reference selectors_reference",
@@ -522,6 +573,23 @@
       "name": "SelectFromModel",
       "tests": [
         "benchmarks/tests/selectors_reference.rs"
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectFwe",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Bonferroni χ² tests at alpha 0.05. Compare statistics, indices, dense and sparse transforms and dense inverse on 5,003 held-out rows with 37 count features.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "bonferroni_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
       ]
     },
     {

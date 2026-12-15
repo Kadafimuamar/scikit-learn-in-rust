@@ -27,10 +27,7 @@ class _IncrementalNB(_Classifier, _Estimator):
                 raise ValueError("Classes cannot change during partial_fit")
             if self._settings() != self._trained:
                 raise ValueError("Refit after changing model parameters")
-        y = np.asarray(y)
-        if y.ndim != 1 or not np.isin(y, labels).all():
-            raise ValueError("Expected a vector of known labels")
-        codes = np.searchsorted(labels, y).astype(np.uintp, copy=False)
+        codes = self._known_labels(y, labels)
         if not hasattr(self, "_model"):
             return self._start(X, labels, codes)
         self._model.update(self._input(X), codes)

@@ -843,9 +843,6 @@ class LogisticRegressionCV(LogisticRegression):
 
     def score(self, X, y, sample_weight=None):
         model = self._fitted()
-        labels = np.asarray(y)
-        if labels.ndim != 1 or not np.isin(labels, self.classes_).all():
-            raise ValueError("Expected one known label per row")
-        codes = np.searchsorted(self.classes_, labels).astype(np.uintp)
+        codes = self._known_labels(y, self.classes_)
         w = None if sample_weight is None else _array(sample_weight)
         return model.score(_features(X), codes, self.scoring == "neg_log_loss", w)

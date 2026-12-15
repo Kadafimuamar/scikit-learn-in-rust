@@ -116,10 +116,7 @@ class SGDClassifier(_Online, _Classifier):
             known = supplied
         if known is None:
             raise ValueError("Supply classes for the first batch")
-        y = np.asarray(y)
-        if y.ndim != 1 or not np.isin(y, known).all():
-            raise ValueError("Expected a vector of known labels")
-        codes = np.searchsorted(known, y).astype(np.uintp)
+        codes = self._known_labels(y, known)
         return self._update(X, codes, sample_weight, True, known)
 
     def predict(self, X):

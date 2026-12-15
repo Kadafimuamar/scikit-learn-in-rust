@@ -1,4 +1,4 @@
-"""Estimator protocol checks against scikit-learn."""
+"""Estimator protocol checks: parameters, tags and label validation against scikit-learn."""
 import inspect
 import subprocess
 import sys
@@ -10,7 +10,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 import sklearn_rust as rust
 
 pytest.importorskip("sklearn")
-from sklearn import ensemble, linear_model, preprocessing
+from sklearn import ensemble, linear_model, naive_bayes, preprocessing
 from sklearn.base import get_tags
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_val_score
 from sklearn.utils import all_estimators
@@ -90,3 +90,25 @@ def test_stacking_grid_search_matches_reference():
         assert list(ours.cv_results_["params"]) == list(ref.cv_results_["params"])
         assert_allclose(ours.cv_results_["mean_test_score"], ref.cv_results_["mean_test_score"], rtol=1e-10)
         assert ours.best_params_ == ref.best_params_
+
+
+@pytest.mark.parametrize("fit", [
+    lambda m, x: m.fit(x, [0.5, 1.5] * 3),
+    lambda m, x: m.partial_fit(x, [0.5] * 6, classes=[0.5, 1.5]),
+    lambda m, x: m.partial_fit(x, [0, 1, 2] * 2, classes=[0, 1]),
+], ids=["continuous-fit", "continuous-classes", "unknown-label"])
+def test_gaussian_nb_rejects_labels_like_reference(fit):
+    x = np.random.default_rng(2).normal(size=(6, 2))
+    with pytest.raises(ValueError):
+        fit(naive_bayes.GaussianNB(), x)
+    with pytest.raises(ValueError):
+        fit(rust.GaussianNB(), x)
+
+
+def test_gaussian_nb_accepts_integral_float_labels():
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=(20, 2))
+    y = np.where(x[:, 0] > 0, 2.0, 1.0)
+    ours, ref = rust.GaussianNB().fit(x, y), naive_bayes.GaussianNB().fit(x, y)
+    assert_array_equal(ours.classes_, ref.classes_)
+    assert_array_equal(ours.predict(x), ref.predict(x))

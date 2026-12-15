@@ -58,9 +58,9 @@ def test_histogram_holdout_and_each_stage(kind):
 
 
 @pytest.mark.parametrize("weights", [None, "balanced", {1: 3.}])
-def test_class_weights_follow_encoded_labels_and_multiply_sample_weights(weights):
+def test_class_weights_match_reference_for_contiguous_labels(weights):
     x = np.arange(60.)[:, None]
-    y = np.repeat(["small", "large"], [20, 40])
+    y = np.repeat([1, 0], [20, 40])
     w = np.linspace(.5, 2., len(y))
     opts = dict(class_weight=weights, min_samples_leaf=2, max_iter=3, random_state=42)
     model = rust.HistGradientBoostingClassifier(**opts).fit(x, y, w)
@@ -68,9 +68,45 @@ def test_class_weights_follow_encoded_labels_and_multiply_sample_weights(weights
     assert_allclose(model.predict_proba(x), ref.predict_proba(x), rtol=1e-7)
     assert not model.do_early_stopping_
     assert model.train_score_.size == model.validation_score_.size == 0
-    for cls in (rust.HistGradientBoostingClassifier, ensemble.HistGradientBoostingClassifier):
-        with pytest.raises(ValueError, match="class_weight"):
-            cls(class_weight={"small": 3.}).fit(x, y)
+
+
+def test_partial_dictionary_weights_the_named_label_not_its_sorted_position():
+    x, y = np.arange(4.)[:, None], [1, 2, 1, 2]
+    opts = dict(max_iter=1, random_state=1)
+    model = rust.HistGradientBoostingClassifier(class_weight={1: 3.}, **opts).fit(x, y)
+    oracle = rust.HistGradientBoostingClassifier(**opts).fit(x, y, [3., 1., 3., 1.])
+    query = [[-1.], [5.]]
+    # With no possible split, label 1 owns six of the eight weight units.
+    assert_array_equal(model.classes_, [1, 2])
+    assert_allclose(model.predict_proba(query), [[.75, .25]] * 2)
+    assert_array_equal(model.predict_proba(query), oracle.predict_proba(query))
+    assert_array_equal(model.predict(query), [1, 1])
+
+
+@pytest.mark.parametrize("labels,weights", [
+    (["small", "large"], {"small": 3.}),
+    (["a", "b"], {"a": 1., "b": 2.}),
+    ([1, 2], {1: 3.}),
+    ([2, -1, 7], {2: .5, 7: 2.}),
+])
+def test_class_dictionary_multiplies_row_weights_and_rejected_refit_keeps_model(labels, weights):
+    x = np.arange(60.)[:, None]
+    y = np.repeat(labels, len(x) // len(labels))
+    w = np.linspace(.5, 2., len(y))
+    combined = w * [weights.get(label, 1.) for label in y]
+    opts = dict(min_samples_leaf=2, max_iter=3, random_state=42)
+    model = rust.HistGradientBoostingClassifier(class_weight=weights, **opts).fit(x, y, w)
+    oracle = rust.HistGradientBoostingClassifier(**opts).fit(x, y, combined)
+    ref = ensemble.HistGradientBoostingClassifier(**opts).fit(x, y, combined)
+    q = x[::3] + .25
+    assert_array_equal(model.predict_proba(q), oracle.predict_proba(q))
+    assert_allclose(model.predict_proba(q), ref.predict_proba(q), rtol=2e-7)
+    assert_array_equal(model.predict(q), ref.predict(q))
+    with pytest.raises(ValueError, match="class_weight"):
+        model.set_params(class_weight={0: 3.}).fit(x, y)
+    assert_array_equal(model.classes_, oracle.classes_)
+    assert_array_equal(model.predict_proba(q), oracle.predict_proba(q))
+    assert_array_equal(model.predict(q), oracle.predict(q))
 
 
 def test_zero_weight_changes_leaf_eligibility_but_not_its_mean():

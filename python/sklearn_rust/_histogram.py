@@ -93,7 +93,11 @@ class HistGradientBoostingRegressor(_Regressor, _Histogram):
 
 
 class HistGradientBoostingClassifier(_Classifier, _Histogram):
-    """Fit log loss on numeric features. Weights do not remove class labels."""
+    """Fit log loss on numeric features. Weights do not remove class labels.
+
+    Dictionary keys in ``class_weight`` refer to the original labels in
+    ``y``. Their factors multiply any supplied sample weights.
+    """
 
     _loss = "log_loss"
     _params = _Histogram._params + ("class_weight",)
@@ -120,10 +124,8 @@ class HistGradientBoostingClassifier(_Classifier, _Histogram):
         settings = self._settings(x)
         classes, codes = self._labels(_target(y, len(x)))
         w = _weight_vector(sample_weight, len(x), preserve_unit=True)
-        # Histogram boosting in sklearn 1.10 computes class weights *after*
-        # encoding y, so dictionary keys refer to sorted class indices.
         if self.class_weight is not None:
-            w = _class_weights(np.arange(len(classes), dtype=float), codes, self.class_weight, w)
+            w = _class_weights(classes, codes, self.class_weight, w)
         model = _native.HistBoost.classifier(x, codes, settings, w)
         self._finish(model, x)
         self.classes_ = classes

@@ -141,10 +141,18 @@ still give three trees per stage and three probability columns. A single
 observed label gives one margin and, as in scikit-learn 1.10.0, **two**
 probability columns. Every predicted label is the observed one.
 
-In this classifier the pinned reference applies `class_weight` **after**
-encoding, so a dictionary uses sorted integer codes: for labels `"large"`
-and `"small"`, `{1: 3.}` triples the weight of `"small"`. `"balanced"`
-uses label counts. The factors multiply any supplied sample weights.
+`HistGradientBoostingClassifier` uses the **original labels** as
+`class_weight` keys. For `[1, 2, 1, 2]`, `{1: 3.}` gives row weights
+`[3, 1, 3, 1]`. In a single leaf, class 1 gets `6/8` of the probability.
+`"balanced"` uses label counts. Either kind of factor multiplies any
+supplied sample weights.
+
+**Compatibility change:** scikit-learn 1.10.0 and earlier versions of this
+wrapper interpret keys as sorted class positions, which can silently give
+the extra weight to class 2 in this example. Replace positional keys with
+labels: for `["large", "small"]`, write `{"small": 3.}` instead of
+`{1: 3.}`. The [comparison](../tests/test_histogram.py) passes explicit
+row weights to the reference to check probabilities and predicted labels.
 
 `staged_predict` yields one independent result per iteration. Classifiers
 also expose `staged_predict_proba` and `staged_decision_function`. Iterators

@@ -48,6 +48,18 @@ macro_rules! classifier {
                 self.fit(x, y)
             }
         }
+        impl crate::pipeline::FitEstimator<Matrix, Labels> for $config {
+            type Fitted = $model;
+            fn fit(&self, x: &Matrix, y: &Labels) -> Result<Self::Fitted> {
+                Classifier::fit(self, x, y)
+            }
+        }
+        impl crate::pipeline::Predict<Matrix> for $model {
+            type Output = Labels;
+            fn predict(&self, x: &Matrix) -> Result<Labels> {
+                ClassifierModel::predict(self, x)
+            }
+        }
     };
 }
 

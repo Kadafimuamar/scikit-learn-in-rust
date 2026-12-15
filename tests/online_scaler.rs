@@ -88,6 +88,32 @@ fn adjacent_values_recover_their_variance_for_every_frequency_and_layout() -> Re
 }
 
 #[test]
+fn packed_and_padded_batches_agree_with_an_uneven_final_chunk() -> Result<()> {
+    for width in [2, 3, 8, 15, 16, 17, 65] {
+        let rows = 2 * (65_536 / width) + 3;
+        let padded = Matrix::from_shape_fn((rows, width + 1), |(i, j)| {
+            if j == width {
+                return f64::NAN;
+            }
+            let local = ((13 * i + 5 * j) % 97) as f64 / 97.;
+            [1e12, local, -1e12, -local][i % 4]
+        })
+        .slice_move(s![.., ..width]);
+        let packed = padded.as_standard_layout().into_owned();
+        assert!(!padded.is_standard_layout());
+        same_state(
+            &StandardScaler::fit(&packed)?,
+            &StandardScaler::fit(&padded)?,
+        );
+    }
+    // A contiguous single column has a different reduction order in ndarray.
+    let column = Matrix::from_shape_fn((8191, 1), |(i, _)| [1e16, 1., -1e16, 1.][i % 4]);
+    let expected = column.mean_axis(Axis(0)).unwrap();
+    assert_eq!(StandardScaler::fit(&column)?.mean(), &expected);
+    Ok(())
+}
+
+#[test]
 fn a_finite_correction_can_have_an_overflowing_numerator() -> Result<()> {
     let lo = 2_f64.powi(562);
     let hi = lo.next_up();

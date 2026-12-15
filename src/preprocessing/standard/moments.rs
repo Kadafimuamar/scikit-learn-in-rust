@@ -5,6 +5,28 @@ use crate::{Axis, Matrix, Result, Vector, check, check_shape};
 use ndarray::{ArrayView2, Zip};
 use rayon::prelude::*;
 
+fn column_means(x: ArrayView2<'_, f64>) -> Vector {
+    // ndarray sums a contiguous column in lanes. Keep that reduction for
+    // one feature and column-major inputs. Packed multi-feature rows use
+    // row order; add their slices without setting up a broadcast per row.
+    if x.ncols() > 1
+        && let Some(values) = x.as_slice()
+    {
+        let mut means = vec![0.; x.ncols()];
+        for row in values.chunks_exact(x.ncols()) {
+            for (sum, &v) in means.iter_mut().zip(row) {
+                *sum += v;
+            }
+        }
+        for m in &mut means {
+            *m /= x.nrows() as f64;
+        }
+        Vector::from_vec(means)
+    } else {
+        x.mean_axis(Axis(0)).unwrap()
+    }
+}
+
 fn squared_deviations(x: ArrayView2<'_, f64>, mean: &Vector) -> Vector {
     let mut m2 = Vector::zeros(x.ncols());
     for row in x.rows() {
@@ -66,7 +88,7 @@ impl StandardScaler {
         check_shape(x, x.ncols())?;
         let chunk_rows = (65_536 / x.ncols()).max(1);
         let summarize = |chunk: ArrayView2<'_, f64>| {
-            let mean = chunk.mean_axis(Axis(0)).unwrap();
+            let mean = column_means(chunk);
             Self {
                 count: chunk.nrows(),
                 m2: scatter(chunk, &mean),

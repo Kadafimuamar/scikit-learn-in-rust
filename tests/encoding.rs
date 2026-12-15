@@ -71,6 +71,48 @@ fn categorical_unknowns_and_dropped_baselines_share_a_fixed_schema() -> Result<(
 }
 
 #[test]
+fn ordinal_observed_missing_is_feature_local_and_not_an_unknown() -> Result<()> {
+    let nan = f64::NAN;
+    let x = array![[nan, 2., nan], [4., 3., nan], [4., 7., nan]];
+    let query = array![[nan, nan, nan], [4., 3., 42.]];
+    let fit = OrdinalEncoder::fit_with_missing(&x, |v| v.is_nan(), 1.)?;
+    let values: Vec<_> = fit.categories().collect();
+    assert_eq!(values[0][0], 4.);
+    assert!(values[0][1].is_nan());
+    assert_eq!(values[1], [2., 3., 7.]);
+    assert!(values[2].len() == 1 && values[2][0].is_nan());
+    assert!(fit.transform(&query).is_err());
+    let fit = fit.with_unknown_value(-1.)?;
+    let z = fit.transform(&query)?;
+    assert_eq!(z, array![[1., -1., 1.], [0., 1., -1.]]);
+    let decoded = fit.inverse_transform(&z)?;
+    assert!(decoded[[0, 0]].unwrap().is_nan());
+    assert!(decoded[[0, 2]].unwrap().is_nan());
+    assert_eq!(decoded[[0, 1]], None);
+    assert_eq!(decoded[[1, 1]], Some(3.));
+    assert_eq!(decoded[[1, 2]], None);
+    assert!(fit.with_unknown_value(2.).is_err());
+    assert!(OrdinalEncoder::fit_with_missing(&x, |v| v.is_nan(), 0.).is_err());
+    assert!(OrdinalEncoder::fit(&x).is_err());
+    Ok(())
+}
+
+#[test]
+fn ordinal_missing_marker_need_not_be_ordered_last() -> Result<()> {
+    let x = array![["?"], ["west"], ["east"]];
+    let enc =
+        OrdinalEncoder::fit_with_missing(&x, |v| *v == "?", f64::NAN)?.with_unknown_value(-1.)?;
+    assert_eq!(enc.categories().next().unwrap(), ["east", "west", "?"]);
+    let z = enc.transform(&array![["east"], ["?"], ["north"]])?;
+    assert!(z[[1, 0]].is_nan());
+    assert_eq!(
+        enc.inverse_transform(&z)?,
+        array![[Some("east")], [Some("?")], [None]]
+    );
+    Ok(())
+}
+
+#[test]
 fn numeric_and_constant_columns_roundtrip_without_dense_expansion() -> Result<()> {
     let x = sklearn_rust::Matrix::from_shape_fn(
         (10000, 3),

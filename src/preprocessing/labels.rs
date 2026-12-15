@@ -1,6 +1,29 @@
 use crate::{Axis, Labels, Matrix, Result, argmax, check, csr::CsrMatrix};
 use std::cmp::Ordering;
 
+// Ordinal columns may have no ordinary keys when every entry is missing.
+// Only clone the distinct keys, especially for repeated string categories.
+pub(super) fn ordered_keys<T: PartialOrd + Clone>(mut keys: Vec<&T>) -> Result<Vec<T>> {
+    if keys.iter().any(|v| v.partial_cmp(v).is_none()) {
+        return Err("expected ordered categories");
+    }
+    keys.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+    keys.dedup();
+    if !keys.is_sorted() {
+        return Err("categories must be comparable");
+    }
+    Ok(keys.into_iter().cloned().collect())
+}
+
+pub(super) fn lookup<T: PartialOrd>(keys: &[T], value: &T) -> Result<Option<usize>> {
+    if value.partial_cmp(value).is_none() {
+        return Err("unordered category");
+    }
+    Ok(keys
+        .binary_search_by(|v| v.partial_cmp(value).unwrap_or(Ordering::Less))
+        .ok())
+}
+
 /// Sorted, distinct classes. Codes run from zero to `classes().len() - 1`.
 /// Accepts strings, integers and ordered floating-point values.
 #[derive(Debug, Clone)]
@@ -17,18 +40,11 @@ impl<T: PartialOrd + Clone> LabelEncoder<T> {
     where
         T: 'a,
     {
-        let mut keys: Vec<_> = values.collect();
-        if keys.is_empty() || keys.iter().any(|v| v.partial_cmp(v).is_none()) {
+        let classes = ordered_keys(values.collect())?;
+        if classes.is_empty() {
             return Err("expected nonempty, ordered categories");
         }
-        keys.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
-        keys.dedup();
-        if !keys.is_sorted() {
-            return Err("categories must be comparable");
-        }
-        Ok(Self {
-            classes: keys.into_iter().cloned().collect(),
-        })
+        Ok(Self { classes })
     }
 
     pub fn classes(&self) -> &[T] {
@@ -36,13 +52,7 @@ impl<T: PartialOrd + Clone> LabelEncoder<T> {
     }
 
     pub(super) fn lookup(&self, value: &T) -> Result<Option<usize>> {
-        if value.partial_cmp(value).is_none() {
-            return Err("unordered category");
-        }
-        Ok(self
-            .classes
-            .binary_search_by(|v| v.partial_cmp(value).unwrap_or(Ordering::Less))
-            .ok())
+        lookup(&self.classes, value)
     }
 
     pub fn transform(&self, y: &[T]) -> Result<Labels> {

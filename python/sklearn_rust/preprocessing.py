@@ -421,41 +421,72 @@ class MultiLabelBinarizer(_Transformer):
 
 
 class OrdinalEncoder(_Transformer):
-    """Encode categorical features as an integer array."""
-    _allow_nan = True
-    _params = ("handle_unknown", "unknown_value")
+    """Encode each column separately, preserving observed NaNs by default.
 
-    def __init__(self, *, handle_unknown="error", unknown_value=None):
+    A NaN first seen at transform time follows the unknown-category policy.
+    A learned None is an ordinary category, distinct from NaN.
+    """
+    _allow_nan = True
+    _params = ("dtype", "handle_unknown", "unknown_value", "encoded_missing_value")
+
+    def __init__(self, *, dtype=np.float64, handle_unknown="error", unknown_value=None,
+                 encoded_missing_value=np.nan):
+        self.dtype = dtype
         self.handle_unknown = handle_unknown
         self.unknown_value = unknown_value
+        self.encoded_missing_value = encoded_missing_value
+
+    @staticmethod
+    def _code(value, name):
+        if isinstance(value, numbers.Integral) and not isinstance(value, bool):
+            return float(value)
+        if isinstance(value, (float, np.floating)) and np.isnan(value):
+            return np.nan
+        raise ValueError(f"{name} must be an integer or np.nan")
 
     def fit(self, X, y=None):
         if self.handle_unknown not in ("error", "use_encoded_value"):
             raise ValueError("handle_unknown must be 'error' or 'use_encoded_value'")
+        output = np.dtype(self.dtype)
+        if output.kind not in "iuf":
+            raise ValueError("Expected a numeric output dtype")
+        missing = self._code(self.encoded_missing_value, "encoded_missing_value")
         if self.handle_unknown == "use_encoded_value":
-            if self.unknown_value is None or isinstance(self.unknown_value, bool) or not isinstance(
-                self.unknown_value, (int, float, np.integer, np.floating)
-            ):
-                raise ValueError("unknown_value must be an integer or np.nan when handle_unknown='use_encoded_value'")
-            unk = float(self.unknown_value)
+            unk = self._code(self.unknown_value, "unknown_value")
+            if np.isnan(unk) and output.kind != "f":
+                raise ValueError("unknown_value=np.nan requires a floating dtype")
         else:
             if self.unknown_value is not None:
                 raise ValueError("unknown_value should be None when handle_unknown='error'")
             unk = None
         table, dtype = _to_table_list(X)
-        model = _native.OrdinalEnc(table, unk)
-        self._dtype = dtype
-        self.categories_ = [np.asarray(c, dtype=dtype if dtype.kind in "iuSU" else None) for c in model.categories()]
-        self._model = model
-        self.n_features_in_ = len(self.categories_)
+        model = _native.OrdinalEnc(table, unk, missing)
+        if output.kind != "f" and np.isnan(missing) and model.has_missing():
+            raise ValueError("Set encoded_missing_value to an integer or use a floating dtype")
+        # Preserve mixed Python values (including None) and the exact NumPy
+        # dtype of typed arrays. Numeric list inputs infer their numeric type.
+        values = model.categories()
+        if not isinstance(X, np.ndarray):
+            inferred = np.result_type(*(np.asarray(c).dtype for c in values))
+            if inferred.kind in "biu" or (inferred.kind == "f" and all(
+                not isinstance(v, int) or abs(v) <= 2**53 for col in values for v in col
+            )):
+                dtype = inferred
+        categories = [np.asarray(c, dtype=dtype) for c in values]
+        self.categories_, self.n_features_in_ = categories, len(categories)
+        self._dtype, self._model = dtype, model
         return self
 
     def transform(self, X):
         table, _ = _to_table_list(X)
-        return self._fitted().transform(table)
+        return self._fitted().transform(table).astype(self.dtype, copy=False)
 
     def inverse_transform(self, X):
-        return np.asarray(self._fitted().inverse(_array(X)), dtype=object)
+        out = self._fitted().inverse(_array(X))
+        return np.asarray(out, dtype=object if self.handle_unknown == "use_encoded_value" else self._dtype)
+
+    def get_feature_names_out(self, input_features=None):
+        return _names(self, input_features)
 
 
 class OneHotEncoder(_Transformer):

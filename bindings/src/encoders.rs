@@ -334,10 +334,19 @@ pub struct OrdinalEnc(OrdinalEncoder<CatVal>);
 #[pymethods]
 impl OrdinalEnc {
     #[new]
-    fn new(py: Python<'_>, x: &Bound<'_, PyAny>, unknown_value: Option<f64>) -> PyResult<Self> {
+    fn new(
+        py: Python<'_>,
+        x: &Bound<'_, PyAny>,
+        unknown_value: Option<f64>,
+        encoded_missing_value: f64,
+    ) -> PyResult<Self> {
         let table = extract_table(x)?;
         py.detach(|| {
-            let m = OrdinalEncoder::fit(&table)?;
+            let m = OrdinalEncoder::fit_with_missing(
+                &table,
+                |v| matches!(v, CatVal::Nan),
+                encoded_missing_value,
+            )?;
             match unknown_value {
                 Some(v) => m.with_unknown_value(v),
                 None => Ok(m),
@@ -345,6 +354,12 @@ impl OrdinalEnc {
         })
         .map(Self)
         .map_err(invalid)
+    }
+
+    fn has_missing(&self) -> bool {
+        self.0
+            .categories()
+            .any(|col| matches!(col.last(), Some(CatVal::Nan)))
     }
 
     fn categories<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {

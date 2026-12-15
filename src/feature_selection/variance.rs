@@ -1,14 +1,13 @@
 //! Unsupervised column selection. Only a zero cutoff needs a range check.
 use super::projection;
 use crate::{
-    Axis, Matrix, Result, Vector, array_all,
+    Axis, Matrix, Result, Vector,
     csr::{CsrMatrix, Features},
     pipeline::{FitTransform, Transform},
-    preprocessing::StandardScaler,
 };
 use ndarray::{ArrayView2, Zip};
 use rayon::prelude::*;
-mod missing;
+mod dense;
 mod sparse;
 
 /// Keep features whose training statistic is strictly above the threshold.
@@ -16,6 +15,8 @@ mod sparse;
 /// At zero, cap population variance at the observed range. This removes
 /// constants even when a rounded mean gives them a tiny positive variance.
 /// Positive thresholds use the population variance directly.
+/// For dense input, summation follows the array layout as in NumPy's
+/// `nanvar`. The last bits can change a strict cutoff decision.
 /// NaNs are omitted per column. A missing reading makes its column's
 /// range undefined, so even at zero the variance alone decides. A column
 /// with no observations reports NaN and is never retained.
@@ -44,7 +45,7 @@ impl VarianceThreshold {
     /// Fit on dense or CSR training rows. An empty selection is an error.
     pub fn fit<'a>(&self, x: impl Into<Features<'a>>) -> Result<VarianceMask> {
         match x.into() {
-            Features::Dense(x) => self.fit_with(|cap| dense_variances(x, cap)),
+            Features::Dense(x) => self.fit_with(|cap| dense::variances(x, cap)),
             Features::Sparse(x) => self.fit_sparse(x),
         }
     }
@@ -142,24 +143,6 @@ impl Transform<Matrix> for VarianceMask {
     }
 }
 
-fn dense_variances(x: &Matrix, cap: bool) -> Result<Vector> {
-    // Avoid an extra validation pass on complete matrices. A short prefix
-    // can route common missing-data cases directly to per-column counts;
-    // a NaN anywhere else will still invalidate the shared moments.
-    if x.len() > 65_536 && x.iter().take(256).any(|v| v.is_nan()) {
-        return missing::variances(x, cap);
-    }
-    let mut v = match StandardScaler::fit_uncorrected(x) {
-        Ok(stats) => stats.variance(),
-        Err(_) if !array_all(x.view(), |v| !v.is_nan()) => return missing::variances(x, cap),
-        Err(err) => return Err(err),
-    };
-    if cap {
-        cap_at_range(x, &mut v, None);
-    }
-    Ok(v)
-}
-
 // Scan rows together: checking every constant column separately can read
 // the same cache lines many times. Only complete columns use these bounds.
 fn extrema(x: ArrayView2<'_, f64>) -> (Vector, Vector) {
@@ -177,8 +160,8 @@ fn extrema(x: ArrayView2<'_, f64>) -> (Vector, Vector) {
     (lo, hi)
 }
 
-fn cap_at_range(x: &Matrix, variances: &mut Vector, observed: Option<&[usize]>) {
-    let complete = |j: usize| observed.is_none_or(|n| n[j] == x.nrows());
+fn cap_at_range(x: &Matrix, variances: &mut Vector, observed: &[usize]) {
+    let complete = |j: usize| observed[j] == x.nrows();
     let rows = (65_536 / x.ncols()).max(1);
     let (lo, hi) = if x.nrows() <= rows.max(32) {
         extrema(x.view())

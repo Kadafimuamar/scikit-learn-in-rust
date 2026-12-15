@@ -498,6 +498,20 @@ theorem corrected_scatter (xs : List Int) (m : Int) :
   simp only [List.map_map, Function.comp_def, h₁, h₂]
   grind
 
+-- A row-major reduction may assign columns to different workers, but
+-- each column must visit the training rows in order. This applies to
+-- both passes, even for a rounded update that is not associative.
+theorem ordered_column_fold {α σ : Type} {width : Nat}
+    (rows : List (Fin width → α)) (start : Fin width → σ)
+    (step : Fin width → σ → α → σ) (j : Fin width) :
+    (rows.foldl (fun acc row k => step k (acc k) (row k)) start) j =
+      (rows.map (fun row => row j)).foldl (step j) (start j) := by
+  induction rows generalizing start with
+  | nil => rfl
+  | cons row rows ih =>
+    simp only [List.map_cons, List.foldl_cons]
+    exact ih (fun k => step k (start k) (row k))
+
 -- CSR stores only xs. Each of z implicit zeros contributes -m to
 -- the residual sum and m² to the sum of squares. Include them without
 -- materializing the column. Multiplication by n clears the denominator.

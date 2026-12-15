@@ -248,7 +248,7 @@ columns lose one pair of readings in 16: **750,000 missing values**
 across two million rows. Removing both readings from a pair preserves
 the known mean and variance. The independent 50,000-row holdout has
 NaNs in different positions. The first implementation (`b91eb05`)
-skipped individual cells. The [revised loop](../src/feature_selection/variance/missing.rs)
+skipped individual cells. The [revised loop](../src/feature_selection/variance/dense.rs)
 (`43a5f33`) adds zero for a missing contribution and updates each
 column’s observation count separately. It can work across adjacent
 columns without changing the order in which each sensor is summed.

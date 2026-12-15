@@ -3,7 +3,7 @@
 use numpy::ToPyArray;
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 use sklearn_rust::{
-    Matrix, array,
+    Axis, Matrix, array,
     csr::{CsrMatrix, Features},
     feature_selection::VarianceThreshold,
 };
@@ -66,6 +66,90 @@ fn constant_roundoff_is_guarded_only_at_zero() -> PyResult<()> {
                 mask.indices(),
                 expected.call_method1("get_support", (true,))?,
             ))?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn dense_variance_follows_reduction_order_across_layouts() -> PyResult<()> {
+    Python::initialize();
+    Python::attach(|py| {
+        let selector = py
+            .import("sklearn.feature_selection")?
+            .getattr("VarianceThreshold")?;
+        let equal = py.import("numpy.testing")?.getattr("assert_array_equal")?;
+        // Four columns put the former 65,536-element block boundary at
+        // 16,384 rows. The second cutoff separates the two layouts.
+        for rows in [127, 128, 129, 16_383, 16_384, 16_385, 100_000, 100_003] {
+            for missing in [false, true] {
+                let reading = |i: usize, j| match j {
+                    0 if missing && i + 1 == rows => f64::NAN,
+                    1 if missing && i % 31 == 0 => f64::NAN,
+                    0 => 0.1,
+                    1 => 1e12 + (i % 2) as f64,
+                    2 => (i % 37) as f64 / 10.,
+                    _ => 2. * (i % 2) as f64,
+                };
+                for columns_first in [false, true] {
+                    let mut x = Matrix::from_shape_fn((rows, 4), |(i, j)| reading(i, j));
+                    if columns_first {
+                        x = x.t().as_standard_layout().into_owned().reversed_axes();
+                    }
+                    let data = x.to_pyarray(py);
+                    for cutoff in [0., 1e-26, 0.4] {
+                        let expected = selector.call1((cutoff,))?.call_method1("fit", (&data,))?;
+                        let actual = VarianceThreshold(cutoff).fit(&x).unwrap();
+                        let context = format!(
+                            "rows={rows} F={columns_first} missing={missing} cutoff={cutoff}"
+                        );
+                        equal.call1((
+                            actual.variances().to_pyarray(py),
+                            expected.getattr("variances_")?,
+                            &context,
+                        ))?;
+                        equal.call1((
+                            actual.indices(),
+                            expected.call_method1("get_support", (true,))?,
+                            &context,
+                        ))?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn single_column_uses_pairwise_sums_even_in_padded_rows() -> PyResult<()> {
+    Python::initialize();
+    Python::attach(|py| {
+        let selector = py
+            .import("sklearn.feature_selection")?
+            .getattr("VarianceThreshold")?;
+        let mut x = Matrix::from_shape_fn((100_003, 2), |(i, j)| {
+            if j == 1 {
+                f64::INFINITY
+            } else {
+                1e8 + (i % 37) as f64 / 10.
+            }
+        });
+        x.slice_axis_inplace(Axis(1), (..1).into());
+        x.invert_axis(Axis(0));
+        for missing in [false, true] {
+            if missing {
+                x[[8192, 0]] = f64::NAN;
+            }
+            let data = x.to_pyarray(py);
+            let expected = selector.call0()?.call_method1("fit", (&data,))?;
+            let cutoff: f64 = expected.getattr("variances_")?.get_item(0)?.extract()?;
+            let actual = VarianceThreshold(0.).fit(&x).unwrap();
+            assert_eq!(actual.variances()[0], cutoff);
+            assert!(VarianceThreshold(cutoff).fit(&x).is_err());
+            assert!(VarianceThreshold(cutoff.next_down()).fit(&x).is_ok());
         }
         Ok(())
     })

@@ -183,16 +183,12 @@ class RFECV(_MaskSelector):
 
     def fit(self, X, y):
         import copy
-        from .model_selection import _is_classifier, _kfold_splits
+        from .model_selection import _cv_splits, _is_classifier
         x = _array(X)
         y_arr = np.asarray(y)
         n_features = x.shape[1]
         min_f = _integer(self.min_features_to_select, "min_features_to_select", 1)
-        splits = (
-            list(self.cv.split(x, y_arr))
-            if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), _integer(self.cv, "cv", 2), y=y_arr, stratified=_is_classifier(self.estimator))
-        )
+        splits = _cv_splits(self.cv, x, y_arr, classifier=_is_classifier(self.estimator))
         best_score, best_k = -np.inf, n_features
         for k in range(min_f, n_features + 1):
             rfe = RFE(self.estimator, n_features_to_select=k, step=self.step)
@@ -249,16 +245,12 @@ class SequentialFeatureSelector(_MaskSelector):
 
     def fit(self, X, y=None):
         import copy
-        from .model_selection import _is_classifier, _kfold_splits
+        from .model_selection import _cv_splits, _is_classifier
         x = _array(X)
         y_arr = None if y is None else np.asarray(y)
         n_features = x.shape[1]
         target = n_features // 2 if self.n_features_to_select == "auto" else _integer(self.n_features_to_select, "n_features_to_select", 1)
-        splits = (
-            list(self.cv.split(x, y_arr))
-            if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), _integer(self.cv, "cv", 2), y=y_arr, stratified=_is_classifier(self.estimator))
-        )
+        splits = _cv_splits(self.cv, x, y_arr, classifier=_is_classifier(self.estimator))
         selected = np.zeros(n_features, dtype=bool) if self.direction == "forward" else np.ones(n_features, dtype=bool)
         while selected.sum() != target:
             candidates = np.flatnonzero(~selected if self.direction == "forward" else selected)

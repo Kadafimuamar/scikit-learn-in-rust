@@ -1,7 +1,9 @@
 """Model selection, hyperparameter search, and decision threshold tuning."""
 import copy
 import itertools
+import numbers
 import warnings
+from collections.abc import Iterable
 import numpy as np
 
 from . import metrics
@@ -52,8 +54,6 @@ def _stratified_test_folds(y, k):
 
 
 def _kfold_splits(n, cv, y=None, stratified=False):
-    if hasattr(cv, "split"):
-        return None
     k = _integer(cv, "cv", 2)
     if k > n:
         raise ValueError(
@@ -75,17 +75,26 @@ def _kfold_splits(n, cv, y=None, stratified=False):
     return splits
 
 
+def _cv_splits(cv, x, y=None, classifier=False):
+    """Resolve ``cv`` like ``check_cv``: None means 5 folds."""
+    if cv is None:
+        cv = 5
+    if isinstance(cv, numbers.Integral):
+        return _kfold_splits(len(x), cv, y=y, stratified=classifier)
+    if hasattr(cv, "split"):
+        return list(cv.split(x, y))
+    if isinstance(cv, str) or not isinstance(cv, Iterable):
+        raise ValueError(f"Expected cv as an integer, cross-validation object or an iterable. Got {cv!r}.")
+    return list(cv)
+
+
 class _BaseSearchCV(_Estimator):
     _params = ("estimator", "cv", "refit")
 
     def _run_search(self, X, y, candidates):
         x = np.asarray(X)
         y_arr = np.asarray(y)
-        splits = (
-            list(self.cv.split(x, y_arr))
-            if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), self.cv, y=y_arr, stratified=_is_classifier(self.estimator))
-        )
+        splits = _cv_splits(self.cv, x, y_arr, classifier=_is_classifier(self.estimator))
         results = {"params": [], "mean_test_score": [], "rank_test_score": []}
         best_score = -np.inf
         best_params = None
@@ -233,11 +242,7 @@ class TunedThresholdClassifierCV(_Classifier, _Estimator):
         self.classes_, codes = self._labels(y_arr)
         if len(self.classes_) != 2:
             raise ValueError("TunedThresholdClassifierCV supports binary classification only")
-        splits = (
-            list(self.cv.split(x, y_arr))
-            if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), self.cv, y=y_arr, stratified=True)
-        )
+        splits = _cv_splits(self.cv, x, y_arr, classifier=True)
         oof = np.zeros(len(x), dtype=np.float64)
         for train, test in splits:
             m = copy.deepcopy(self.estimator).fit(x[train], y_arr[train])

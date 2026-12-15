@@ -1,4 +1,5 @@
 """Feature-wise transforms with Rust fitting and inference."""
+import numbers
 import numpy as np
 
 from . import _native
@@ -198,11 +199,11 @@ def _vocabulary(x, categories):
     return vocab, tables
 
 
-def _fold_assignments(splitter, x, y):
+def _fold_assignments(splits, n):
     """Convert complementary validation splits to one fold ID per row."""
-    ids = np.full(len(x), -1, dtype=np.intp)
-    rows = np.arange(len(x))
-    for f, (train, test) in enumerate(splitter.split(x, y)):
+    ids = np.full(n, -1, dtype=np.intp)
+    rows = np.arange(n)
+    for f, (train, test) in enumerate(splits):
         train, test = rows[train], rows[test]
         if (not len(test) or (ids[test] != -1).any()
                 or not np.array_equal(np.sort(np.r_[train, test]), rows)):
@@ -247,12 +248,14 @@ class TargetEncoder(_Transformer):
         seed = None if self.random_state == "deprecated" else self.random_state
         smooth = None if self.smooth == "auto" else float(self.smooth)
         folds = None
-        if hasattr(self.cv, "split"):
-            cv = 2
-            if training:
-                folds = _fold_assignments(self.cv, raw, y)
+        cv = 5 if self.cv is None else self.cv
+        if isinstance(cv, numbers.Integral):
+            cv = _integer(cv, "cv", 2)
         else:
-            cv = _integer(self.cv, "cv", 2)
+            from .model_selection import _cv_splits
+            if training:
+                folds = _fold_assignments(_cv_splits(cv, raw, y), len(raw))
+            cv = 2
         settings = (self.target_type, smooth, cv, shuffle, _seed(seed), training)
         model, z = _native.TargetMeans.fit(x, _array(labels), settings, categories, folds)
         self.__dict__.update(model.attributes())

@@ -1856,6 +1856,27 @@ y = [1, 2, 3, 4, 5, 6, 7]
 base = [("mean", DummyRegressor())]
 fit = StackingRegressor(base, final_estimator=Trace(), cv=3).fit(x, y)
 print("Refit:", fit.transform(x)[:, 0])`
+  },
+  {
+    title: "Can weights that sum to zero form a cluster?",
+    text: "DBSCAN adds weights within a radius, including the point itself. The first two points are exactly one unit apart. Each sees 2 + 1 = 3, enough to become a core point. The negative weight at 5 is too far away to count. The three weights sum to zero, but their local sums tell a different story.",
+    try: "Move the last point from 5 to 2. Which point loses core status but keeps its cluster label? Move it to 1. Why is every point now noise?",
+    imports: "cluster::DBSCAN",
+    rust: `let x = array![[0.], [1.], [5.]];
+let w = array![2., 1., -3.];
+let fit = DBSCAN::new(1.).with_min_samples(3)
+    .fit_with_sample_weight(&x, &w)?;
+println!("Core rows: {:?}", fit.core_sample_indices);
+println!("Labels: {}", fit.labels);
+// Core rows: [0, 1]  Labels: [0, 0, -1]`,
+    python: `from sklearn_rust.cluster import DBSCAN
+
+x = [[0.], [1.], [5.]]
+w = [2., 1., -3.]
+fit = DBSCAN(eps=1, min_samples=3).fit(x, sample_weight=w)
+print("Core rows:", fit.core_sample_indices_)
+print("Labels:", fit.labels_)
+# Core rows: [0 1]  Labels: [0 0 -1]`
   }
 ];
 

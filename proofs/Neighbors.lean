@@ -96,6 +96,23 @@ theorem prune_far_branch (query pivot point r rest : Int) (hr : 0 ≤ r) (hs : 0
     omega
   · omega
 
+-- At total mass zero a DBSCAN neighborhood may still reach the core
+-- threshold. Its complement then carries at least as much negative mass.
+-- Each flag says whether the corresponding row is in the closed ball.
+theorem neighborhood_balance (rows : List (Bool × Int)) (minimum : Int)
+    (cancel : (rows.map Prod.snd).sum = 0) :
+    minimum ≤ ((rows.filter Prod.fst).map Prod.snd).sum ↔
+      ((rows.filter (fun p => !p.1)).map Prod.snd).sum ≤ -minimum := by
+  have partition : ((rows.filter Prod.fst).map Prod.snd).sum +
+      ((rows.filter (fun p => !p.1)).map Prod.snd).sum = (rows.map Prod.snd).sum := by
+    clear cancel
+    induction rows with
+    | nil => simp
+    | cons p rest ih =>
+      rcases p with ⟨flag, w⟩
+      cases flag <;> simp <;> omega
+  omega
+
 -- LOF compares the mean density of neighbors to the query's own density.
 -- In common-denominator units this inequality says that when all neighbors
 -- are at least as dense, the ratio is at least one (for positive denominator).

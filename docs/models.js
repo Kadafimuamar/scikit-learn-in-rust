@@ -4,7 +4,7 @@ import {sensors,probes} from "./imputation-data.js";
 import {checks,locations,posteriors} from "./uncertainty-data.js";
 import {rateChecks,rates} from "./rate-data.js";
 import {sketches} from "./projection-data.js";
-import {sites,lloyd,stream,divisions,modes,exemplars,wardCuts,birchTrees,visitOrder,
+import {sites,lloyd,stream,divisions,modes,exemplars,massFits,wardCuts,birchTrees,visitOrder,
         coreRadius,prefixes,arcSamples,strengths,orbit,partitions} from "./cluster-data.js";
 import {stressMaps,trail,trailLength,paths,localMaps,islands} from "./manifold-data.js";
 import {crossSvd,canonical} from "./paired-data.js";
@@ -651,6 +651,23 @@ function dbscan(eps) {
   };
 }
 
+function weightedDbscan(position) {
+  const [core,labels] = massFits[Math.round(4*position)];
+  const probe = (x,z) => {
+    const u = 8*x-1.5, v = 8*z-4;
+    const near = a => (u-a)**2 + v*v <= 1;
+    return 2*near(0) + near(1) - 3*near(position);
+  };
+  const dots = [0,1,position].map(x => [(x+1.5)/8,.5]);
+  const role = i => core.includes(i) ? "core" : labels[i]===-1 ? "noise" : "border";
+  const pins = [[...dots[0],`0: ${role(0).toUpperCase()}`]];
+  if (position>0) pins.push([...dots[2],"WEIGHT −3"]);
+  return {
+    probe,height:(x,z)=>(probe(x,z)+3)/6,dots,pins,pitch:.7,
+    readout:[0,1].map(i=>`At ${i}: sum ${probe(...dots[i])} · ${role(i)}`).join("  /  ")
+  };
+}
+
 function tree(depth) {
   // The eight training targets from the lesson. For this grid the best
   // splits are x = 1/2, then z = 1/2, then x = 1/4 or 3/4.
@@ -1237,5 +1254,11 @@ export const models = [
     title:"Can one sensor change another’s fate?",
     text:"The axes are p-values for sensors S1 and S3, from 0 to 0.05. Height counts how many of five sensors pass the Benjamini–Hochberg rule. At 5%, compare the two marked points. Only S3’s p-value rises, but S1 drops out too. Move the target to 6%. What changes?",
     label:"Target α (%)",range:[0,10,1,5]
+  },
+  {
+    id:"weighted-dbscan",name:"Weighted DBSCAN",build:weightedDbscan,
+    title:"Can a point lose its neighbors’ support?",
+    text:"Height shows the sum of weights within one unit. The flat middle level is zero. Points at 0 and 1 weigh +2 and +1. Slide the −3 point left. At position 2, the point at 1 loses core status but still touches a core point. At 1, the whole cluster disappears.",
+    label:"Position of −3",range:[0,5,.25,5]
   }
 ];

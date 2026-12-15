@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 66,
-  "unknown_count": 141,
+  "imported_count": 67,
+  "unknown_count": 140,
   "untested_count": 0,
-  "passed_count": 66,
+  "passed_count": 67,
   "failed_count": 0,
   "estimators": [
     {
@@ -99,14 +99,34 @@
       "name": "DBSCAN",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/cluster/density.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/cluster.rs",
+        "benchmarks/tests/sample_weight_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Neighbors.lean",
+          "name": "neighborhood_balance",
+          "scope": "For integer weights summing to zero, the neighborhood meets a threshold exactly when the complement sums to at most its negative. Membership is given."
+        }
+      ],
+      "checks": [
+        {
+          "test": "dbscan_zero_inhibitory_and_cancelling_weights",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 10000,
+          "options": "Radius 1, minimum mass 3. Compare labels, core rows and components exactly for unit, inhibitory, cancelling and negative-only weights. Check rejection of an all-zero vector.",
+          "command": "cargo xtask reference sample_weight_reference",
+          "report": "docs/reliability/runs/weights-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -2504,9 +2524,15 @@
       ],
       "tests": [
         "tests/kernels.rs",
-        "benchmarks/tests/cosine_reference.rs"
+        "benchmarks/tests/cosine_reference.rs",
+        "benchmarks/tests/sample_weight_reference.rs"
       ],
       "theorems": [
+        {
+          "path": "proofs/Kernels.lean",
+          "name": "zero_mass_iff",
+          "scope": "For nonnegative integer weights the sum is zero exactly when every entry is zero."
+        },
         {
           "path": "proofs/Kernels.lean",
           "name": "weighted_dual",
@@ -2533,6 +2559,16 @@
           "options": "Cosine kernel, 19 features, two targets with penalties 0.25 and 1.5, zero and positive weights. Check dual coefficients, cross-kernel and predictions for 389 held-out rows, both dense and CSR on each side.",
           "command": "cargo xtask reference cosine_reference",
           "report": "docs/reliability/runs/cosine-2026-12-15.txt"
+        },
+        {
+          "test": "kernel_ridge_zero_and_single_contributor",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 3,
+          "options": "Reject a vector containing only signed zeros. With one weight of 1.5 and the rest zero, compare two-target linear dual coefficients and three held-out predictions per target to 1e-12 absolute.",
+          "command": "cargo xtask reference sample_weight_reference",
+          "report": "docs/reliability/runs/weights-2026-12-16.txt"
         }
       ],
       "benchmarks": []

@@ -211,6 +211,14 @@ After the change, run `cargo xtask profile-stacking --baseline target/stack-befo
 and build order. The report records worker hashes and requires bit-for-bit
 agreement across builds and widths. Use fresh paths for both files.
 
+### Weighted batches
+
+`cargo run --release --locked -p sklearn-bench --example sample_weight -- --threads 1`
+measures regression summaries, power-zero deviance and a single SGD update
+pass. [Compare two million rows](docs/sample-weights.md#two-million-rows)
+with mixed weights, one contributor or none. The last case uses a separate
+control that already rejects all-zero vectors before fitting.
+
 ### Opt-in public datasets
 
 ```sh

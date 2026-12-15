@@ -7,7 +7,7 @@ as `../estimators.json`. Each estimator may contain:
 |---|---|
 | `source` | Optional repository-relative source paths. By default the same Rust declaration scan as `catalog` links core definitions. |
 | `tests` | Repository-relative test file paths. A test-file link is not a test result. |
-| `theorems` | Objects with a Lean `path`, exact declaration `name` and plain-language `scope`. The validator checks the declaration text. Run `lake build` to check proofs. |
+| `theorems` | Objects with a Lean `path`, exact declaration `name` and plain-language `scope`. The validator checks the declaration text. Run `cargo xtask proofs` to build the proofs and validate the dashboard together. |
 | `benchmarks` | Objects with the exact `case` identifier from a report. Optional `report` selects an archived `docs/reliability/runs/<name>.json`; when omitted it uses `../benchmarks/report.json`. Include `revision` for a matched before/after comparison. The report's estimator name must match the inventory entry. |
 | `checks` | Dated outcomes. Each requires a Rust `test` function, `status` (`passed` or `failed`), ISO date, tool/library `version`, positive `samples` (training rows), `options`, exact `cargo xtask reference SUITE` command and raw test output `report`. The test must exist in a listed suite and its result line must match the log. |
 

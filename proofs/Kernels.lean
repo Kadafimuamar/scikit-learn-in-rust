@@ -11,6 +11,20 @@ theorem weighted_dual (s t alpha z y : Int)
   have := congrArg (fun v => s*v) solve
   grind
 
+-- For nonnegative weights we can test the sum instead of scanning a
+-- second time for a contributor. Signed neighborhood weights need not
+-- satisfy the hypothesis. This statement uses exact integer arithmetic.
+theorem zero_mass_iff (weights : List Int) (valid : ∀ w ∈ weights, 0 ≤ w) :
+    weights.sum = 0 ↔ ∀ w ∈ weights, w = 0 := by
+  suffices 0 ≤ weights.sum ∧ (weights.sum = 0 ↔ ∀ w ∈ weights, w = 0) from this.2
+  induction weights with
+  | nil => simp
+  | cons w ws ih =>
+    simp only [List.forall_mem_cons] at valid
+    obtain ⟨hs, hz⟩ := ih valid.2
+    simp only [List.sum_cons, List.forall_mem_cons, ← hz]
+    omega
+
 -- For positive unit changes a,b, lengths u,v become a*u,b*v.
 -- Cross-multiplying the cosines eliminates the two denominators.
 theorem cosine_scale (pairs : List (Int × Int)) (a b u v : Int) :

@@ -20,6 +20,30 @@
       ]
     },
     {
+      "module": "cluster",
+      "name": "DBSCAN",
+      "tests": ["tests/cluster.rs", "benchmarks/tests/sample_weight_reference.rs"],
+      "theorems": [
+        {
+          "name": "neighborhood_balance",
+          "path": "proofs/Neighbors.lean",
+          "scope": "For integer weights summing to zero, the neighborhood meets a threshold exactly when the complement sums to at most its negative. Membership is given."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference sample_weight_reference",
+          "date": "2026-12-16",
+          "options": "Radius 1, minimum mass 3. Compare labels, core rows and components exactly for unit, inhibitory, cancelling and negative-only weights. Check rejection of an all-zero vector.",
+          "report": "docs/reliability/runs/weights-2026-12-16.txt",
+          "samples": 10000,
+          "status": "passed",
+          "test": "dbscan_zero_inhibitory_and_cancelling_weights",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
       "benchmarks": [
         {
           "case": "kmeans"
@@ -952,8 +976,13 @@
     {
       "module": "kernel_ridge",
       "name": "KernelRidge",
-      "tests": ["tests/kernels.rs", "benchmarks/tests/cosine_reference.rs"],
+      "tests": ["tests/kernels.rs", "benchmarks/tests/cosine_reference.rs", "benchmarks/tests/sample_weight_reference.rs"],
       "theorems": [
+        {
+          "name": "zero_mass_iff",
+          "path": "proofs/Kernels.lean",
+          "scope": "For nonnegative integer weights the sum is zero exactly when every entry is zero."
+        },
         {
           "name": "weighted_dual",
           "path": "proofs/Kernels.lean",
@@ -979,6 +1008,16 @@
           "samples": 65,
           "status": "passed",
           "test": "weighted_cosine_ridge_dense_csr_and_mixed",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference sample_weight_reference",
+          "date": "2026-12-16",
+          "options": "Reject a vector containing only signed zeros. With one weight of 1.5 and the rest zero, compare two-target linear dual coefficients and three held-out predictions per target to 1e-12 absolute.",
+          "report": "docs/reliability/runs/weights-2026-12-16.txt",
+          "samples": 3,
+          "status": "passed",
+          "test": "kernel_ridge_zero_and_single_contributor",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]

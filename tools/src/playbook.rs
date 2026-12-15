@@ -1415,7 +1415,7 @@ pub fn lessons() -> Result<()> {
     );
     let error=browser.eval("
         const {models}=await import('./models.js');
-        const {clusterChecks,lloyd,stream,divisions,modes,exemplars,wardCuts,birchTrees,
+        const {clusterChecks,lloyd,stream,divisions,modes,exemplars,massFits,massChecks,wardCuts,birchTrees,
                prefixes,strengths,partitions}=await import('./cluster-data.js');
         const {mapChecks,stressMaps,paths,localMaps,islands}=await import('./manifold-data.js');
         const {pairedChecks,crossSvd,canonical}=await import('./paired-data.js');
@@ -1446,7 +1446,7 @@ pub fn lessons() -> Result<()> {
                      ['sparse-pca',thermalFits,sparseChecks],['quantile-map',parcelFits,marginalChecks],
                      ['power-map',rainFits,marginalChecks],['bins',contourFits,featureChecks],
                      ['splines',gateFits,featureChecks],['target-encoding',cafeFits,featureChecks],
-                     ['select-fdr',fdrFits,fdrChecks]];
+                     ['select-fdr',fdrFits,fdrChecks],['weighted-dbscan',massFits,massChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

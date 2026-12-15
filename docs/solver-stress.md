@@ -4,7 +4,8 @@
 weights and solver settings first. Sample weights must be nonnegative with
 positive mass; logistic regression requires positive mass in every class.
 scikit-learn accepts negative weights in several of these estimators, but
-only `DBSCAN` accepts them here.
+only `DBSCAN` accepts them here. See [which weights count](sample-weights.md)
+for signed neighborhoods and streaming batches with zero mass.
 An error can also indicate numerical overflow or a failed factorization.
 
 An iterative fit can return `Ok` with a useful last iterate before reaching

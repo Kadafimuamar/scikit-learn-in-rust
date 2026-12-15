@@ -3,7 +3,21 @@ import copy
 import itertools
 import numpy as np
 
-from ._base import _array, _Classifier, _Estimator, _seed
+from . import _native
+from ._base import _array, _Classifier, _Estimator, _fresh_estimator, _not_fitted, _seed
+
+
+def _binary_response(model, x):
+    """Prefer signed margins; a probability is already in the [0, 1] space."""
+    try:
+        scores = _array(model.decision_function(x))
+    except (AttributeError, NotImplementedError):
+        scores = _array(model.predict_proba(x))[:, 1]
+    if scores.shape == (len(x), 1):
+        scores = scores[:, 0]
+    if scores.shape != (len(x),):
+        raise ValueError("Expected one binary score per sample")
+    return scores
 
 
 class OneVsRestClassifier(_Classifier, _Estimator):
@@ -43,7 +57,12 @@ class OneVsRestClassifier(_Classifier, _Estimator):
 
 
 class OneVsOneClassifier(_Classifier, _Estimator):
-    """One-vs-one multiclass strategy."""
+    """Vote in sorted pair order, with class 1 denoting the larger label.
+
+    Each margin (or positive probability) adds confidence to the larger
+    class and subtracts it from the smaller. A bounded correction breaks
+    vote ties without overturning a strict lead.
+    """
     _params = ("estimator",)
 
     def __init__(self, estimator):
@@ -51,25 +70,43 @@ class OneVsOneClassifier(_Classifier, _Estimator):
 
     def fit(self, X, y):
         x = _array(X)
-        y_arr = np.asarray(y)
-        self.classes_, codes = self._labels(y_arr)
-        self.estimators_ = []
-        self._pairs = list(itertools.combinations(range(len(self.classes_)), 2))
-        for i, j in self._pairs:
+        classes, codes = self._labels(y)
+        if x.ndim != 2 or len(codes) != len(x):
+            raise ValueError("Expected a feature matrix and one label per row")
+        if len(classes) < 2:
+            raise ValueError("OneVsOneClassifier requires at least two classes")
+        estimators = []
+        for i, j in itertools.combinations(range(len(classes)), 2):
             mask = (codes == i) | (codes == j)
             yb = (codes[mask] == j).astype(np.intp)
-            self.estimators_.append(copy.deepcopy(self.estimator).fit(x[mask], yb))
+            estimators.append(_fresh_estimator(self.estimator).fit(x[mask], yb))
+        self.classes_, self.estimators_ = classes, estimators
         self.n_features_in_ = x.shape[1]
         return self
 
-    def predict(self, X):
+    def decision_function(self, X):
+        """Adjusted votes per class, or just the larger class for binary data."""
+        if not hasattr(self, "estimators_"):
+            raise _not_fitted()
         x = _array(X)
-        votes = np.zeros((len(x), len(self.classes_)), dtype=np.intp)
-        for (i, j), m in zip(self._pairs, self.estimators_):
-            pred = m.predict(x)
-            votes[pred == 0, i] += 1
-            votes[pred == 1, j] += 1
-        return self.classes_[votes.argmax(axis=1)]
+        if x.ndim != 2 or x.shape[1] != self.n_features_in_:
+            raise ValueError("Expected a matrix with the fitted feature count")
+
+        def responses():
+            for model in self.estimators_:
+                labels = np.asarray(model.predict(x))
+                if labels.shape != (len(x),) or (labels.dtype.kind not in "biu"
+                                                and not np.all((labels == 0) | (labels == 1))):
+                    raise ValueError("Expected one binary prediction per sample")
+                yield labels.astype(np.uintp, copy=False), _binary_response(model, x)
+
+        scores = _native.pairwise_decisions(len(x), len(self.classes_), responses())
+        return scores[:, 0] if scores.shape[1] == 1 else scores
+
+    def predict(self, X):
+        scores = self.decision_function(X)
+        indices = (scores > .5).astype(np.intp) if scores.ndim == 1 else scores.argmax(axis=1)
+        return self.classes_[indices]
 
 
 class OutputCodeClassifier(_Classifier, _Estimator):

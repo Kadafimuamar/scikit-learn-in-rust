@@ -348,6 +348,18 @@ theorem ordinal_roundtrip (n : Nat) (missing unknown : Option Int)
       simp [ordinalIndex]
     · by_cases shared : unknown = missing <;> simp [ordinalIndex, shared, clash] at *
 
+-- A pairwise vote lead survives even the worst confidence corrections.
+-- Clear denominators in b + y/(3*dy) < a + x/(3*dx). For margin x/u
+-- with positive unit u, dx = |x| + u; likewise for y. The weaker inclusive
+-- bounds also cover corrections that reach either endpoint.
+theorem pairwise_vote_lead (a b x y dx dy : Int) (lead : b < a)
+    (px : 0 < dx) (py : 0 < dy) (lo : -dx ≤ x) (hi : y ≤ dy) :
+    (3*b*dy + y)*dx < (3*a*dx + x)*dy := by
+  have := Int.mul_pos (show 0 < 3*(a-b)-2 by omega) (Int.mul_pos px py)
+  have lower := Int.mul_nonneg (show 0 ≤ x+dx by omega) (Int.le_of_lt py)
+  have upper := Int.mul_nonneg (show 0 ≤ dy-y by omega) (Int.le_of_lt px)
+  grind
+
 -- A signed hard vote is a class code and an integer number of weight units.
 -- A code with no votes scores zero, including gaps between observed codes.
 def voteScore (votes : List (Nat × Int)) (code : Nat) :=

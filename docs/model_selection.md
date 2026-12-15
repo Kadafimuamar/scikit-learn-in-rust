@@ -175,6 +175,23 @@ responses. [Lean checks the signed correction](../proofs/Coordinate.lean)
 used to evaluate the smoothed loss. Run `cargo xtask reference calibration_reference`
 for the independent Rust comparison.
 
+## What if every class gets one vote?
+
+In a one-vs-one classifier, the pairs `(10, 20)`, `(10, 30)` and
+`(20, 30)` might report margins `−0.412`, `+1.382` and `−0.043`.
+A positive margin favors the larger label. The winners are `10`, `30`
+and `20`: a three-way tie. Subtract each margin from the smaller label's
+total and add it to the larger label's. Class `30` now has the largest
+total, `1.382 − 0.043 = 1.339`.
+
+Rust and Python add `s / (3 × (|s| + 1))` to the vote count for a class
+with total `s`. The adjustment breaks this tie in favor of `30`, but
+[cannot reverse a one-vote lead](../proofs/Baselines.lean). A probability-only
+model contributes the larger label's probability directly; its predicted
+label still determines the vote. The [shared reducer](../src/multiclass/votes.rs)
+consumes one pair at a time. [Compare all three decisions](../tests/test_multiclass.py)
+or run `cargo xtask reference multi_reference`.
+
 ## One pipeline per label column
 
 A parcel can have both a route and a bin. The route numbers and bin numbers

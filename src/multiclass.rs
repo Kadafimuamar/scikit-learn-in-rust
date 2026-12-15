@@ -25,8 +25,10 @@ pub mod backend {
 }
 
 mod base;
+mod votes;
 pub use base::{BinaryModel, Classifier, ClassifierModel};
 pub(crate) use base::{margin, probabilities};
+pub use votes::PairwiseVotes;
 
 fn responses<M: ClassifierModel>(
     models: &[BinaryModel<M>],
@@ -244,32 +246,17 @@ impl<M: ClassifierModel> OneVsOneModel<M> {
     /// For two classes return only the larger class's adjusted vote.
     pub fn decision_function(&self, x: &Matrix) -> Result<Matrix> {
         check(x, self.width)?;
-        let k = self.classes.len();
-        let mut votes = Matrix::zeros((x.nrows(), k));
-        let mut sums = Matrix::zeros(votes.dim());
-        for ((a, b), model) in pairs(k).zip(&self.estimators) {
+        let mut votes = PairwiseVotes::new(x.nrows(), self.classes.len())?;
+        for model in &self.estimators {
             let labels = model.predict(x)?;
-            if labels.len() != x.nrows() || labels.iter().any(|&v| v > 1) {
-                return Err("invalid binary predictions");
-            }
             let scores = if M::HAS_DECISION_FUNCTION {
                 margin(model, x)?
             } else {
                 probabilities(model, x, 2)?.index_axis_move(Axis(1), 1)
             };
-            for i in 0..x.nrows() {
-                votes[[i, if labels[i] == 0 { a } else { b }]] += 1.;
-                sums[[i, a]] -= scores[i];
-                sums[[i, b]] += scores[i];
-            }
+            votes.push(labels.view(), scores.view())?;
         }
-        check(&sums, k)?;
-        votes.zip_mut_with(&sums, |v, &s| *v += s / (s.abs() + 1.) / 3.);
-        if k == 2 {
-            Ok(votes.slice_move(ndarray::s![.., 1..]))
-        } else {
-            Ok(votes)
-        }
+        votes.finish()
     }
     /// The confidence correction cannot override a vote lead. Exact ties
     /// between adjusted votes go to the smallest class ID.

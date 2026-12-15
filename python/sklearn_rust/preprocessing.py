@@ -39,6 +39,8 @@ class _Marginals(_Transformer):
 
 class QuantileTransformer(_Marginals):
     """Learn empirical ranks and map them to a uniform or Gaussian marginal."""
+    _sparse_input = True
+    _allow_nan = True
     _params = ("n_quantiles", "output_distribution", "ignore_implicit_zeros",
                "subsample", "random_state", "copy")
 
@@ -62,6 +64,7 @@ class QuantileTransformer(_Marginals):
 
 class PowerTransformer(_Marginals):
     """Fit Yeo-Johnson or Box-Cox exponents by profile likelihood."""
+    _allow_nan = True
     _params = ("method", "standardize", "copy")
 
     def __init__(self, method="yeo-johnson", *, standardize=True, copy=True):
@@ -215,6 +218,8 @@ def _fold_assignments(splitter, x, y):
 
 class TargetEncoder(_Transformer):
     """Use cross-fitted category averages for training, full-data averages for prediction."""
+    _allow_nan = True
+    _requires_y = True
     _params = ("categories", "target_type", "smooth", "cv", "shuffle", "random_state")
 
     def __init__(self, categories="auto", target_type="auto", smooth="auto", cv=5,
@@ -288,6 +293,7 @@ class TargetEncoder(_Transformer):
 
 class PolynomialFeatures(_Transformer):
     """Generate polynomial and interaction features."""
+    _sparse_input = True
     _params = ("degree", "interaction_only", "include_bias")
 
     def __init__(self, degree=2, *, interaction_only=False, include_bias=True):
@@ -413,6 +419,7 @@ class MultiLabelBinarizer(_Transformer):
 
 class OrdinalEncoder(_Transformer):
     """Encode categorical features as an integer array."""
+    _allow_nan = True
     _params = ("handle_unknown", "unknown_value")
 
     def __init__(self, *, handle_unknown="error", unknown_value=None):
@@ -450,6 +457,7 @@ class OrdinalEncoder(_Transformer):
 
 class OneHotEncoder(_Transformer):
     """Encode categorical features as a one-hot numeric array."""
+    _allow_nan = True
     _params = ("drop", "sparse_output", "handle_unknown")
 
     def __init__(self, *, drop=None, sparse_output=True, handle_unknown="error"):
@@ -478,6 +486,7 @@ class OneHotEncoder(_Transformer):
 
 class FunctionTransformer(_Transformer):
     """Constructs a transformer from an arbitrary callable."""
+    _sparse_input = True
     _params = ("func", "inverse_func", "validate")
 
     def __init__(self, func=None, inverse_func=None, *, validate=False):

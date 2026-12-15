@@ -8,6 +8,8 @@ from ._base import _array, _features, _integer, _Estimator, _weight_vector
 class KernelRidge(_Estimator):
     """Fit in kernel space and project held-out observations in bounded blocks."""
     _estimator_type = "regressor"
+    _sparse_input = True
+    _requires_y = True
     _params = ("alpha", "kernel", "gamma", "degree", "coef0")
 
     def __init__(self, alpha=1., *, kernel="linear", gamma=None, degree=3, coef0=1.):

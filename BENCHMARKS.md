@@ -505,6 +505,12 @@ complement. Each row still gets one leaf value per tree in the original
 order. [Lean](proofs/Baselines.lean) checks that routing invariant given
 the split decisions, including the inactive bits in a short final batch.
 
+An [earlier trial](docs/profiles/histogram-tiled.json) changed only the
+order of traversal over tiles of rows. It improved Bike prediction from
+11.36 to 9.40 ms but slowed Adult from 10.74 to 17.91 ms. Both peak
+memory medians rose. We discarded it and tested the shared comparisons
+against the same baseline in a fresh set of pairs.
+
 The plan covers at most 64 trees at a time. Small requests (under 256
 rows or eight trees), strided inputs, models with a tree larger than
 32 leaves, and staged predictions use individual row walks.

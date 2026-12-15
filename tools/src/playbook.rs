@@ -1532,11 +1532,20 @@ pub fn lessons() -> Result<()> {
         const get=HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext=function(type,...opts){return type==='webgl2'?null:get.call(this,type,...opts)}"}))?;
     browser.open(&format!("{url}?static#models/knn"))?;
-    let fallback=browser.eval("await el('poster').decode();return [el('modelSelect').value,el('modelValue').hidden && el('playModel').hidden && el('playPreview').hidden,el('poster').src.endsWith('/knn.webp')]")?;
-    ensure!(
-        fallback == json!(["knn", true, true]),
-        "static preview failed"
-    );
+    let posters = browser.eval(
+        "const menu=el('modelSelect'), poster=el('poster');
+        if(menu.value!=='knn' || !el('modelValue').hidden || !el('playModel').hidden || !el('playPreview').hidden)
+            throw Error('static preview controls');
+        for(const option of menu.options){
+            menu.value=option.value;
+            menu.dispatchEvent(new Event('change'));
+            await poster.decode();
+            if(!poster.src.endsWith('/'+option.value+'.webp') || poster.src!==el('staticFigure').href
+               || !poster.alt || poster.naturalWidth!==1080 || poster.naturalHeight!==732)
+                throw Error('incorrect static preview for '+option.value);
+        }
+        return menu.options.length",
+    )?;
     drop(browser);
     let code: String = snippets
         .iter()
@@ -1547,7 +1556,7 @@ pub fn lessons() -> Result<()> {
         .collect();
     super::external(&code, false, true)?;
     println!(
-        "Verified {} Rust lessons, {} animated notebooks, paired benchmarks, 3D playback, downloads, WebP fallback and both layouts",
+        "Verified {} Rust lessons, {} animated notebooks, paired benchmarks, 3D playback, downloads, {posters} WebP fallbacks and both layouts",
         snippets.len(),
         BOOKS.len()
     );

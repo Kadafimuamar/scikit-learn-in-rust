@@ -41,7 +41,9 @@ class GenericUnivariateSelect(_Transformer):
     def fit(self, X, y=None):
         x = _matrix(X)
         result = self.score_func(x, y)
-        if isinstance(result, tuple):
+        # A flat list is still a score vector, even with exactly two features.
+        paired_list = isinstance(result, list) and len(result) == 2 and not np.isscalar(result[0])
+        if isinstance(result, tuple) or paired_list:
             scores, p = map(_array, result)
         elif self.mode in ("percentile", "k_best"):
             scores, p = _array(result), None

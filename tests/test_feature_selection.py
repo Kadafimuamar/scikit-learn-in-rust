@@ -58,3 +58,37 @@ def test_invalid_counts_constants_and_score_only_callbacks():
         rust.SelectFdr(rust.r_regression).fit(x, y)
     with pytest.raises(ValueError):
         rust.chi2(-np.asarray(x), y)
+
+
+@pytest.mark.parametrize("sparse", [False, True])
+@pytest.mark.parametrize("name,options", [("SelectKBest", dict(k=1)), ("SelectFdr", {})])
+def test_callback_pairs_match_the_reference(sparse, name, options):
+    x = np.eye(2)
+    if sparse:
+        x = csr_matrix(x)
+    y = [0, 1]
+    scores = np.array([3., 2.])
+    p = np.array([.001, .7])
+    for result in [[scores.tolist(), p.tolist()], [scores, p], (scores, p)]:
+        def paired(X, y):
+            return result
+
+        model = getattr(rust, name)(paired, **options).fit(x, y)
+        control = getattr(ref, name)(paired, **options).fit(x, y)
+        assert_array_equal(model.scores_, control.scores_)
+        assert_array_equal(model.pvalues_, control.pvalues_)
+        assert_array_equal(model.get_support(True), control.get_support(True))
+    assert_array_equal(scores, [3., 2.])
+    assert_array_equal(p, [.001, .7])
+    with pytest.raises(ValueError):
+        getattr(rust, name)(lambda X, y: [scores, p[:1]], **options).fit(x, y)
+
+
+def test_two_flat_scores_are_not_mistaken_for_a_pair():
+    x = np.eye(2)
+    model = rust.SelectKBest(lambda X, y: [3., 2.], k=1).fit(x)
+    expected = ref.SelectKBest(lambda X, y: np.array([3., 2.]), k=1).fit(x)
+    assert_array_equal(model.get_support(), expected.get_support())
+    assert model.pvalues_ is None
+    with pytest.raises(ValueError, match="requires p-values"):
+        rust.SelectFdr(lambda X, y: [3., 2.]).fit(x)

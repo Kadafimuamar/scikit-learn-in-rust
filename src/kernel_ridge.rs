@@ -1,4 +1,4 @@
-//! Weighted kernel ridge regression. Fitting requires a square training
+//! Weighted kernel ridge regression. A nonzero fit builds a square training
 //! kernel. Prediction projects new rows in bounded blocks.
 pub use crate::metrics::pairwise::Kernel;
 use crate::{

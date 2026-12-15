@@ -136,6 +136,32 @@ fn precomputed_symmetry_includes_implicit_zeros_even_at_zero_weight() -> Result<
 }
 
 #[test]
+fn zero_projection_checks_queries_and_observes_strided_coefficient_edits() -> Result<()> {
+    use sklearn_rust::Matrix;
+
+    let x = Matrix::eye(129);
+    let mut fit = KernelRidge::default()
+        .with_kernel(Kernel::Precomputed)
+        .fit_targets_with_uniform_weight(&x, &Matrix::ones((129, 2)), 0., None)?;
+    let mut q = Matrix::zeros((1, 129));
+    q[[0, 128]] = 2.;
+    let sparse = Features::from(&q).to_csr()?;
+    assert!(fit.predict_targets(&array![[1.]]).is_err());
+    assert_eq!(fit.predict_targets(&sparse)?, array![[0., 0.]]);
+    // The only nonzero value is past the first 256-element validation
+    // block. Reversing the rows then moves it off the query support.
+    fit.dual_coef[[128, 1]] = f64::MIN_POSITIVE;
+    assert_eq!(fit.predict_targets(&q)?[[0, 1]], 2. * f64::MIN_POSITIVE);
+    fit.dual_coef.invert_axis(Axis(0));
+    assert_eq!(fit.predict_targets(&sparse)?, array![[0., 0.]]);
+    fit.dual_coef[[128, 0]] = -3.;
+    assert_eq!(fit.predict_targets(&sparse)?, array![[-6., 0.]]);
+    fit.dual_coef = Matrix::zeros((128, 2));
+    assert!(fit.predict_targets(&q).is_err());
+    Ok(())
+}
+
+#[test]
 fn all_landmarks_reconstruct_the_rbf_kernel() -> Result<()> {
     let x = array![[0., 1.], [1., 0.], [3., 2.], [4., 0.]];
     let kernel = Kernel::Rbf(0.4);

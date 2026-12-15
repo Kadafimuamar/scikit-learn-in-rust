@@ -154,6 +154,7 @@ class Perceptron(SGDClassifier):
 
 class SGDOneClassSVM(_Online):
     """Linear outlier detector with a learned offset."""
+    _estimator_type = "outlier_detector"
     _offset = True
     _params = ("nu", "fit_intercept", "max_iter", "tol", "shuffle", "random_state",
                "learning_rate", "eta0", "power_t", "average")

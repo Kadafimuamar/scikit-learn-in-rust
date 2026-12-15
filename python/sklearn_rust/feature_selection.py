@@ -2,7 +2,7 @@
 import numpy as np
 
 from . import _native
-from ._base import _array, _features, _integer, _Classifier, _Transformer
+from ._base import _array, _estimator_type_of, _features, _integer, _Classifier, _Transformer
 
 
 def f_classif(X, y):
@@ -139,6 +139,7 @@ class _MaskSelector(_Transformer):
 
 class RFE(_MaskSelector):
     """Feature ranking with recursive feature elimination."""
+    _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
     _params = ("estimator", "n_features_to_select", "step")
 
     def __init__(self, estimator, *, n_features_to_select=None, step=1):
@@ -173,6 +174,7 @@ class RFE(_MaskSelector):
 
 class RFECV(_MaskSelector):
     """Recursive feature elimination with cross-validation."""
+    _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
     _params = ("estimator", "step", "min_features_to_select", "cv")
 
     def __init__(self, estimator, *, step=1, min_features_to_select=1, cv=5):

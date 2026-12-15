@@ -18,6 +18,7 @@ def _clusters(k):
 
 
 class _Centroids(_Estimator):
+    _estimator_type = "clusterer"
     _params = ("n_clusters", "init", "max_iter", "random_state", "n_init", "tol")
 
     def _train(self, X, sample_weight, online):
@@ -133,6 +134,7 @@ class MiniBatchKMeans(_Centroids):
 
 class DBSCAN(_Estimator):
     """Cluster dense rows within eps, including the point itself. Noise has label -1."""
+    _estimator_type = "clusterer"
     _params = ("eps", "min_samples")
 
     def __init__(self, eps=0.5, *, min_samples=5):
@@ -163,6 +165,7 @@ def _optics_size(value, n, name):
 
 class OPTICS(_Estimator):
     """Order samples by density and reuse the graph for Xi and radius cuts."""
+    _estimator_type = "clusterer"
     _params = ("min_samples", "max_eps", "metric", "p", "cluster_method", "eps",
                "xi", "predecessor_correction", "min_cluster_size")
 
@@ -209,6 +212,7 @@ class OPTICS(_Estimator):
 
 class HDBSCAN(_Estimator):
     """Select stable density branches and optionally compute weighted centers."""
+    _estimator_type = "clusterer"
     _params = ("min_cluster_size", "min_samples", "cluster_selection_epsilon", "max_cluster_size",
                "metric", "metric_params", "alpha", "cluster_selection_method",
                "allow_single_cluster", "store_centers")
@@ -261,6 +265,7 @@ def get_bin_seeds(X, bin_size, min_bin_freq=1):
 
 class MeanShift(_Estimator):
     """Find density peaks by repeatedly averaging points in a ball."""
+    _estimator_type = "clusterer"
     _params = ("bandwidth", "seeds", "bin_seeding", "min_bin_freq", "cluster_all", "max_iter")
 
     def __init__(self, *, bandwidth=None, seeds=None, bin_seeding=False,
@@ -287,6 +292,7 @@ class MeanShift(_Estimator):
 
 class AffinityPropagation(_Estimator):
     """Exchange damped messages over the full graph to choose exemplar rows."""
+    _estimator_type = "clusterer"
     _params = ("damping", "max_iter", "convergence_iter", "preference", "affinity", "random_state")
 
     def __init__(self, *, damping=.5, max_iter=200, convergence_iter=15, preference=None,
@@ -327,6 +333,7 @@ class AffinityPropagation(_Estimator):
 
 
 class _Hierarchy(_Estimator):
+    _estimator_type = "clusterer"
     _params = ("n_clusters", "metric", "linkage", "distance_threshold", "compute_distances")
     _columns = False
 
@@ -381,6 +388,7 @@ class FeatureAgglomeration(_Hierarchy):
 
 class Birch(_Estimator):
     """Grow a tree of subclusters and optionally group its centers with Ward."""
+    _estimator_type = "clusterer"
     _params = ("threshold", "branching_factor", "n_clusters", "compute_labels")
 
     def __init__(self, *, threshold=.5, branching_factor=50, n_clusters=3, compute_labels=True):
@@ -436,6 +444,7 @@ class Birch(_Estimator):
 
 class SpectralClustering(_Estimator):
     """Partition a normalized affinity graph using K-means, QR or discretization."""
+    _estimator_type = "clusterer"
     _params = ("n_clusters", "n_components", "random_state", "n_init", "gamma", "affinity",
                "n_neighbors", "assign_labels", "degree", "coef0")
 

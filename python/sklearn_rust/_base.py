@@ -67,8 +67,31 @@ def _features(x):
                              csr.indices.astype(np.uintp, copy=False), csr.data)
 
 
+def _estimator_type_of(estimator):
+    """Estimator type of a wrapped estimator from this package or scikit-learn."""
+    if isinstance(estimator, _Estimator) or not hasattr(estimator, "__sklearn_tags__"):
+        # Before 1.6, scikit-learn exposed the type only as `_estimator_type`.
+        return getattr(estimator, "_estimator_type", None)
+    return estimator.__sklearn_tags__().estimator_type
+
+
 class _Estimator:
+    # Read by `__sklearn_tags__` and, before scikit-learn 1.6, by `is_classifier`.
+    _estimator_type = None
     _params = ()
+
+    def __sklearn_tags__(self):
+        # scikit-learn >= 1.6 reads tags only through this method; it is not a
+        # runtime dependency, so import it only when scikit-learn asks.
+        from sklearn.utils import ClassifierTags, RegressorTags, Tags, TargetTags, TransformerTags
+        kind = self._estimator_type
+        return Tags(
+            estimator_type=kind,
+            target_tags=TargetTags(required=isinstance(self, (_Classifier, _Regressor))),
+            transformer_tags=TransformerTags() if isinstance(self, _Transformer) else None,
+            classifier_tags=ClassifierTags() if kind == "classifier" else None,
+            regressor_tags=RegressorTags() if kind == "regressor" else None,
+        )
 
     @staticmethod
     def _named_items(val):
@@ -163,7 +186,9 @@ class _Transformer(_Estimator):
         return self._fitted().transform(_array(X))
 
 
-class _Regressor:
+class _Regressor(_Estimator):
+    _estimator_type = "regressor"
+
     def predict(self, X):
         return self._fitted().predict(_array(X))
 
@@ -171,7 +196,9 @@ class _Regressor:
         return metrics.r2_score(y, self.predict(X), sample_weight=sample_weight)
 
 
-class _Classifier:
+class _Classifier(_Estimator):
+    _estimator_type = "classifier"
+
     @staticmethod
     def _labels(y):
         labels = np.asarray(y)

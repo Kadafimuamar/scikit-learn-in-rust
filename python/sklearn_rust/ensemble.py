@@ -319,6 +319,7 @@ class HistGradientBoostingRegressor(_Regressor, _Estimator):
 
 class IsolationForest(_Estimator):
     """Isolation Forest Anomaly Detection."""
+    _estimator_type = "outlier_detector"
     _params = ("n_estimators", "max_samples", "contamination", "random_state")
 
     def __init__(self, *, n_estimators=100, max_samples="auto", contamination="auto", random_state=None):

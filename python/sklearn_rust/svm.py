@@ -240,6 +240,7 @@ class NuSVR(_Regressor, _KernelSvm):
 
 class OneClassSVM(_KernelSvm):
     """Unsupervised Outlier Detection with Support Vector Machines."""
+    _estimator_type = "outlier_detector"
     _params = ("kernel", "degree", "gamma", "coef0", "tol", "nu", "shrinking", "max_iter")
 
     def __init__(self, *, kernel="rbf", degree=3, gamma="scale", coef0=0.0, tol=1e-3,

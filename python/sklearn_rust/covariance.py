@@ -115,6 +115,7 @@ class MinCovDet(_Covariance):
 
 class EllipticEnvelope(MinCovDet):
     """Flag outliers by thresholding robust squared Mahalanobis distances."""
+    _estimator_type = "outlier_detector"
     _params = MinCovDet._params + ("contamination",)
 
     def __init__(self, *, store_precision=True, assume_centered=False, support_fraction=None,

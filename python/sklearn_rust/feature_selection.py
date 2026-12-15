@@ -30,6 +30,8 @@ def _matrix(X):
 
 class VarianceThreshold(_Transformer):
     """Ignore missing observations while counting implicit sparse zeros."""
+    _sparse_input = True
+    _allow_nan = True
     _params = ("threshold",)
 
     def __init__(self, threshold=0.0):

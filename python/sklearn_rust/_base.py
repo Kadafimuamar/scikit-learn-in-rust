@@ -19,7 +19,7 @@ def _array(x: ArrayLike) -> NDArray[np.float64]:
     return np.asarray(x, dtype=np.float64)
 
 
-def _weight_vector(value, rows):
+def _weight_vector(value: ArrayLike | None, rows: int) -> NDArray[np.float64] | None:
     """Broadcast a number without allocating a second vector before Rust copies it."""
     if value is None:
         return None

@@ -757,12 +757,12 @@ class LassoLarsIC(_Linear):
 
 
 class LogisticRegression(_Classifier, _Estimator):
-    _sparse_input = True
     """Binary logistic or multinomial softmax regression with an L2 penalty.
 
     Uses L-BFGS on dense or sparse features. Specify alpha (scikit-learn 1.10)
     or the older inverse strength C. Use class weights or 'balanced'.
     """
+    _sparse_input = True
     _params = ("alpha", "C", "fit_intercept", "max_iter", "tol", "class_weight")
 
     def __init__(self, *, alpha=1.0, C=None, fit_intercept=True, max_iter=100,
@@ -812,7 +812,6 @@ class LogisticRegression(_Classifier, _Estimator):
 
 
 class LogisticRegressionCV(LogisticRegression):
-    _sparse_input = True
     """Warm-started stratified paths, using accuracy or negative log loss.
 
     n_jobs limits simultaneous fold workspaces independently of Rayon:

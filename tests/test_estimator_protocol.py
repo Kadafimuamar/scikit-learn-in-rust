@@ -58,11 +58,11 @@ PORT_GAPS = {
         RadiusNeighborsRegressor RadiusNeighborsTransformer RandomForestClassifier RandomForestRegressor
         RandomizedSearchCV RandomTreesEmbedding RegressorChain RFE RFECV SelectFromModel
         SequentialFeatureSelector SimpleImputer StackingClassifier StackingRegressor SVC SVR
-        TransformedTargetRegressor TSNE TunedThresholdClassifierCV VarianceThreshold VotingClassifier
+        TransformedTargetRegressor TSNE TunedThresholdClassifierCV VotingClassifier
         VotingRegressor
     """.split()),
     "allow_nan": frozenset(
-        "IsolationForest MaxAbsScaler MinMaxScaler RobustScaler StandardScaler VarianceThreshold".split()),
+        "IsolationForest MaxAbsScaler MinMaxScaler RobustScaler StandardScaler".split()),
     "transformer": frozenset({"VotingClassifier", "VotingRegressor"}),
 }
 

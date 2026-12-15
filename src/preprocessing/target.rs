@@ -2,7 +2,8 @@
 //! validation fold without subtracting large, nearly equal totals.
 use super::LabelEncoder;
 use crate::{
-    Array2, Labels, Matrix, Result, Vector, mt19937::Mt19937, stratified_ids, validation_range,
+    Array2, Labels, Matrix, Result, Vector, check_folds, mt19937::Mt19937, stratified_ids,
+    validation_range,
 };
 use std::cmp::Ordering;
 
@@ -247,9 +248,7 @@ impl<T: PartialOrd + Clone> TargetEncoder<T> {
             }
             Split::Auto => (),
         }
-        if !(2..=n).contains(&self.cv) {
-            return Err("require 2 <= folds <= n_samples");
-        }
+        check_folds(n, self.cv)?;
         let mut rng = Mt19937::new(self.seed);
         if let Some(y) = &t.labels {
             return stratified_ids(y, self.cv, self.shuffle.then_some(&mut rng), false);

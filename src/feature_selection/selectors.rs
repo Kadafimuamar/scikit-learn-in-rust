@@ -1,5 +1,5 @@
 use super::{RFE, RFECV, SelectFromModel, SequentialFeatureSelector};
-use crate::{Axis, Matrix, Result, Vector, check, supervised};
+use crate::{Axis, Matrix, Result, Vector, check, kfold, supervised};
 
 /// A fitted selection. Indices are in original column order; rank 1 is selected.
 pub struct FeatureSelection {
@@ -146,20 +146,6 @@ impl SelectFromModel {
     }
 }
 
-fn folds(n: usize, k: usize) -> Result<Vec<(Vec<usize>, Vec<usize>)>> {
-    if k < 2 || k > n {
-        return Err("invalid fold count");
-    }
-    let mut result = Vec::with_capacity(k);
-    let mut start = 0;
-    for f in 0..k {
-        let end = start + n / k + usize::from(f < n % k);
-        result.push(((0..start).chain(end..n).collect(), (start..end).collect()));
-        start = end;
-    }
-    Ok(result)
-}
-
 fn cv_score<M>(
     x: &Matrix,
     y: &Vector,
@@ -211,7 +197,7 @@ impl RFECV {
         if self.step == 0 {
             return Err("step must be positive");
         }
-        let splits = folds(x.nrows(), self.folds)?;
+        let splits = kfold(x.nrows(), self.folds)?;
         let mut counts = vec![x.ncols()];
         while *counts.last().unwrap() > min {
             counts.push(counts.last().unwrap().saturating_sub(self.step).max(min));
@@ -274,7 +260,7 @@ impl SequentialFeatureSelector {
         supervised(x, y)?;
         let p = x.ncols();
         let n = target(self.n_features, p)?;
-        let splits = folds(x.nrows(), self.folds)?;
+        let splits = kfold(x.nrows(), self.folds)?;
         let mut mask = vec![self.backward; p];
         let mut count = if self.backward { p } else { 0 };
         let mut cv_scores = Vec::new();

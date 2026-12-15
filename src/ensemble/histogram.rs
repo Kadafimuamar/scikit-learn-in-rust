@@ -2,6 +2,7 @@
 //! determine the cuts, initial prediction and Newton steps. NaNs occupy a
 //! dedicated bin; when none reached a split, new NaNs follow the larger
 //! child (right on a tie). Infinite features are ordered observations.
+mod batch;
 mod bins;
 mod holdout;
 mod tree;
@@ -212,7 +213,9 @@ impl HistBoostedTrees {
     fn scores(&self, x: &Matrix) -> Result<Matrix> {
         check_x(x, self.thresholds.len())?;
         let mut scores = start(x.nrows(), &self.init);
-        update(x, &mut scores, &self.trees);
+        if !batch::update(x, &mut scores, &self.trees) {
+            update(x, &mut scores, &self.trees);
+        }
         if scores.iter().any(|v| !v.is_finite()) {
             return Err("histogram prediction overflow");
         }

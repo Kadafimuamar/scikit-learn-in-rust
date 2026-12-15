@@ -313,6 +313,61 @@ fn binary_and_multiclass_use_pre_stage_diagonal_curvature() -> Result<()> {
 }
 
 #[test]
+fn the_same_numeric_cut_can_send_missing_queries_both_ways() -> Result<()> {
+    // Feature 0 separates the groups. Both then cut feature 1 at 0.5,
+    // but the larger child is on the left in only the first group.
+    let x = array![[0., 0.], [0., 0.], [0., 1.], [1., 0.], [1., 1.], [1., 1.]];
+    let fit = regressor()
+        .with_max_iter(8)
+        .fit(&x, &array![0., 0., 3., 12., 15., 15.])?;
+    let q = Matrix::from_shape_fn(
+        (257, 2),
+        |(i, j)| {
+            if j == 0 { (i % 2) as f64 } else { f64::NAN }
+        },
+    );
+    assert_eq!(
+        fit.predict(&q)?,
+        Vector::from_shape_fn(q.nrows(), |i| if i % 2 == 0 { 0. } else { 15. })
+    );
+    Ok(())
+}
+
+#[test]
+fn packed_and_strided_queries_agree_at_every_stage_and_across_tile_edges() -> Result<()> {
+    let x = Matrix::from_shape_fn((63, 2), |(i, j)| {
+        if i % 13 == j {
+            f64::NAN
+        } else {
+            ((i / (1 + j * 6)) % 7) as f64
+        }
+    });
+    let y = Labels::from_shape_fn(x.nrows(), |i| (i % 7 + i / 7) % 3);
+    // 69 trees put a block boundary partway through a three-class stage.
+    let fit = HistGradientBoostingClassifier::new()
+        .with_max_iter(23)
+        .with_min_samples_leaf(2)
+        .fit(&x, &y)?;
+    // Include exact cut ties, unseen extremes, missing features and a tail.
+    let strided = Matrix::from_shape_fn((515, 5), |(i, j)| match (i + 3 * j) % 17 {
+        0 => f64::NAN,
+        1 => f64::NEG_INFINITY,
+        2 => f64::INFINITY,
+        k => (k - 3) as f64 * 0.5,
+    })
+    .slice_move(ndarray::s![..;-1, 1..;2]);
+    let packed = strided.as_standard_layout().into_owned();
+    let expected = fit.decision_function(&strided)?;
+    assert_eq!(fit.decision_function(&packed)?, expected);
+    assert_eq!(fit.apply(&packed)?, fit.apply(&strided)?);
+    let stages: Vec<_> = fit.staged_raw_predict(packed)?.collect();
+    assert_eq!(stages.len(), 23);
+    assert_eq!(stages.last(), Some(&expected));
+    assert_eq!(stages, fit.staged_raw_predict(strided)?.collect::<Vec<_>>());
+    Ok(())
+}
+
+#[test]
 fn stopping_counts_from_baseline_and_keeps_the_last_stage() -> Result<()> {
     let x = array![[0.], [1.], [2.], [3.]];
     let y = array![0., 0., 2., 2.];

@@ -148,6 +148,30 @@ theorem histogram_cut_rank (r b : Nat) (hr : 0 < r) (hb : 0 < b) :
   rw [Nat.mul_add, Nat.mul_one]
   omega
 
+-- A split mask records the outcome of the comparison for 64 queries,
+-- including the learned direction for missing features. Compare following
+-- one path with propagating all active rows down both branches.
+inductive MaskTree where
+  | leaf (id : Nat)
+  | split (mask : BitVec 64) (left right : MaskTree)
+
+def MaskTree.walk (row : Nat) : MaskTree → Nat
+  | .leaf id => id
+  | .split mask l r => if mask.getLsbD row then l.walk row else r.walk row
+
+def MaskTree.visits (row : Nat) (active : BitVec 64) : MaskTree → List Nat
+  | .leaf id => if active.getLsbD row then [id] else []
+  | .split mask l r =>
+      l.visits row (active &&& mask) ++ r.visits row (active &&& ~~~mask)
+
+theorem histogram_mask_walk (t : MaskTree) (active : BitVec 64) (row : Nat) (h : row < 64) :
+    t.visits row active = if active.getLsbD row then [t.walk row] else [] := by
+  induction t generalizing active with
+  | leaf => rfl
+  | split mask l r hl hr =>
+    simp only [MaskTree.visits, MaskTree.walk, hl, hr, BitVec.getLsbD_and, BitVec.getLsbD_not]
+    cases active.getLsbD row <;> cases mask.getLsbD row <;> simp [h]
+
 -- A pair of rows has one active column per tree, in disjoint blocks.
 -- Reading the second row at the first row's active indices counts
 -- exactly the trees in which they share a leaf.

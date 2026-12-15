@@ -31,6 +31,12 @@ pub struct HistTree {
     depth: usize,
 }
 
+#[inline]
+pub(super) fn goes_left(value: f64, threshold: f64, missing_left: bool) -> bool {
+    // NaN compares false even at the observed-vs-missing +infinity cut.
+    (value <= threshold) | (missing_left & value.is_nan())
+}
+
 impl HistTree {
     pub fn nodes(&self) -> &[HistNode] {
         &self.nodes
@@ -53,13 +59,7 @@ impl HistTree {
                     left,
                     ..
                 } => {
-                    let v = row[feature];
-                    let go_left = if v.is_nan() {
-                        missing_left
-                    } else {
-                        v <= threshold
-                    };
-                    id = left + usize::from(!go_left);
+                    id = left + usize::from(!goes_left(row[feature], threshold, missing_left));
                 }
             }
         }

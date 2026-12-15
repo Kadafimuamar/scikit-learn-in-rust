@@ -88,8 +88,14 @@ pub(crate) fn output<const ALLOW_NAN: bool>(
     if !sparse {
         return Ok(py.detach(move || x.to_dense()).into_pyarray(py).into_any());
     }
-    let shape = x.shape();
-    let (offsets, indices, data) = x.into_parts();
+    sparse_output(py, x.shape(), x.into_parts())
+}
+
+fn sparse_output(
+    py: Python<'_>,
+    shape: (usize, usize),
+    (offsets, indices, data): (Vec<usize>, Vec<usize>, Vec<f64>),
+) -> PyResult<Bound<'_, PyAny>> {
     let arrays = (
         data.into_pyarray(py),
         indices.into_pyarray(py),
@@ -181,15 +187,42 @@ pub struct DictVec(DictVectorizer);
 impl DictVec {
     #[new]
     fn new(py: Python<'_>, rows: Vec<Record>) -> Self {
-        py.detach(|| Self(DictVectorizer::fit(&rows)))
+        py.detach(move || Self(DictVectorizer::fit(&rows)))
+    }
+
+    #[staticmethod]
+    fn fit_transform(
+        py: Python<'_>,
+        rows: Vec<Record>,
+        sparse: bool,
+    ) -> PyResult<(Self, Bound<'_, PyAny>)> {
+        let model = py.detach(|| Self(DictVectorizer::fit(&rows)));
+        let encoded = model.transform(py, rows, sparse)?;
+        Ok((model, encoded))
     }
 
     fn vocabulary(&self) -> Vec<String> {
         self.0.vocabulary.clone()
     }
 
-    fn transform<'py>(&self, py: Python<'py>, rows: Vec<Record>) -> Bound<'py, PyArray2<f64>> {
-        py.detach(|| self.0.transform(&rows)).into_pyarray(py)
+    #[pyo3(signature = (rows, sparse=false))]
+    fn transform<'py>(
+        &self,
+        py: Python<'py>,
+        rows: Vec<Record>,
+        sparse: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        if rows.is_empty() {
+            return Err(invalid("Sample sequence X is empty."));
+        }
+        if sparse {
+            let shape = (rows.len(), self.0.vocabulary.len());
+            let parts = py.detach(move || self.0.sparse_parts(&rows));
+            sparse_output(py, shape, parts)
+        } else {
+            let x = py.detach(move || self.0.transform(&rows));
+            Ok(x.into_pyarray(py).into_any())
+        }
     }
 }
 

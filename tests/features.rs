@@ -4,6 +4,31 @@ use sklearn_rust::{
 };
 
 #[test]
+fn dictionary_matches_only_training_keys_and_retains_stored_zeros() -> Result<()> {
+    let model = DictVectorizer::fit(&[
+        Record::from([("z".into(), 1.), ("a".into(), 2.)]),
+        Record::from([("z".into(), 4.)]),
+    ]);
+    assert_eq!(model.vocabulary, ["a", "z"]);
+    let rows = [
+        Record::from([("z".into(), -0.), ("a".into(), 3.)]),
+        Record::from([("unseen".into(), 99.)]),
+        Record::new(),
+        Record::from([("a".into(), 0.)]),
+    ];
+    let x = model.transform_sparse(&rows)?;
+    assert_eq!(x.to_dense(), model.transform(&rows));
+    let (offsets, ids, values) = x.into_parts();
+    assert_eq!(offsets, [0, 2, 2, 2, 3]);
+    assert_eq!(ids, [0, 1, 0]);
+    assert!(values[1].is_sign_negative());
+    let missing = [Record::from([("z".into(), f64::NAN)])];
+    assert!(model.transform_sparse(&missing).is_err());
+    assert!(model.sparse_parts(&missing).2[0].is_nan());
+    Ok(())
+}
+
+#[test]
 fn seeded_sketches_match_random_state_and_csr() -> Result<()> {
     let x = array![[1., 2.], [3., -1.], [0., 1.5]];
     let csr = csr::Features::Dense(&x).to_csr()?;

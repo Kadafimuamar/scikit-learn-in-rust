@@ -2,6 +2,23 @@ import Std
 
 namespace Baselines
 
+-- Encoding consults the training vocabulary, not the numeric value.
+-- Looking up names again recovers precisely the known entries, including
+-- an explicit zero (or any other value), in the original record order.
+theorem dictionary_known_entries {Key Value : Type} (row : List (Key × Value))
+    (index : Key → Option Nat) (name : Nat → Key)
+    (trained : ∀ k j, index k = some j → name j = k) :
+    let packed := row.filterMap (fun e => (index e.1).map (fun j => (j, e.2)))
+    packed.map (fun e => (name e.1, e.2)) =
+      row.filter (fun e => (index e.1).isSome) := by
+  dsimp only
+  induction row with
+  | nil => rfl
+  | cons e rest ih =>
+    cases h : index e.1 with
+    | none => simp [h, ih]
+    | some j => simp [h, trained e.1 j h, ih]
+
 -- The one-based nearest rank for a nonempty P95 sample covers at least
 -- 19/20 of the data, and a rank one smaller would miss that threshold.
 theorem p95_rank (n : Nat) (positive : n > 0) :

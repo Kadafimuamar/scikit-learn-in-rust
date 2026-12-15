@@ -6,9 +6,70 @@ from scipy import sparse
 from sklearn import naive_bayes
 from sklearn.base import clone
 from sklearn.datasets import load_digits
-from sklearn.feature_extraction import text
+from sklearn.feature_extraction import DictVectorizer, text
 
 import sklearn_rust as rust
+
+
+def test_dictionary_preserves_stored_zeros_and_unseen_rows():
+    train = [{"right": 1.}, {"left": 2.}]
+    rows = [{"right": -0., "left": 3.}, {"typo": 100.}, {}, {"left": 0.}]
+    actual = rust.DictVectorizer(sparse=True).fit(train).transform(rows)
+    expected = DictVectorizer().fit(train).transform(rows)
+    assert_array_equal(actual.indptr, expected.indptr)
+    assert_array_equal(actual.indices, expected.indices)
+    assert_array_equal(actual.data.view(np.uint64), expected.data.view(np.uint64))
+
+
+def test_dictionary_fit_transform_reads_a_generator_once():
+    rows = [{"b": 4.}, {}, {"a": 1., "c": 3.}]
+    ref = DictVectorizer(sparse=False).fit_transform(iter(rows))
+    model = rust.DictVectorizer(sparse=False)
+    assert_array_equal(model.fit_transform(iter(rows)), ref)
+    assert_array_equal(model.transform({"c": 1., "d": 2.}), [[0., 0., 1.]])
+
+    def records():
+        row = {}
+        for i in range(4):
+            row["a"] = i
+            yield row
+
+    assert_array_equal(model.fit_transform(records())[:, 0], np.arange(4))
+
+
+@pytest.mark.parametrize("sort", [True, False])
+@pytest.mark.parametrize("compressed", [True, False])
+def test_dictionary_mixed_records_and_categorical_counts(sort, compressed):
+    opts = dict(dtype=np.float32, separator=":", sparse=compressed, sort=sort)
+    rows = [{"sky": "clear", "tags": ["wind", "rain", "wind"], "height": 5.},
+            {"height": None, "sky": "fog"}, {"sky": "fog", "tags": []}, {}]
+    query = [{"sky": "new", "tags": ["wind", "snow"]}, {"height": 3.}, {"tags": ["rain"]}]
+    ref = DictVectorizer(**opts)
+    model = rust.DictVectorizer(**opts)
+    for actual, expected in [(model.fit_transform(iter(rows)), ref.fit_transform(iter(rows))),
+                             (model.transform(query), ref.transform(query)),
+                             (clone(model).fit(rows).transform(query), ref.transform(query))]:
+        assert actual.dtype == expected.dtype
+        if compressed:
+            assert actual.has_canonical_format
+            actual, expected = actual.toarray(), expected.toarray()
+        assert_allclose(actual, expected)
+    assert_array_equal(model.get_feature_names_out(), ref.get_feature_names_out())
+    assert model.vocabulary_ == ref.vocabulary_
+    with pytest.raises(TypeError):
+        model.fit_transform([{"tags": ["first", 2]}])
+    assert model.vocabulary_ == ref.vocabulary_
+
+
+def test_dictionary_empty_features_and_wide_output():
+    assert rust.DictVectorizer().fit_transform([{}, {}]).shape == (2, 0)
+    with pytest.raises(ValueError, match="empty"):
+        rust.DictVectorizer().fit_transform(iter([]))
+    n = 32_769
+    x = rust.DictVectorizer().fit_transform({f"sensor{i}": i} for i in range(n))
+    assert x.shape == (n, n) and sparse.issparse(x)
+    assert x.nnz == n
+    assert_array_equal(x.data, np.arange(n))
 
 
 @pytest.mark.parametrize("name", ["CountVectorizer", "TfidfVectorizer"])

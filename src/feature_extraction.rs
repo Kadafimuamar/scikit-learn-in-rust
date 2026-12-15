@@ -1,6 +1,6 @@
 //! Numeric dictionaries, text and single-channel image features.
 use crate::{Matrix, Result, check, csr::CsrMatrix};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashSet};
 
 #[cfg(feature = "full")]
 pub use ferrolearn_preprocess as backend;
@@ -15,22 +15,57 @@ pub struct DictVectorizer {
 
 impl DictVectorizer {
     pub fn fit(rows: &[Record]) -> Self {
-        let terms: BTreeSet<_> = rows.iter().flat_map(|row| row.keys()).cloned().collect();
-        Self {
-            vocabulary: terms.into_iter().collect(),
-        }
+        // Borrow repeated names and copy only the distinct training keys.
+        let terms: HashSet<_> = rows.iter().flat_map(|row| row.keys()).collect();
+        let mut vocabulary: Vec<_> = terms.into_iter().cloned().collect();
+        vocabulary.sort_unstable();
+        Self { vocabulary }
+    }
+
+    fn entries<'a>(&'a self, row: &'a Record) -> impl Iterator<Item = (usize, f64)> + 'a {
+        row.iter()
+            .filter_map(|(key, &value)| self.vocabulary.binary_search(key).ok().map(|j| (j, value)))
     }
 
     pub fn transform(&self, rows: &[Record]) -> Matrix {
         let mut x = Matrix::zeros((rows.len(), self.vocabulary.len()));
         for (i, row) in rows.iter().enumerate() {
-            for (key, &value) in row {
-                if let Ok(j) = self.vocabulary.binary_search(key) {
-                    x[[i, j]] = value;
-                }
+            for (j, value) in self.entries(row) {
+                x[[i, j]] = value;
             }
         }
         x
+    }
+
+    /// Row offsets, column indices and values for interchange. Both the
+    /// vocabulary and the record keys are sorted. No per-row sort or dense
+    /// scratch is needed. This also represents a zero-width vocabulary and
+    /// non-finite observations, unlike a validated [`CsrMatrix`].
+    pub fn sparse_parts(&self, rows: &[Record]) -> (Vec<usize>, Vec<usize>, Vec<f64>) {
+        let mut offsets = Vec::with_capacity(rows.len() + 1);
+        let mut indices = Vec::new();
+        let mut values = Vec::new();
+        offsets.push(0);
+        for row in rows {
+            for (j, value) in self.entries(row) {
+                indices.push(j);
+                values.push(value);
+            }
+            offsets.push(indices.len());
+        }
+        (offsets, indices, values)
+    }
+
+    /// Encode known keys without losing explicitly stored zeros. Unknown
+    /// keys are skipped; an empty observation still contributes a row.
+    pub fn transform_sparse(&self, rows: &[Record]) -> Result<CsrMatrix> {
+        let (offsets, indices, values) = self.sparse_parts(rows);
+        CsrMatrix::new(
+            (rows.len(), self.vocabulary.len()),
+            offsets,
+            indices,
+            values,
+        )
     }
 }
 

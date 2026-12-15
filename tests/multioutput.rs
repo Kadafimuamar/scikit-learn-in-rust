@@ -1,7 +1,8 @@
 use sklearn_rust::{
     Array2, Matrix, Result, Vector, array,
+    compose::{StandardTargetScaler, TransformedTargetRegressor},
     dummy::DummyClassifier,
-    linear_model::Ridge,
+    linear_model::{LinearRegression, Ridge},
     multiclass::OneVsRestClassifier,
     multioutput::{MultiOutputClassifier, MultiOutputRegressor, RegressorModel},
 };
@@ -62,5 +63,48 @@ fn invalid_shapes_and_nonfinite_predictions_are_errors() -> Result<()> {
     assert!(c.fit(&x, &Array2::zeros((2, 0))).is_err());
     assert!(c.fit(&x, &array![[1, 2]]).is_err());
     assert!(c.fit(&array![[f64::NAN]], &array![[1]]).is_err());
+    Ok(())
+}
+
+#[test]
+fn target_transformed_outputs_match_separate_fits() -> Result<()> {
+    let x = array![
+        [-2.4, -1.1],
+        [-2.2, 1.6],
+        [0.8, 1.9],
+        [1.7, -2.2],
+        [-0.9, -0.5],
+        [-1.6, 0.4],
+        [2.3, 0.7],
+        [0.7, -1.4],
+        [-1.9, -2.0],
+        [-0.6, 2.2],
+    ];
+    let y = array![
+        [-1.3, 1012.],
+        [0.4, 1047.],
+        [1.6, 995.],
+        [-0.7, 903.],
+        [-0.2, 986.],
+        [0.1, 1021.],
+        [1.2, 940.],
+        [-0.4, 951.],
+        [-1.5, 975.],
+        [1.1, 1068.],
+    ];
+    let test = array![[1.5, 1.2], [2.6, -0.9], [-1.7, -1.2]];
+    let config = || TransformedTargetRegressor::new(StandardTargetScaler, LinearRegression);
+    let model = MultiOutputRegressor::new(config()).fit(&x, &y)?;
+    let p = model.predict(&test)?;
+    for (j, column) in y.columns().into_iter().enumerate() {
+        let single = config().fit(&x, &column.to_owned())?;
+        let fitted = &model.estimators()[j].transformer;
+        assert_eq!(
+            (fitted.mean, fitted.scale),
+            (single.transformer.mean, single.transformer.scale)
+        );
+        assert_eq!(p.column(j), single.predict(&test)?);
+    }
+    assert!(model.predict(&array![[1.5, 1.2, 0.]]).is_err());
     Ok(())
 }

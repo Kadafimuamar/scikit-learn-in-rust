@@ -18,11 +18,13 @@
 pub use crate::multiclass::{Classifier, ClassifierModel};
 use crate::{
     Array2, Labels, Matrix, Result, Vector, check,
+    compose::{FittedTargetRegressor, InverseTransform, TransformedTargetRegressor},
     dummy::DummyRegressor,
     linear_model::{LinearModel, LinearRegression, Ridge},
     metrics::native::{RegressionMetric, RegressionStats},
     multiclass::{probabilities, subset_accuracy},
     neighbors::{FittedKNeighborsRegressor, KNeighborsRegressor},
+    pipeline::{FitEstimator, FitTransform, Predict, Transform},
     tree::{DecisionTreeRegressor, FittedDecisionTreeRegressor},
 };
 
@@ -78,6 +80,28 @@ regressor!(LinearModel, Ridge, LinearRegression);
 regressor!(FittedKNeighborsRegressor, KNeighborsRegressor);
 regressor!(FittedDecisionTreeRegressor, DecisionTreeRegressor);
 regressor!(DummyRegressor);
+
+// Concrete because a blanket impl over `FitEstimator` would overlap the closure impl.
+impl<T, E, F, M> Regressor for TransformedTargetRegressor<T, E>
+where
+    T: FitTransform<Vector, Output = Vector, Fitted = F>,
+    F: Transform<Vector, Output = Vector> + InverseTransform<Vector>,
+    E: FitEstimator<Matrix, Vector, Fitted = M>,
+    M: Predict<Matrix, Output = Vector>,
+{
+    type Model = FittedTargetRegressor<F, M>;
+    fn fit(&self, x: &Matrix, y: &Vector) -> Result<Self::Model> {
+        TransformedTargetRegressor::fit(self, x, y)
+    }
+}
+
+impl<T: InverseTransform<Vector>, E: Predict<Matrix, Output = Vector>> RegressorModel
+    for FittedTargetRegressor<T, E>
+{
+    fn predict(&self, x: &Matrix) -> Result<Vector> {
+        FittedTargetRegressor::predict(self, x)
+    }
+}
 
 fn validate<T>(x: &Matrix, y: &Array2<T>) -> Result<()> {
     check(x, x.ncols())?;
@@ -148,6 +172,20 @@ impl<M: RegressorModel> MultiOutputRegression<M> {
     /// exact fit and 0 otherwise. A single test row yields NaN.
     pub fn score(&self, x: &Matrix, y: &Matrix) -> Result<f64> {
         RegressionStats::from_batch(y, &self.predict(x)?)?.score(RegressionMetric::R2)
+    }
+}
+
+impl<R: Regressor> FitEstimator<Matrix, Matrix> for MultiOutputRegressor<R> {
+    type Fitted = MultiOutputRegression<R::Model>;
+    fn fit(&self, x: &Matrix, y: &Matrix) -> Result<Self::Fitted> {
+        MultiOutputRegressor::fit(self, x, y)
+    }
+}
+
+impl<M: RegressorModel> Predict<Matrix> for MultiOutputRegression<M> {
+    type Output = Matrix;
+    fn predict(&self, x: &Matrix) -> Result<Matrix> {
+        MultiOutputRegression::predict(self, x)
     }
 }
 

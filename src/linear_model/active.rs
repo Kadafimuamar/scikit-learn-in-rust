@@ -2,12 +2,15 @@
 //! products use only training rows, but the same projections are applied
 //! to held-out rows, giving their predictions throughout the path.
 use super::LinearModel;
-use crate::{Result, Vector, csr::Features};
+use crate::{Result, Vector, csr::Features, folds::Partition, model_selection::Split};
 use ndarray::s;
 use std::ops::Range;
 
 pub(super) struct Design<'a> {
     x: Features<'a>,
+    // Explicit folds pack only active vectors, in [train, test] order.
+    // Feature columns still come from the original dense or sparse matrix.
+    order: Option<&'a Split>,
     pub mean: Vector,
     pub target_mean: f64,
     pub y: Vector,
@@ -18,9 +21,25 @@ pub(super) struct Design<'a> {
 
 impl<'a> Design<'a> {
     pub fn new(x: Features<'a>, y: &Vector, intercept: bool, test: Range<usize>) -> Result<Self> {
+        Self::partition(x, y, intercept, Partition::Block(test))
+    }
+
+    pub fn partition(
+        x: Features<'a>,
+        y: &Vector,
+        intercept: bool,
+        fold: Partition<'a>,
+    ) -> Result<Self> {
         x.validate(|_| true)?;
-        let (rows, p) = x.shape();
-        if y.len() != rows
+        let (total, p) = x.shape();
+        let (rows, test, order) = match fold {
+            Partition::Block(test) => (total, test, None),
+            Partition::Indexed(s) => {
+                let end = s.train.len() + s.test.len();
+                (end, s.train.len()..end, Some(s))
+            }
+        };
+        if y.len() != total
             || y.iter().any(|v| !v.is_finite())
             || test.end > rows
             || test.len() >= rows
@@ -31,8 +50,11 @@ impl<'a> Design<'a> {
         let mut mean = Vector::zeros(p);
         let mut target_mean = 0.;
         if intercept {
-            let train = (0..test.start).chain(test.end..rows);
-            let first = if test.start == 0 { test.end } else { 0 };
+            let mut train = (0..test.start)
+                .chain(test.end..rows)
+                .map(|i| order.map_or(i, |s| s.train[i]))
+                .peekable();
+            let first = *train.peek().unwrap();
             for i in train {
                 target_mean += y[i] - y[first];
                 match x {
@@ -54,12 +76,18 @@ impl<'a> Design<'a> {
                 mean += &a.row(first);
             }
         }
-        let y = y - target_mean;
+        let y = match order {
+            Some(s) => {
+                Vector::from_iter(s.train.iter().chain(&s.test).map(|&i| y[i] - target_mean))
+            }
+            None => y - target_mean,
+        };
         if !target_mean.is_finite() || mean.iter().chain(&y).any(|v| !v.is_finite()) {
             return Err("centering overflow; rescale the training data");
         }
         Ok(Self {
             x,
+            order,
             mean,
             target_mean,
             y,
@@ -79,11 +107,12 @@ impl<'a> Design<'a> {
 
     pub fn correlations(&self, r: &Vector, out: &mut Vector) -> Result<()> {
         out.fill(0.);
-        let train = (0..self.test.start).chain(self.test.end..r.len());
+        let train = (0..self.test.start)
+            .chain(self.test.end..r.len())
+            .map(|k| (self.order.map_or(k, |s| s.train[k]), r[k]));
         match self.x {
             Features::Dense(x) => {
-                for i in train {
-                    let c = r[i];
+                for (i, c) in train {
                     for ((v, &a), &m) in out.iter_mut().zip(x.row(i)).zip(&self.mean) {
                         *v += c * (a - m);
                     }
@@ -91,10 +120,10 @@ impl<'a> Design<'a> {
             }
             Features::Sparse(x) => {
                 let mut sum = 0.;
-                for i in train {
-                    sum += r[i];
+                for (i, c) in train {
+                    sum += c;
                     for (j, a) in x.row(i) {
-                        out[j] += r[i] * a;
+                        out[j] += c * a;
                     }
                 }
                 out.scaled_add(-sum, &self.mean);
@@ -107,6 +136,14 @@ impl<'a> Design<'a> {
     }
 
     fn column(&self, j: usize) -> Vector {
+        if let Some(s) = self.order {
+            let rows = s.train.iter().chain(&s.test);
+            let mean = self.mean[j];
+            return match self.x {
+                Features::Dense(x) => Vector::from_iter(rows.map(|&i| x[[i, j]] - mean)),
+                Features::Sparse(x) => Vector::from_iter(rows.map(|&i| x.value(i, j) - mean)),
+            };
+        }
         match self.x {
             Features::Dense(x) => &x.column(j) - self.mean[j],
             Features::Sparse(x) => {

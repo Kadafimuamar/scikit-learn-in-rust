@@ -1,4 +1,4 @@
-use super::{Linear, X, Y, features::Input, invalid};
+use super::{Linear, X, Y, features::Input, folds::Cv, invalid};
 use numpy::{IntoPyArray, PyArray1, PyArray2, ToPyArray};
 use pyo3::prelude::*;
 use sklearn_rust::linear_model::{
@@ -56,7 +56,7 @@ impl Joint {
 }
 
 type Grid = (Vec<f64>, Option<Vec<f64>>, usize, f64);
-type Settings = (usize, usize, bool, usize, f64, bool);
+type Settings<'py> = (Cv<'py>, usize, bool, usize, f64, bool);
 type Selection<'py> = (
     Bound<'py, PyAny>,
     f64,
@@ -71,11 +71,12 @@ pub fn coordinate_path<'py>(
     x: &Input,
     y: &Bound<'py, PyAny>,
     grid: Grid,
-    settings: Settings,
+    settings: Settings<'_>,
     weights: Option<Y<'_>>,
 ) -> PyResult<Selection<'py>> {
     let (l1_ratios, fixed, count, eps) = grid;
     let (cv, parallel_folds, fit_intercept, max_iter, tol, positive) = settings;
+    let (cv, splits) = cv.parts();
     let alphas = fixed.map_or(AlphaGrid::Geometric { count, eps }, AlphaGrid::Fixed);
     let options = PathOptions {
         alphas,
@@ -94,9 +95,10 @@ pub fn coordinate_path<'py>(
             positive,
         };
         let result = py
-            .detach(|| match w {
-                Some(w) => cfg.fit_with_sample_weight(x.view(), &y, &w),
-                None => cfg.fit(x.view(), &y),
+            .detach(|| match (splits, w.as_ref()) {
+                (Some(rows), w) => cfg.fit_with_splits(x.view(), &y, rows, w),
+                (None, Some(w)) => cfg.fit_with_sample_weight(x.view(), &y, w),
+                (None, None) => cfg.fit(x.view(), &y),
             })
             .map_err(invalid)?;
         let m = result.fit;
@@ -114,9 +116,10 @@ pub fn coordinate_path<'py>(
         let y = y.extract::<X<'_>>()?.as_array().to_owned();
         let cfg = MultiTaskElasticNetCV { options, l1_ratios };
         let result = py
-            .detach(|| match w {
-                Some(w) => cfg.fit_with_sample_weight(x.view(), &y, &w),
-                None => cfg.fit(x.view(), &y),
+            .detach(|| match (splits, w.as_ref()) {
+                (Some(rows), w) => cfg.fit_with_splits(x.view(), &y, rows, w),
+                (None, Some(w)) => cfg.fit_with_sample_weight(x.view(), &y, w),
+                (None, None) => cfg.fit(x.view(), &y),
             })
             .map_err(invalid)?;
         (

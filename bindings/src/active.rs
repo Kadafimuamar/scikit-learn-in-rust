@@ -1,6 +1,6 @@
 //! Sparse regression paths. Keep the least-angle knots compressed until
 //! the caller actually asks for a features × steps coefficient array.
-use super::{Linear, Y, features::Input, invalid};
+use super::{Linear, Y, features::Input, folds::Cv, invalid};
 use numpy::{IntoPyArray, PyArray1, PyArray2, ToPyArray};
 use pyo3::prelude::*;
 use sklearn_rust::linear_model::{
@@ -50,13 +50,18 @@ pub fn pursuit_cv<'py>(
     py: Python<'py>,
     x: &Input,
     y: Y<'_>,
-    cv: usize,
+    cv: Cv<'_>,
     intercept: bool,
     steps: Option<usize>,
 ) -> PyResult<(Linear, usize, usize, Grid<'py>)> {
     let y = y.as_array().to_owned();
+    let (cv, splits) = cv.parts();
+    let cfg = OrthogonalMatchingPursuitCV { cv };
     let fit = py
-        .detach(|| OrthogonalMatchingPursuitCV { cv }.select(x.view(), &y, steps, intercept))
+        .detach(|| match splits {
+            Some(rows) => cfg.select_with_splits(x.view(), &y, rows, steps, intercept),
+            None => cfg.select(x.view(), &y, steps, intercept),
+        })
         .map_err(invalid)?;
     Ok((
         Linear(fit.fit.model),
@@ -103,17 +108,26 @@ impl Angle {
         y: Y<'_>,
         settings: Options,
         lasso: bool,
-        cv: usize,
+        cv: Cv<'_>,
         limit: usize,
     ) -> PyResult<(Self, f64, Array<'py>, Grid<'py>)> {
         let y = y.as_array().to_owned();
         let opts = options(settings);
+        let (cv, splits) = cv.parts();
         let fit = py
             .detach(|| {
                 if lasso {
-                    LassoLarsCV { cv, alphas: vec![] }.select(x.view(), &y, opts, limit)
+                    let cfg = LassoLarsCV { cv, alphas: vec![] };
+                    match splits {
+                        Some(rows) => cfg.select_with_splits(x.view(), &y, rows, opts, limit),
+                        None => cfg.select(x.view(), &y, opts, limit),
+                    }
                 } else {
-                    LarsCV { cv }.select(x.view(), &y, opts, limit)
+                    let cfg = LarsCV { cv };
+                    match splits {
+                        Some(rows) => cfg.select_with_splits(x.view(), &y, rows, opts, limit),
+                        None => cfg.select(x.view(), &y, opts, limit),
+                    }
                 }
             })
             .map_err(invalid)?;

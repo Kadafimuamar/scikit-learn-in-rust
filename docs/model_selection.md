@@ -47,6 +47,59 @@ original full dataset. For custom data types implement `SelectRows` with owned
 row selection; its implementation is responsible for validating its own shape.
 With feature `full`, the upstream backend remains at `model_selection::backend`.
 
+## When a fold leaves rows out
+
+Imagine predicting tomorrow's demand from the last three days. Today's
+count arrives a day late. With rows numbered from zero, a forecast for
+days **4 and 5** can train on **0, 1, 2**. Row **3** is the reporting gap;
+rows **6 and 7** are still in the future. Training on every row outside
+the test set would leak all three.
+
+```rust
+use sklearn_rust::{array, linear_model::RidgeCV, model_selection::Split};
+
+let x = array![[0.], [1.], [2.], [3.], [4.], [5.], [6.], [7.]];
+let y = array![2., 3., 5., 9., 7., 9., 12., 15.];
+let windows = [
+    Split { train: vec![0, 1, 2], test: vec![4, 5] },
+    Split { train: vec![2, 3, 4], test: vec![6, 7] },
+];
+let fit = RidgeCV::new([0.1, 1.]).fit_with_splits(&x, &y, &windows, None)?;
+assert_eq!(fit.scores.dim(), (2, 1));
+```
+
+The last argument is an optional weight vector for the full dataset.
+Each fold uses the supplied indices in order. Selection weights folds
+equally; the final refit uses all eight rows. To test that refit, hold
+back later days **before** calling `fit_with_splits`.
+
+| Rust entry point | Estimators |
+|---|---|
+| `fit_with_splits` | `LassoCV`, `ElasticNetCV`, both multitask variants, `RidgeCV`, `RidgeClassifierCV`, `LogisticRegressionCV` |
+| `solve_with_splits` | `RidgeCV` with several responses |
+| `select_with_splits` | `LarsCV`, `LassoLarsCV`, `OrthogonalMatchingPursuitCV` |
+| `fit_with_splits(x, splits)` | `GraphicalLassoCV` |
+
+These paths accept one holdout, rolling windows and repeated validation
+across splits. Within a split, both sides must be nonempty, unique,
+disjoint and in range. R² needs at least two validation rows. Logistic
+training needs positive mass for each class. For ordinary K-fold, pass
+the integer count to avoid storing every training index.
+
+In Python, `cv` also accepts `(train, test)` pairs of integer vectors
+or boolean masks, including a generator consumed once per fit. Use a
+fresh generator on refit. A splitter receives `X`, `y` and, if provided,
+`groups` before native label encoding. For example, keep each store in
+one fold with `RidgeCV(cv=GroupKFold(4)).fit(X, y, groups=store_ids)`,
+using `GroupKFold` from scikit-learn. `groups` goes to the splitter,
+not to the underlying estimator. Stacking still needs exactly one
+validation prediction per row; cross-fitted target encoding also
+requires complementary training sets.
+
+Try the [native checks](../tests/validation_plans.rs), [Python comparisons](../tests/test_native_cv.py)
+and `cargo xtask reference selection_reference`. The reference compares
+weighted sparse Lasso paths with scikit-learn on grouped and gapped rows.
+
 ## One pipeline per label column
 
 A parcel can have both a route and a bin. The route numbers and bin numbers

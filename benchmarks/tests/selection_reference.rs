@@ -7,11 +7,12 @@ use pyo3::{
     types::{PyDict, PyList},
 };
 use sklearn_rust::{
-    Vector, array,
+    Matrix, Vector, array,
     compose::{Column, ColumnTransformer, MixedData, Output},
+    csr::Features,
     impute::Strategy,
-    linear_model::Ridge,
-    model_selection::{Direction, GridSearchCV, Split},
+    linear_model::{AlphaGrid, LassoCV, PathOptions, Ridge},
+    model_selection::{Direction, GridSearchCV, Split, group_k_fold, time_series_split},
     pipeline::Pipeline,
     preprocessing::DropCategory,
 };
@@ -86,6 +87,74 @@ fn close(actual: &[f64], expected: &[f64]) {
 
 fn native<T>(result: sklearn_rust::Result<T>) -> Result<T> {
     result.map_err(|e| anyhow!(e))
+}
+
+#[test]
+#[ignore = "requires the benchmark reference Python environment"]
+fn weighted_sparse_paths_match_grouped_and_gapped_windows() -> Result<()> {
+    use rand::{Rng, SeedableRng, rngs::StdRng};
+    let mut rng = StdRng::seed_from_u64(156);
+    let mut features = |n| {
+        Matrix::from_shape_fn((n, 8), |_| {
+            let v = rng.random_range(-1_f64..1.);
+            if v.abs() < 0.65 { 0. } else { v }
+        })
+    };
+    let n = 16_387;
+    let x = features(n);
+    let query = features(513);
+    let csr = native(Features::from(&x).to_csr())?;
+    let y = Vector::from_shape_fn(n, |i| {
+        x[[i, 2]] - 0.4 * x[[i, 6]] + rng.random_range(-0.3..0.3)
+    });
+    let w = Vector::from_shape_fn(n, |i| (i % 7) as f64);
+    let times: Vec<_> = (0..n).map(|i| i as f64).collect();
+    let groups: Vec<_> = (0..n).map(|i| i / 29).collect();
+    let alphas = vec![0.1, 0.03, 0.005];
+    let cfg = LassoCV {
+        options: PathOptions {
+            alphas: AlphaGrid::Fixed(alphas.clone()),
+            tol: 1e-11,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    Python::initialize();
+    Python::attach(|py| -> Result<()> {
+        let inputs = (x.into_pyarray(py), y.clone().into_pyarray(py));
+        let query_py = query.clone().into_pyarray(py);
+        let fit_args = PyDict::new(py);
+        fit_args.set_item("sample_weight", w.clone().into_pyarray(py))?;
+        for splits in [
+            native(group_k_fold(&groups, 4, 7))?,
+            native(time_series_split(&times, 3, 37))?,
+        ] {
+            let fit = native(cfg.fit_with_splits(&csr, &y, &splits, Some(&w)))?;
+            let cv: Vec<_> = splits
+                .into_iter()
+                .map(|s| (s.train.into_pyarray(py), s.test.into_pyarray(py)))
+                .collect();
+            let kwargs = PyDict::new(py);
+            kwargs.set_item("cv", cv)?;
+            kwargs.set_item("alphas", &alphas)?;
+            kwargs.set_item("tol", cfg.options.tol)?;
+            let reference = py
+                .import("sklearn.linear_model")?
+                .getattr("LassoCV")?
+                .call((), Some(&kwargs))?
+                .call_method("fit", (&inputs.0, &inputs.1), Some(&fit_args))?;
+            let mse: Vec<f64> = reference
+                .getattr("mse_path_")?
+                .call_method0("ravel")?
+                .extract()?;
+            let predictions: Vec<f64> =
+                reference.call_method1("predict", (&query_py,))?.extract()?;
+            assert_eq!(fit.alpha, reference.getattr("alpha_")?.extract::<f64>()?);
+            close(fit.paths[0].mse.as_slice().unwrap(), &mse);
+            close(&native(fit.predict(&query))?.to_vec(), &predictions);
+        }
+        Ok(())
+    })
 }
 
 #[test]

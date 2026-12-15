@@ -17,20 +17,20 @@ class CalibratedClassifierCV(_Classifier, _Estimator):
         self.method = method
         self.cv = cv
 
-    def fit(self, X, y):
+    def fit(self, X, y, *, groups=None):
         x = _array(X)
         y_arr = np.asarray(y)
-        self.classes_, codes = self._labels(y_arr)
+        classes, codes = self._labels(y_arr)
         base = LogisticRegression() if self.estimator is None else self.estimator
-        splits = _cv_splits(self.cv, x, y_arr, classifier=True)
-        self.calibrated_classifiers_ = []
+        splits = _cv_splits(self.cv, x, y_arr, classifier=True, groups=groups)
+        calibrated = []
         for train, test in splits:
             m = copy.deepcopy(base).fit(x[train], y_arr[train])
             scores = m.predict_proba(x[test]) if hasattr(m, "predict_proba") else m.decision_function(x[test])
             if scores.ndim == 1:
                 scores = np.column_stack([-scores, scores])
             calibrators = []
-            for k in range(len(self.classes_)):
+            for k in range(len(classes)):
                 yk = (codes[test] == k).astype(np.float64)
                 if self.method == "isotonic":
                     cal = IsotonicRegression(out_of_bounds="clip").fit(scores[:, k], yk)
@@ -39,7 +39,8 @@ class CalibratedClassifierCV(_Classifier, _Estimator):
                 else:
                     raise ValueError("method must be 'sigmoid' or 'isotonic'")
                 calibrators.append(cal)
-            self.calibrated_classifiers_.append((m, calibrators))
+            calibrated.append((m, calibrators))
+        self.classes_, self.calibrated_classifiers_ = classes, calibrated
         self.n_features_in_ = x.shape[1]
         return self
 

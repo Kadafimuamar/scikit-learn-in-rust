@@ -1,12 +1,81 @@
-//! Unshuffled K-fold and stratified K-fold splits shared by the estimators.
+//! Explicit, unshuffled K-fold and stratified K-fold plans shared by estimators.
 //!
-//! These follow scikit-learn's `KFold(shuffle=False)` and
+//! Integer plans follow scikit-learn's `KFold(shuffle=False)` and
 //! `StratifiedKFold(shuffle=False)`. Training and validation rows are in
 //! input order.
-use crate::{Labels, Result};
+use crate::{
+    Labels, Result,
+    model_selection::{Split, validate_partitions},
+};
 
 mod rows;
 pub(crate) use rows::Fold;
+
+/// Borrow an explicit index plan, or generate each ordinary K-fold block
+/// on demand. A supplied training set need not be the complement of the test.
+#[derive(Clone, Copy)]
+pub(crate) struct Plan<'a> {
+    rows: usize,
+    pub count: usize,
+    splits: Option<&'a [Split]>,
+}
+
+pub(crate) enum Partition<'a> {
+    Block(std::ops::Range<usize>),
+    Indexed(&'a Split),
+}
+
+impl<'a> Plan<'a> {
+    pub fn new(rows: usize, count: usize, splits: Option<&'a [Split]>) -> Result<Self> {
+        let count = if let Some(selected) = splits {
+            validate_partitions(rows, selected)?;
+            selected.len()
+        } else {
+            check_folds(rows, count)?;
+            count
+        };
+        Ok(Self {
+            rows,
+            count,
+            splits,
+        })
+    }
+
+    pub fn partition(self, f: usize) -> Partition<'a> {
+        match self.splits {
+            Some(splits) => Partition::Indexed(&splits[f]),
+            None => Partition::Block(validation_range(self.rows, self.count, f)),
+        }
+    }
+
+    /// Classifiers need noncontiguous test indices even for integer CV.
+    /// Only integer plans can infer training rows from the test complement.
+    pub fn tests(self, labels: Option<&Labels>) -> Result<TestFolds<'a>> {
+        Ok(match (self.splits, labels) {
+            (Some(splits), _) => TestFolds::Explicit(splits),
+            (None, Some(y)) => TestFolds::Implicit(stratified_folds(y, self.count)?),
+            (None, None) => TestFolds::Implicit(
+                (0..self.count)
+                    .map(|f| validation_range(self.rows, self.count, f).collect())
+                    .collect(),
+            ),
+        })
+    }
+}
+
+pub(crate) enum TestFolds<'a> {
+    Explicit(&'a [Split]),
+    Implicit(Vec<Vec<usize>>),
+}
+
+impl TestFolds<'_> {
+    pub fn rows(&self, f: usize) -> (Option<&[usize]>, &[usize]) {
+        match self {
+            Self::Explicit(s) => (Some(&s[f].train), &s[f].test),
+            Self::Implicit(tests) => (None, &tests[f]),
+        }
+    }
+}
 
 /// A reusable plan. Contiguous folds need just the two sizes. Stratification
 /// adds one fold ID per row, rather than a training list for every fold.

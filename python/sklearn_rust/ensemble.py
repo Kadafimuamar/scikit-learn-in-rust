@@ -210,13 +210,13 @@ class _Stacking(_Transformer):
         self.final_estimator = final_estimator
         self.cv = cv
 
-    def _fit_stack(self, X, y, is_classifier):
+    def _fit_stack(self, X, y, is_classifier, groups):
         from .model_selection import _cv_splits
         x = _array(X)
         if not self.estimators:
             raise ValueError("estimators must not be empty")
         n = len(x)
-        splits = _cv_splits(self.cv, x, y, classifier=is_classifier)
+        splits = _cv_splits(self.cv, x, y, classifier=is_classifier, groups=groups)
         splits = _stack_partition(splits, n)
         classes = self.classes_ if is_classifier else None
         oof_blocks = []
@@ -252,8 +252,8 @@ class _Stacking(_Transformer):
 
 class StackingRegressor(_Stacking, _Regressor):
     """Stack of estimators with a final regressor."""
-    def fit(self, X, y):
-        return self._fit_stack(X, np.asarray(y, dtype=np.float64), False)
+    def fit(self, X, y, *, groups=None):
+        return self._fit_stack(X, np.asarray(y, dtype=np.float64), False, groups)
 
     def predict(self, X):
         return self.final_estimator_.predict(self.transform(X))
@@ -261,10 +261,10 @@ class StackingRegressor(_Stacking, _Regressor):
 
 class StackingClassifier(_Stacking, _Classifier):
     """Stack of estimators with a final classifier."""
-    def fit(self, X, y):
+    def fit(self, X, y, *, groups=None):
         y_arr = np.asarray(y)
         self.classes_, _ = self._labels(y_arr)
-        return self._fit_stack(X, y_arr, True)
+        return self._fit_stack(X, y_arr, True, groups)
 
     def predict(self, X):
         return self.final_estimator_.predict(self.transform(X))

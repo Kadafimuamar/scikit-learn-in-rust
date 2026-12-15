@@ -6,8 +6,9 @@ use super::{
 use crate::{
     Axis, Labels, Matrix, Result, Vector, argmax,
     csr::Features,
+    folds::Plan,
     metrics::native::{RegressionMetric, RegressionStats},
-    stratified_folds, validation_range,
+    model_selection::Split,
 };
 use ndarray::{Array3, ArrayView2};
 
@@ -132,32 +133,58 @@ impl RidgeCV {
         y: ArrayView2<'_, f64>,
         w: Option<&Vector>,
     ) -> Result<RidgeSelection<MultiLinearModel>> {
-        self.select(RegressionData::new(x.into(), y, w)?, None)
+        self.select(RegressionData::new(x.into(), y, w)?, None, None)
+    }
+
+    /// Select a shared penalty on exactly the supplied training and test rows.
+    pub fn fit_with_splits<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Vector,
+        splits: &[Split],
+        w: Option<&Vector>,
+    ) -> Result<RidgeSelection<LinearModel>> {
+        Ok(self
+            .solve_with_splits(x, y.view().insert_axis(Axis(1)), splits, w)?
+            .map(MultiLinearModel::single))
+    }
+
+    /// Multi-response version of [`Self::fit_with_splits`].
+    pub fn solve_with_splits<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: ArrayView2<'_, f64>,
+        splits: &[Split],
+        w: Option<&Vector>,
+    ) -> Result<RidgeSelection<MultiLinearModel>> {
+        self.select(RegressionData::new(x.into(), y, w)?, None, Some(splits))
     }
 
     fn select(
         &self,
         data: RegressionData<'_>,
         labels: Option<&Labels>,
+        splits: Option<&[Split]>,
     ) -> Result<RidgeSelection<MultiLinearModel>> {
+        let cv = splits.map(<[Split]>::len).or(self.cv);
         if data.y.nrows() < 2
             || self.alphas.is_empty()
             || self
                 .alphas
                 .iter()
-                .any(|&a| !a.is_finite() || a < 0. || (self.cv.is_none() && a == 0.))
+                .any(|&a| !a.is_finite() || a < 0. || (cv.is_none() && a == 0.))
         {
             return Err(
                 "need two rows and finite nonnegative penalties, strictly positive for leave-one-out",
             );
         }
-        if let Some(count) = self.cv {
+        if let Some(count) = cv {
             if self.store_cv_results || self.alpha_per_target {
                 return Err(
                     "storing deleted errors and per-target selection require leave-one-out",
                 );
             }
-            self.fold_scores(&data, labels, count)
+            self.fold_scores(&data, labels, Plan::new(data.y.nrows(), count, splits)?)
         } else {
             press::fit(&data, self)
         }
@@ -188,28 +215,32 @@ impl RidgeCV {
         &self,
         data: &RegressionData<'_>,
         labels: Option<&Labels>,
-        count: usize,
+        plan: Plan<'_>,
     ) -> Result<RidgeSelection<MultiLinearModel>> {
         let n = data.y.nrows();
-        let folds = if let Some(y) = labels {
-            stratified_folds(y, count)?
-        } else {
-            if !(2..=n / 2).contains(&count) {
-                return Err("R² requires at least two samples per validation fold");
-            }
-            (0..count)
-                .map(|f| validation_range(n, count, f).collect())
-                .collect()
-        };
+        let folds = plan.tests(labels)?;
         let mut scores = Matrix::zeros((self.alphas.len(), 1));
         let solve = |rows: &[usize], a| data.ridge(rows, self.fit_intercept, tolerance(data.x), a);
-        let mut held_out = vec![false; n];
-        for test in folds {
-            for &i in &test {
-                held_out[i] = true;
+        let mut held_out = Vec::new();
+        let mut complement = Vec::new();
+        for f in 0..plan.count {
+            let (train, test) = folds.rows(f);
+            if labels.is_none() && test.len() < 2 {
+                return Err("R² requires at least two samples per validation fold");
             }
-            let train: Vec<_> = (0..n).filter(|&i| !held_out[i]).collect();
-            let truth = data.y.select(Axis(0), &test);
+            let train = train.unwrap_or_else(|| {
+                held_out.resize(n, false);
+                for &i in test {
+                    held_out[i] = true;
+                }
+                complement.clear();
+                complement.extend((0..n).filter(|&i| !held_out[i]));
+                for &i in test {
+                    held_out[i] = false;
+                }
+                &complement
+            });
+            let truth = data.y.select(Axis(0), test);
             let weights =
                 Vector::from_iter(test.iter().map(|&i| data.weights.map_or(1., |w| w[i])));
             let mass = weights.sum();
@@ -218,7 +249,7 @@ impl RidgeCV {
             }
             let mut pred = Matrix::zeros(truth.dim());
             for (a, &alpha) in self.alphas.iter().enumerate() {
-                let fit = solve(&train, alpha)?;
+                let fit = solve(train, alpha)?;
                 for (&i, mut row) in test.iter().zip(pred.rows_mut()) {
                     row.assign(&fit.intercept);
                     data.x
@@ -238,10 +269,7 @@ impl RidgeCV {
                     RegressionStats::from_weighted(&truth, &pred, &weights)?
                         .score(RegressionMetric::R2)?
                 };
-                scores[[a, 0]] += score / count as f64;
-            }
-            for i in test {
-                held_out[i] = false;
+                scores[[a, 0]] += score / plan.count as f64;
             }
         }
         self.finish(scores, None, |alpha| {
@@ -262,7 +290,7 @@ impl RidgeClassifierCV {
         x: impl Into<Features<'a>>,
         y: &Labels,
     ) -> Result<RidgeSelection<RidgeDecision>> {
-        self.train(x.into(), y, None)
+        self.train(x.into(), y, None, None)
     }
     pub fn fit_with_sample_weight<'a>(
         &self,
@@ -270,13 +298,24 @@ impl RidgeClassifierCV {
         y: &Labels,
         w: &Vector,
     ) -> Result<RidgeSelection<RidgeDecision>> {
-        self.train(x.into(), y, Some(w))
+        self.train(x.into(), y, Some(w), None)
+    }
+    /// Use caller-supplied folds in place of the default stratification.
+    pub fn fit_with_splits<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        splits: &[Split],
+        w: Option<&Vector>,
+    ) -> Result<RidgeSelection<RidgeDecision>> {
+        self.train(x.into(), y, w, Some(splits))
     }
     fn train(
         &self,
         x: Features<'_>,
         y: &Labels,
         w: Option<&Vector>,
+        splits: Option<&[Split]>,
     ) -> Result<RidgeSelection<RidgeDecision>> {
         let Signed {
             classes,
@@ -292,7 +331,7 @@ impl RidgeClassifierCV {
             alpha_per_target: false,
         };
         Ok(cfg
-            .select(data, Some(y))?
+            .select(data, Some(y), splits)?
             .map(|model| RidgeDecision { model, classes }))
     }
 }

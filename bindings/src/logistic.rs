@@ -1,11 +1,11 @@
-use super::{Classes, Y, features::Input, invalid};
+use super::{Classes, Y, features::Input, folds::Cv, invalid};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArray3, PyArray5};
 use pyo3::prelude::*;
 use sklearn_rust::linear_model::{
     LogisticModel, LogisticRegression, LogisticRegressionCV, LogisticScore,
 };
 
-type Grid = (Vec<f64>, Vec<f64>, usize, bool, bool);
+type Grid<'py> = (Vec<f64>, Vec<f64>, Cv<'py>, bool, bool);
 type Solver = (bool, bool, usize, f64, bool, usize);
 type Selection<'py> = (
     Logit,
@@ -64,11 +64,12 @@ impl Logit {
         py: Python<'py>,
         x: &Input,
         y: Classes<'_>,
-        grid: Grid,
+        grid: Grid<'_>,
         solver: Solver,
         weights: Option<Y<'_>>,
     ) -> PyResult<Selection<'py>> {
         let (alphas, l1_ratios, cv, log_loss, refit) = grid;
+        let (cv, splits) = cv.parts();
         let (fit_intercept, balanced, max_iter, tol, store_paths, parallel_folds) = solver;
         let cfg = LogisticRegressionCV {
             alphas,
@@ -86,9 +87,10 @@ impl Logit {
         let y = y.as_array().to_owned();
         let weights = weights.map(|v| v.as_array().to_owned());
         let fit = py
-            .detach(|| match weights {
-                Some(ref w) => cfg.fit_with_sample_weight(x.view(), &y, w),
-                None => cfg.fit(x.view(), &y),
+            .detach(|| match (splits, weights.as_ref()) {
+                (Some(rows), w) => cfg.fit_with_splits(x.view(), &y, rows, w),
+                (None, Some(w)) => cfg.fit_with_sample_weight(x.view(), &y, w),
+                (None, None) => cfg.fit(x.view(), &y),
             })
             .map_err(invalid)?;
         Ok((

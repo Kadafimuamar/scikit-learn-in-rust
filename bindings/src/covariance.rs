@@ -1,4 +1,4 @@
-use super::{X, invalid};
+use super::{X, folds::Cv, invalid};
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::prelude::*;
 use sklearn_rust::covariance::{
@@ -153,19 +153,25 @@ impl Covariance {
         py: Python<'py>,
         x: X<'_>,
         options: GraphOptions,
-        cv: usize,
+        cv: Cv<'_>,
         count: usize,
         rounds: usize,
         fixed: Option<Vec<f64>>,
     ) -> PyResult<Selection<'py>> {
         let x = x.as_array().to_owned();
         let alphas = fixed.map_or(AlphaGrid::Refine { count, rounds }, AlphaGrid::Fixed);
+        let (cv, splits) = cv.parts();
         let cfg = GraphicalLassoCV {
             cv,
             alphas,
             solver: solver(0., options),
         };
-        let fit = py.detach(|| cfg.fit(&x)).map_err(invalid)?;
+        let fit = py
+            .detach(|| match splits {
+                Some(rows) => cfg.fit_with_splits(&x, rows),
+                None => cfg.fit(&x),
+            })
+            .map_err(invalid)?;
         Ok((
             diagnostics(fit.fit),
             fit.alpha,

@@ -290,11 +290,11 @@ class RFECV(RFE):
         self.min_features_to_select = min_features_to_select
         self.cv = cv
 
-    def fit(self, X, y):
+    def fit(self, X, y, *, groups=None):
         from .model_selection import _cv_splits
         x, y = _array(X), np.asarray(y)
         widths = _rfe_widths(x, y, self.min_features_to_select, self.step, cv=True)
-        splits = _cv_splits(self.cv, x, y, classifier=self._estimator_type == "classifier")
+        splits = _cv_splits(self.cv, x, y, classifier=self._estimator_type == "classifier", groups=groups)
         if not splits:
             raise ValueError("Expected at least one validation split")
         scores = np.empty((len(splits), len(widths)))
@@ -348,13 +348,14 @@ class SequentialFeatureSelector(_MaskSelector):
         self.direction = direction
         self.cv = cv
 
-    def fit(self, X, y=None):
+    def fit(self, X, y=None, *, groups=None):
         from .model_selection import _cv_splits
         x = _array(X)
         y_arr = None if y is None else np.asarray(y)
         n_features = x.shape[1]
         target = n_features // 2 if self.n_features_to_select == "auto" else _integer(self.n_features_to_select, "n_features_to_select", 1)
-        splits = _cv_splits(self.cv, x, y_arr, classifier=_estimator_type_of(self.estimator) == "classifier")
+        splits = _cv_splits(self.cv, x, y_arr, classifier=_estimator_type_of(self.estimator) == "classifier",
+                            groups=groups)
         selected = np.zeros(n_features, dtype=bool) if self.direction == "forward" else np.ones(n_features, dtype=bool)
         while selected.sum() != target:
             candidates = np.flatnonzero(~selected if self.direction == "forward" else selected)

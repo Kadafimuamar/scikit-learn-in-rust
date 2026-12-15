@@ -1,11 +1,11 @@
-use super::{Classes, X, Y, features::Input, invalid, robust::response};
+use super::{Classes, X, Y, features::Input, folds::Cv, invalid, robust::response};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArray3, ToPyArray};
 use pyo3::prelude::*;
 use sklearn_rust::linear_model::{
     Ridge, RidgeCV, RidgeClassifier, RidgeClassifierCV, RidgeDecision, RidgeSelection,
 };
 
-type Grid = (Vec<f64>, bool, Option<usize>, bool);
+type Grid<'py> = (Vec<f64>, bool, Option<Cv<'py>>, bool);
 type Scores<'py> = (
     Bound<'py, PyArray1<f64>>,
     Bound<'py, PyArray1<f64>>,
@@ -50,22 +50,26 @@ pub fn ridge_cv<'py>(
     x: &Input,
     y: X<'_>,
     single: bool,
-    grid: Grid,
+    grid: Grid<'_>,
     alpha_per_target: bool,
     w: Option<Y<'_>>,
 ) -> PyResult<Regression<'py>> {
     let (alphas, fit_intercept, cv, store_cv_results) = grid;
+    let (count, splits) = cv.as_ref().map(Cv::parts).unzip();
     let cfg = RidgeCV {
         alphas,
         fit_intercept,
-        cv,
+        cv: count,
         store_cv_results,
         alpha_per_target,
     };
     let y = y.as_array().to_owned();
     let w = w.map(|a| a.as_array().to_owned());
     let fit = py
-        .detach(|| cfg.solve(x.view(), y.view(), w.as_ref()))
+        .detach(|| match splits.flatten() {
+            Some(rows) => cfg.solve_with_splits(x.view(), y.view(), rows, w.as_ref()),
+            None => cfg.solve(x.view(), y.view(), w.as_ref()),
+        })
         .map_err(invalid)?;
     let (model, scores) = split(py, fit);
     Ok((response(py, model, single)?, scores))
@@ -106,24 +110,26 @@ impl Margins {
         py: Python<'py>,
         x: &Input,
         y: Classes<'_>,
-        grid: Grid,
+        grid: Grid<'_>,
         balanced: bool,
         w: Option<Y<'_>>,
     ) -> PyResult<(Self, Scores<'py>)> {
         let (alphas, fit_intercept, cv, store_cv_results) = grid;
+        let (count, splits) = cv.as_ref().map(Cv::parts).unzip();
         let cfg = RidgeClassifierCV {
             alphas,
             fit_intercept,
-            cv,
+            cv: count,
             store_cv_results,
             balanced,
         };
         let y = y.as_array().to_owned();
         let w = w.map(|a| a.as_array().to_owned());
         let fit = py
-            .detach(|| match w.as_ref() {
-                Some(w) => cfg.fit_with_sample_weight(x.view(), &y, w),
-                None => cfg.fit(x.view(), &y),
+            .detach(|| match (splits.flatten(), w.as_ref()) {
+                (Some(rows), w) => cfg.fit_with_splits(x.view(), &y, rows, w),
+                (None, Some(w)) => cfg.fit_with_sample_weight(x.view(), &y, w),
+                (None, None) => cfg.fit(x.view(), &y),
             })
             .map_err(invalid)?;
         let (model, scores) = split(py, fit);

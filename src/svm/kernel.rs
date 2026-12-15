@@ -76,6 +76,35 @@ pub(super) fn value(kernel: Kernel, x: Features<'_>, i: usize, y: Features<'_>, 
 }
 
 impl KernelOptions {
+    /// Dense `gamma="scale"` using NumPy's two-pass variance reduction.
+    /// A one-ulp change can affect the active set of an indefinite kernel.
+    pub fn scaled_gamma(x: &Matrix) -> Result<f64> {
+        use crate::reduction::column_sums;
+        check(x, x.ncols())?;
+        let x = x.as_standard_layout();
+        let values = x.as_slice().unwrap();
+        let n = values.len() as f64;
+        // The flat NumPy iterator reduces one buffer at a time.
+        fn sum(values: &[f64], f: impl Fn(f64) -> [f64; 1]) -> f64 {
+            values
+                .chunks(8192)
+                .map(|part| column_sums(part.into(), &f)[0])
+                .sum()
+        }
+        let mean = sum(values, |v| [v]) / n;
+        let variance = sum(values, |v| [(v - mean).powi(2)]) / n;
+        let gamma = if variance == 0. {
+            1.
+        } else {
+            1. / (x.ncols() as f64 * variance)
+        };
+        if gamma.is_finite() && gamma > 0. {
+            Ok(gamma)
+        } else {
+            Err("invalid scaled gamma; rescale features")
+        }
+    }
+
     fn resolve(self, x: Features<'_>) -> Result<Kernel> {
         stopping(self.max_iter, self.tol)?;
         let (n, p) = x.shape();

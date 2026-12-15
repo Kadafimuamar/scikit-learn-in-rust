@@ -376,7 +376,12 @@ fn sigmoid_one_class_six_datasets() -> PyResult<()> {
             let reference = classifier
                 .call((), Some(&options))?
                 .call_method1("fit", (samples,))?;
-            let gamma = 1. / (x.ncols() as f64 * x.var(0.));
+            let gamma = KernelOptions::scaled_gamma(&x).unwrap();
+            assert_eq!(
+                gamma,
+                reference.getattr("_gamma")?.extract::<f64>()?,
+                "{name}"
+            );
             let fit = OneClassSVM::default()
                 .with_kernel(Kernel::Sigmoid { gamma, coef0: 0. })
                 .fit(&x)

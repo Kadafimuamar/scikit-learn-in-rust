@@ -114,22 +114,19 @@ pub(super) fn solve(
         let (j, gap, curvature) = best.ok_or("no improving sigmoid pair")?;
         let (a, b) = (vars[i].u, vars[j].u);
         let cap = vars[i].upper;
-        let room = cap - a;
-        // On a flat or concave segment with a downhill slope, the far
-        // endpoint minimizes the objective over the feasible interval.
-        let limit = room.min(b);
+        // Clip against the rounded pair sum, as in LIBSVM. Even a single
+        // representable value above the cap leaves a free coefficient;
+        // snapping it to zero can change the next working set and offset.
+        let sum = a + b;
         let step = if curvature > 0. {
-            (gap / curvature).min(limit)
+            gap / curvature
         } else {
-            limit
+            f64::INFINITY
         };
-        // If both bounds are reached together, tie them within one rounding
-        // unit at the cap. A residual of 1e-17 can otherwise create a free
-        // support vector and switch the offset from a midpoint to its score.
-        (vars[i].u, vars[j].u) = if step == limit && (room - b).abs() <= f64::EPSILON * cap {
-            (cap, 0.)
-        } else if step == room {
-            (cap, b - room)
+        (vars[i].u, vars[j].u) = if sum > cap && a + step > cap {
+            (cap, sum - cap)
+        } else if sum <= cap && step > b {
+            (sum, 0.)
         } else {
             (a + step, b - step)
         };
@@ -138,7 +135,14 @@ pub(super) fn solve(
             return Err("sigmoid pair step below floating-point resolution");
         }
         rows.visit(j, pack, |k, v| {
-            scores[k] += f64::from(row[k]) * di + f64::from(v) * dj
+            let (left, right) = (f64::from(row[k]), f64::from(v) * dj);
+            // The arm64 reference contracts the first multiply into the
+            // addition. The x86-64 wheel rounds both products separately.
+            scores[k] += if cfg!(target_arch = "aarch64") {
+                left.mul_add(di, right)
+            } else {
+                left * di + right
+            };
         });
         n_iter += 1;
     }

@@ -172,6 +172,24 @@ def test_search_ranks_tied_scores_equally(alphas):
     assert actual.best_params_ == expected.best_params_
 
 
+def test_search_ranks_nan_scores_as_tied_for_last_place():
+    class NanScore(rust.Ridge):
+        def score(self, X, y):
+            return float("nan") if self.alpha > 5. else super().score(X, y)
+
+    x = np.arange(12.)[:, None]
+    y = 2 * x[:, 0] + 1
+    # NaN scores (e.g. R2 on one-row folds) tie at the worst rank
+    # instead of each taking a separate one.
+    actual = rust.GridSearchCV(
+        NanScore(), {"alpha": [1., 10., 10.]}, cv=3, refit=False).fit(x, y)
+    assert np.isnan(actual.cv_results_["mean_test_score"][1:]).all()
+    assert_array_equal(actual.cv_results_["rank_test_score"], [1, 2, 2])
+    actual = rust.GridSearchCV(
+        NanScore(), {"alpha": [10., 10.]}, cv=3, refit=False).fit(x, y)
+    assert_array_equal(actual.cv_results_["rank_test_score"], [1, 1])
+
+
 def test_randomized_search_distributions_still_draw_with_replacement():
     from scipy.stats import uniform
     space = {"alpha": uniform(.1, 2.), "fit_intercept": [True]}

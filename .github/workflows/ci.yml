@@ -3,53 +3,85 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  OPENBLAS_NUM_THREADS: 1
+  OMP_NUM_THREADS: 1
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
-  rust:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      OPENBLAS_NUM_THREADS: 1
-      CARGO_PROFILE_DEV_DEBUG: 0
+    timeout-minutes: 3
+    outputs:
+      jobs: ${{ steps.select.outputs.jobs }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: select
+        run: python3 .github/ci.py >> "$GITHUB_OUTPUT"
+
+  native:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'native')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy,rustfmt
+      - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: sudo apt-get update -qq
       - run: sudo apt-get install -y libopenblas-dev
-      - run: cargo fmt --all --check
       - run: cargo clippy --workspace --exclude sklearn-rust-python --all-targets --all-features --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo test --locked --features full,serde
       - run: cargo test --locked -p sklearn-cli
-      - run: cargo test --locked -p sklearn-bench
       - run: cargo run --locked --example workflow --features full
       - run: cargo xtask catalog
       - run: cargo xtask reliability
       - run: cargo test --locked -p xtask --bin xtask
       - run: cargo xtask terrain
-      - run: cargo run --release --locked --example stream
+
   python:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'python')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@v7
+        with:
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - if: "!contains(fromJSON(needs.plan.outputs.jobs), 'native')"
+        run: cargo xtask reliability
       - run: sudo apt-get update -qq
       - run: sudo apt-get install -y libopenblas-dev
       - run: cargo clippy --locked --package sklearn-rust-python --all-targets -- -D warnings
@@ -60,15 +92,70 @@ jobs:
       - run: uv run --no-project pytest -q tests
       - run: uv run --no-project maturin develop --release --features full
       - run: uv run --no-project pytest -q tests
+
+  benchmarks:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'benchmarks')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+        with:
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - run: cargo test --locked -p sklearn-bench
+      - run: cargo run --release --locked --example stream
       - run: cargo test --locked -p xtask --test benchmarks -- --ignored
+
   lean:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'lean')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: leanprover/lean-action@v1
         with:
           auto-config: false
           build: true
           test: false
           use-github-cache: false
+
+  # Keep the protected check name. Only deliberate skips may pass this gate:
+  # a failed planner, cancelled dependency or missing job must block the PR.
+  rust:
+    if: always()
+    needs: [plan, native, python, benchmarks, lean]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify every planned check
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ["RESULTS"])
+          plan = results.pop("plan")
+          if plan["result"] != "success":
+              raise SystemExit("CI planning failed")
+          jobs = set(json.loads(plan["outputs"]["jobs"]))
+          if not jobs or not jobs.issubset(results):
+              raise SystemExit(f"Invalid CI plan: {jobs}")
+          for job, data in results.items():
+              expected = "success" if job in jobs else "skipped"
+              print(job, data["result"])
+              if data["result"] != expected:
+                  raise SystemExit(f"Expected {job} to report {expected}")
+          PY

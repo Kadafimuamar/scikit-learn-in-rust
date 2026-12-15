@@ -483,7 +483,9 @@ impl MLPClassifier {
         let mut labels = y.to_vec();
         labels.sort_unstable();
         labels.dedup();
-        self.fit_with_classes(x, y, &labels, weights, training)
+        // Release the row-sized sorting buffer before allocating any layers.
+        labels.shrink_to_fit();
+        self.fit_sorted(x.into(), y, labels, weights, training)
     }
 
     /// Declare the output columns even if the first batch lacks a class.
@@ -497,11 +499,22 @@ impl MLPClassifier {
     ) -> Result<MlpClassifierFit> {
         let mut labels = classes.to_vec();
         labels.sort_unstable();
-        if labels.is_empty()
-            || (labels.len() == 1 && !training.binary_logit)
-            || labels.windows(2).any(|w| w[0] == w[1])
-        {
+        if labels.windows(2).any(|w| w[0] == w[1]) {
             return Err("MLP classifier requires distinct classes");
+        }
+        self.fit_sorted(x.into(), y, labels, weights, training)
+    }
+
+    fn fit_sorted(
+        &self,
+        x: Features<'_>,
+        y: &Labels,
+        labels: Vec<usize>,
+        weights: Option<&Vector>,
+        training: MlpTraining,
+    ) -> Result<MlpClassifierFit> {
+        if labels.is_empty() || (labels.len() == 1 && !training.binary_logit) {
+            return Err("MLP classifier requires at least two classes");
         }
         let indices = class_indices(y, &labels)?;
         let outputs = if training.binary_logit && labels.len() <= 2 {
@@ -510,7 +523,7 @@ impl MLPClassifier {
             labels.len()
         };
         let network = Network::fit(
-            x.into(),
+            x,
             Targets::Classes(&indices),
             weights,
             outputs,

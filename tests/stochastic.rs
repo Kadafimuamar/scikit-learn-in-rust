@@ -486,3 +486,53 @@ fn sparse_work_is_proportional_to_the_batch_and_stored_coordinates() -> Result<(
     assert_eq!(fit.coef.iter().filter(|&&v| v != 0.).count(), 2);
     Ok(())
 }
+
+#[test]
+fn resume_averaged_sgd_after_rejected_streaming_batch() -> Result<()> {
+    let cfg = SGDRegressor {
+        options: SgdOptions {
+            shuffle: false,
+            max_iter: 1,
+            average: Some(3),
+            ..SGDRegressor::default().options
+        },
+        ..Default::default()
+    };
+    let initial_x = array![[1., -2.], [-0.5, 1.5]];
+    let initial_y = array![-3., 2.5];
+    let bad_x = array![[0.5, -1.], [1e308, 1e308]];
+    let bad_y = array![1.25, 1.];
+    let resume_x_1 = array![[2., 1.], [-1.5, 0.5]];
+    let resume_y_1 = array![5., -1.];
+    let resume_x_2 = array![[0.25, -0.75], [3., -1.]];
+    let resume_y_2 = array![-0.5, 4.];
+    let query = array![[1., 1.], [-2., 0.5], [0., -1.5]];
+
+    let mut control = cfg.partial_fit(&initial_x, &initial_y, None)?;
+    let mut stream = cfg.partial_fit(&initial_x, &initial_y, None)?;
+    let snapshot = stream.clone();
+    let snapshot_coef = snapshot.coef.clone();
+    let snapshot_intercept = snapshot.intercept;
+    let snapshot_pred = snapshot.predict(&query)?;
+
+    assert!(stream.partial_fit(&bad_x, &bad_y, None).is_err());
+    assert_eq!(stream.samples_seen(), 2);
+    assert_eq!(stream.predict(&query)?, snapshot_pred);
+
+    for (x, y) in [(&resume_x_1, &resume_y_1), (&resume_x_2, &resume_y_2)] {
+        control.partial_fit(x, y, None)?;
+        stream.partial_fit(x, y, None)?;
+    }
+
+    assert_eq!(stream.samples_seen(), 6);
+    assert_eq!(stream.samples_seen(), control.samples_seen());
+    assert_eq!(stream.predict(&query)?, control.predict(&query)?);
+    assert_eq!(stream.coef, control.coef);
+    assert_eq!(stream.intercept, control.intercept);
+
+    assert_eq!(snapshot.samples_seen(), 2);
+    assert_eq!(snapshot.coef, snapshot_coef);
+    assert_eq!(snapshot.intercept, snapshot_intercept);
+    assert_eq!(snapshot.predict(&query)?, snapshot_pred);
+    Ok(())
+}

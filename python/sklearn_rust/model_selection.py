@@ -1,6 +1,7 @@
 """Model selection, hyperparameter search, and decision threshold tuning."""
 import copy
 import itertools
+import warnings
 import numpy as np
 
 from . import metrics
@@ -17,30 +18,51 @@ def _is_classifier(est):
     return False
 
 
+def _class_target(y):
+    """Whether ``check_cv`` would stratify: a binary or multiclass target."""
+    y = np.asarray(y)
+    if y.ndim == 2 and y.shape[1] == 1:
+        y = y.ravel()
+    if y.ndim != 1:
+        return False
+    return not (y.dtype.kind == "f" and np.any(y != np.round(y)))
+
+
+def _stratified_test_folds(y, k):
+    # StratifiedKFold(shuffle=False): number the classes by first appearance,
+    # deal the sorted labels round-robin to size each fold, then give each
+    # class its folds in contiguous blocks of rows.
+    _, first, inverse = np.unique(y, return_index=True, return_inverse=True)
+    _, order = np.unique(first, return_inverse=True)
+    codes = order[inverse.ravel()]
+    counts = np.bincount(codes)
+    if np.all(counts < k):
+        raise ValueError(f"n_splits={k} cannot be greater than the number of members in each class.")
+    if counts.min() < k:
+        warnings.warn(
+            f"The least populated class in y has only {counts.min()} members, which is less than n_splits={k}.",
+            UserWarning,
+        )
+    ranked = np.sort(codes)
+    allocation = np.array([np.bincount(ranked[i::k], minlength=len(counts)) for i in range(k)])
+    folds = np.empty(len(codes), dtype=np.intp)
+    for c in range(len(counts)):
+        folds[codes == c] = np.arange(k).repeat(allocation[:, c])
+    return folds
+
+
 def _kfold_splits(n, cv, y=None, stratified=False):
     if hasattr(cv, "split"):
         return None
     k = _integer(cv, "cv", 2)
     if k > n:
-        raise ValueError("cv cannot exceed n_samples")
+        raise ValueError(
+            f"Cannot have number of splits n_splits={k} greater than the number of samples: n_samples={n}."
+        )
     all_idx = np.arange(n)
-    if stratified and y is not None:
-        _, codes = np.unique(np.asarray(y), return_inverse=True)
-        n_classes = int(codes.max()) + 1
-        folds = [[] for _ in range(k)]
-        for c in range(n_classes):
-            class_idx = np.flatnonzero(codes == c)
-            if len(class_idx) < k:
-                raise ValueError(f"n_splits={k} cannot be greater than the number of members in each class")
-            for pos, idx in enumerate(class_idx):
-                folds[pos % k].append(int(idx))
-        splits = []
-        for f in folds:
-            test = np.asarray(sorted(f), dtype=np.intp)
-            mask = np.ones(n, dtype=bool)
-            mask[test] = False
-            splits.append((all_idx[mask], test))
-        return splits
+    if stratified and y is not None and _class_target(y):
+        folds = _stratified_test_folds(np.asarray(y).ravel(), k)
+        return [(all_idx[folds != f], all_idx[folds == f]) for f in range(k)]
     fold_sizes = np.full(k, n // k, dtype=np.intp)
     fold_sizes[:n % k] += 1
     current = 0

@@ -131,7 +131,7 @@ impl MiniBatchNMF {
         init: Option<(&Matrix, &Matrix)>,
     ) -> Result<OnlineNmf> {
         let (mut model, data, _) = self.start(x.into(), init)?;
-        model.append(data)?;
+        model.append(data, self)?;
         Ok(model)
     }
 
@@ -165,7 +165,7 @@ impl MiniBatchNMF {
             let batch = Batch { start, len, ..data };
             let fresh;
             let codes = if self.fresh_restarts {
-                fresh = model.encode(batch, self.fresh_restarts_max_iter)?;
+                fresh = model.encode(batch, self.fresh_restarts_max_iter, cfg)?;
                 fresh.view()
             } else {
                 let rows = s![start..start + len, ..];
@@ -182,7 +182,7 @@ impl MiniBatchNMF {
             } else {
                 None
             };
-            let change = model.update(batch, codes, cfg.tol > 0. && i > 0)?;
+            let change = model.update(batch, codes, cfg.tol > 0. && i > 0, cfg)?;
             if let Some(cost) = cost {
                 let rate = len as f64 / (data.len as f64 + 1.);
                 let avg = average.unwrap_or(cost) * (1. - rate) + cost * rate;
@@ -200,7 +200,7 @@ impl MiniBatchNMF {
             }
         }
         if self.fresh_restarts {
-            w = model.encode(data, self.transform_max_iter.unwrap_or(cfg.max_iter))?;
+            w = model.encode(data, self.transform_max_iter.unwrap_or(cfg.max_iter), cfg)?;
         }
         model.n_iter = Some(model.steps.div_ceil(per_pass));
         model.reconstruction_err =
@@ -225,8 +225,7 @@ impl OnlineNmf {
         Batch::new(x, self.config.options.beta_loss)
     }
 
-    fn encode(&self, data: Batch<'_>, iterations: usize) -> Result<Matrix> {
-        let cfg = &self.config.options;
+    fn encode(&self, data: Batch<'_>, iterations: usize, cfg: &NmfOptions) -> Result<Matrix> {
         let k = self.components.nrows();
         let mut w = Matrix::from_elem((data.len, k), (data.mean()? / k as f64).sqrt());
         let fixed = Problem::new(data, self.components.t(), false, cfg);
@@ -243,8 +242,13 @@ impl OnlineNmf {
         Ok(w)
     }
 
-    fn update(&mut self, data: Batch<'_>, w: View<'_>, monitor: bool) -> Result<f64> {
-        let cfg = &self.config.options;
+    fn update(
+        &mut self,
+        data: Batch<'_>,
+        w: View<'_>,
+        monitor: bool,
+        cfg: &NmfOptions,
+    ) -> Result<f64> {
         let gamma = cfg.gamma();
         let ht = self.components.t();
         let right = Problem::new(data, w, true, cfg);
@@ -283,9 +287,10 @@ impl OnlineNmf {
         Ok(change)
     }
 
-    fn append(&mut self, data: Batch<'_>) -> Result<()> {
-        let w = self.encode(data, self.config.fresh_restarts_max_iter)?;
-        self.update(data, w.view(), false)?;
+    fn append(&mut self, data: Batch<'_>, config: &MiniBatchNMF) -> Result<()> {
+        let w = self.encode(data, config.fresh_restarts_max_iter, &config.options)?;
+        self.update(data, w.view(), false, &config.options)?;
+        self.config = *config;
         self.n_iter = None;
         self.reconstruction_err = None;
         self.converged = false;
@@ -293,7 +298,35 @@ impl OnlineNmf {
     }
 
     pub fn partial_fit<'a>(&mut self, x: impl Into<Features<'a>>) -> Result<()> {
-        self.append(self.batch(x.into())?)
+        let config = self.config;
+        self.append(self.batch(x.into())?, &config)
+    }
+
+    /// Current settings, including the loss and transform limit fixed on
+    /// initialization.
+    pub fn config(&self) -> MiniBatchNMF {
+        self.config
+    }
+
+    /// Change the penalties, convergence tolerance and fresh-code iteration
+    /// limit. The fitted rank, beta loss, discount and transform iteration
+    /// limit were resolved from the first batch and remain in force.
+    pub fn partial_fit_with_config<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        config: MiniBatchNMF,
+    ) -> Result<()> {
+        config.options.validate()?;
+        if config.fresh_restarts_max_iter == 0 {
+            return Err("expected a positive iteration limit for fresh codes");
+        }
+        let mut next = self.config;
+        next.options.alpha_w = config.options.alpha_w;
+        next.options.alpha_h = config.options.alpha_h;
+        next.options.l1_ratio = config.options.l1_ratio;
+        next.options.tol = config.options.tol;
+        next.fresh_restarts_max_iter = config.fresh_restarts_max_iter;
+        self.append(self.batch(x.into())?, &next)
     }
 
     pub fn transform<'a>(&self, x: impl Into<Features<'a>>) -> Result<Matrix> {
@@ -302,6 +335,7 @@ impl OnlineNmf {
             self.config
                 .transform_max_iter
                 .unwrap_or(self.config.options.max_iter),
+            &self.config.options,
         )
     }
 

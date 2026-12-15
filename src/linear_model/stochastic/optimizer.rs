@@ -6,6 +6,9 @@ use crate::{
 };
 use ndarray::{ArrayView1, Axis};
 
+mod continuation;
+use continuation::Saved;
+
 const SPARSE_BIAS_RATE: f64 = 0.01;
 const GRADIENT_LIMIT: f64 = 1e12;
 
@@ -83,7 +86,8 @@ impl SgdOptions {
             || !valid_rate
             || self.alpha < 0.
             || !self.alpha.is_finite()
-            || matches!(self.penalty,SgdPenalty::ElasticNet(r) if !(0.0..=1.).contains(&r))
+            || matches!(self.penalty, SgdPenalty::ElasticNet(r) | SgdPenalty::ReferenceElasticNet(r)
+                if !(0.0..=1.).contains(&r))
             || self.max_iter == 0
             || self.n_iter_no_change == 0
             || self.average == Some(0)
@@ -117,15 +121,33 @@ fn shuffle(order: &mut [usize], seed: u32) {
 pub(super) struct State {
     last: LinearModel,
     mean: Option<LinearModel>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    saved: Option<Box<Saved>>,
     pub(super) averaged: usize,
     pub iterations: usize,
     pub stop_reason: SolverStop,
     pub seen: usize,
+    // Distinguish a frozen intercept from a corrupt nonzero bias on an
+    // estimator that never fit one. Old checkpoints need no new field.
+    #[cfg(feature = "serde")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    frozen_intercept: Option<f64>,
 }
 
 impl State {
     pub fn model(&self) -> &LinearModel {
         self.mean.as_ref().unwrap_or(&self.last)
+    }
+
+    // In the pinned binary wrapper, the standard intercept is only
+    // written back while the average is not yet exposed to callers.
+    pub(super) fn retain_standard_intercept(&mut self, previous: Option<&Self>) {
+        if self.averaged > 0 {
+            self.last.intercept = previous.map_or(0., |s| s.standard().1);
+        }
     }
 
     // Call after validating the options, including the one-based average start.
@@ -135,8 +157,16 @@ impl State {
             m.coef.len() == width
                 && m.coef.iter().all(|v| v.is_finite())
                 && m.intercept.is_finite()
-                && (cfg.fit_intercept || m.intercept == 0.)
+                && (cfg.fit_intercept || self.frozen_intercept.is_some() || m.intercept == 0.)
         };
+        if let Some(bias) = self.frozen_intercept
+            && (cfg.fit_intercept
+                || self.stop_reason != SolverStop::PartialFit
+                || self.seen < 2
+                || bias != self.last.intercept)
+        {
+            return false;
+        }
         let it = self.iterations;
         let stop_ok = match self.stop_reason {
             SolverStop::PartialFit => it == 1,
@@ -160,6 +190,7 @@ impl State {
             && (matches!(cfg.learning_rate, SgdRate::Pa1(_)) || self.averaged == limit)
             && (self.averaged > 0) == self.mean.is_some()
             && self.mean.as_ref().is_none_or(valid)
+            && self.valid_saved(cfg, width)
     }
 }
 
@@ -373,6 +404,7 @@ struct Weights {
     l2: f64,
     truncation: Option<Vector>,
     budget: f64,
+    reference_average: bool,
 }
 
 impl Weights {
@@ -391,7 +423,11 @@ impl Weights {
         self.l2 *= decay * decay;
         // With averaging, materialize sooner: pending * raw can be
         // much larger than the sum left after applying its correction.
-        let floor = if self.sum.is_some() { 1e-4 } else { 1e-9 };
+        let floor = if self.sum.is_some() && !self.reference_average {
+            1e-4
+        } else {
+            1e-9
+        };
         if self.scale < floor {
             self.flush();
         }
@@ -402,7 +438,8 @@ impl Weights {
         let factor = step / self.scale;
         x.visit(i, |j, v| {
             let old = self.raw[j];
-            let mut new = old + factor * v;
+            let gradient_step = factor * v;
+            let mut new = old + gradient_step;
             // Cumulative L1 truncation charges skipped sparse coordinates
             // the next time they are visited.
             if let Some(paid) = &mut self.truncation {
@@ -415,7 +452,14 @@ impl Weights {
                 paid[j] += (new - before) * self.scale;
             }
             if let Some(sum) = &mut self.sum {
-                sum[j] -= self.pending * (new - old);
+                // The reference charges shrinkage to all pending iterates.
+                // The arithmetic mean corrects the entire coordinate change.
+                let delta = if self.reference_average {
+                    gradient_step
+                } else {
+                    new - old
+                };
+                sum[j] -= self.pending * delta;
             }
             self.l1 += self.scale * (new.abs() - old.abs());
             self.l2 += self.scale * self.scale * (new - old) * (new + old);
@@ -435,13 +479,14 @@ impl Solver {
         &self,
         x: Features<'_>,
         target: impl Fn(usize) -> (f64, f64),
-        previous: Option<&State>,
+        prior: Option<(&State, &SgdOptions)>,
         partial: bool,
         shuffle_seed: Option<u32>,
     ) -> Result<State> {
         let (n, p) = x.shape();
         let cfg = self.options;
         let epochs = if partial { 1 } else { cfg.max_iter };
+        let previous = prior.map(|(s, _)| s);
         let seen = previous.map_or(0, |s| s.seen);
         if previous.is_some_and(|s| s.last.coef.len() != p)
             || epochs
@@ -455,13 +500,33 @@ impl Solver {
             SgdPenalty::None => (0., 0.),
             SgdPenalty::L2 => (0., cfg.alpha),
             SgdPenalty::L1 => (cfg.alpha, 0.),
-            SgdPenalty::ElasticNet(r) => (cfg.alpha * r, cfg.alpha * (1. - r)),
+            SgdPenalty::ElasticNet(r) | SgdPenalty::ReferenceElasticNet(r) => {
+                (cfg.alpha * r, cfg.alpha * (1. - r))
+            }
         };
-        let raw = previous.map_or_else(|| Vector::zeros(p), |s| s.last.coef.clone());
-        let mut bias = previous.map_or(f64::from(self.one_class), |s| s.last.intercept);
-        let mut count = previous.map_or(0, |s| s.averaged);
-        let mean = previous.and_then(|s| s.mean.as_ref());
-        let mut avg_bias = mean.map_or(0., |m| m.intercept);
+        let mut saved = match prior {
+            Some((s, old)) => s.continuation(old, &cfg)?,
+            None => None,
+        };
+        let initial = previous.map(|s| {
+            if cfg.average.is_none() {
+                let visible = s.model();
+                (&visible.coef, visible.intercept)
+            } else {
+                s.standard()
+            }
+        });
+        let raw = initial.map_or_else(|| Vector::zeros(p), |(coef, _)| coef.clone());
+        let mut bias = initial.map_or(f64::from(self.one_class), |(_, intercept)| intercept);
+        let mut count = match cfg.average {
+            None => 0,
+            Some(_) if matches!(cfg.learning_rate, SgdRate::Pa1(_)) => {
+                previous.map_or(0, |s| s.averaged)
+            }
+            Some(start) => seen.saturating_sub(start - 1),
+        };
+        let mean = previous.and_then(State::average);
+        let mut avg_bias = mean.map_or(0., |(_, intercept)| intercept);
         let mut w = Weights {
             l1: raw.iter().map(|a| a.abs()).sum(),
             l2: raw.dot(&raw),
@@ -469,10 +534,16 @@ impl Solver {
             scale: 1.,
             sum: cfg
                 .average
-                .map(|_| mean.map_or_else(|| Vector::zeros(p), |m| &m.coef * count as f64)),
+                // The reference stores slopes in a lazy buffer with an
+                // initial divisor of one, even when a revised start is
+                // ahead of the clock. The intercept uses the online mean.
+                .map(|_| {
+                    mean.map_or_else(|| Vector::zeros(p), |(coef, _)| coef * count.max(1) as f64)
+                }),
             pending: 0.,
             budget: 0.,
             truncation: (l1 > 0.).then(|| Vector::zeros(p)),
+            reference_average: matches!(cfg.penalty, SgdPenalty::ReferenceElasticNet(_)),
         };
         let bias_rate = match x {
             Features::Dense(_) => 1.,
@@ -572,22 +643,36 @@ impl Solver {
             }
         }
         w.flush();
-        let mean = w.sum.filter(|_| count > 0).map(|sum| LinearModel {
-            coef: sum / count as f64,
-            intercept: avg_bias,
-        });
+        let mut mean = w
+            .sum
+            .filter(|_| count > 0 || mean.is_some())
+            .map(|sum| LinearModel {
+                coef: sum / count.max(1) as f64,
+                intercept: avg_bias,
+            });
         if mean
             .as_ref()
             .is_some_and(|m| !m.intercept.is_finite() || m.coef.iter().any(|v| !v.is_finite()))
         {
             return Err("SGD average overflow; rescale inputs");
         }
+        if count == 0
+            && let Some(deferred) = mean.take()
+        {
+            saved = Some(Box::new(Saved::Deferred(deferred)));
+        }
         Ok(State {
             last: LinearModel {
                 coef: w.raw,
                 intercept: bias,
             },
+            #[cfg(feature = "serde")]
+            frozen_intercept: (!cfg.fit_intercept
+                && previous.is_some()
+                && (bias != 0. || mean.as_ref().is_some_and(|m| m.intercept != 0.)))
+            .then_some(bias),
             mean,
+            saved,
             averaged: count,
             seen: seen + iterations * n,
             iterations,

@@ -1,0 +1,11 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • SciPy 1.18.1 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference coordinate_reference
+
+running 5 tests
+test elastic_net_at_one_billion ... ok
+test elastic_net_at_one_trillion ... ok
+test lasso_at_one_billion ... ok
+test lasso_at_one_trillion ... ok
+test weighted_joint_fit_matches_local_units_with_masked_sensor_gaps ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s

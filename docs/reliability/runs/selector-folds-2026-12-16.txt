@@ -1,0 +1,13 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference selectors_reference
+
+running 7 tests
+test rfe_reference ... ok
+test rfecv_ordered_classes ... ok
+test rfecv_reference ... ok
+test rfecv_step_paths ... ok
+test select_from_model_reference ... ok
+test sequential_ordered_classes ... ok
+test sequential_reference ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s

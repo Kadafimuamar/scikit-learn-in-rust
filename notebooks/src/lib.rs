@@ -3,7 +3,8 @@ pub use sklearn_rust;
 use sklearn_rust::{
     Matrix, Vector,
     cluster::Clusters,
-    feature_selection::{Selected, VarianceMask},
+    decomposition::Projection,
+    feature_selection::{FeatureSelection, Selected, VarianceMask},
 };
 use std::fmt::Write;
 
@@ -490,5 +491,306 @@ pub fn batch_loss(trials: &[(f64, [f64; 2])], index: usize) -> Chart {
     );
     p.finish(format!(
         "Learning rate {rate:.2}. Epoch two recorded {seen:.3} during fitting. Rescoring the same rows after the last update gives {final_loss:.3}."
+    ))
+}
+
+/// Mean validation R² for three widths. The dashed shortcut skips the
+/// middle candidate; both winners come from fitted selectors.
+pub fn rfecv_step(d: f64, fine: &FeatureSelection, coarse: &FeatureSelection) -> Chart {
+    let mut p = Plot::default();
+    let x = |i: usize| 96. + i as f64 * 159.;
+    let y = |v: f64| 224. - 153. * v;
+    let points = [0, 1, 2].map(|i| (x(i), y(fine.cv_scores[i])));
+    p.label(18., 29., "start", TEXT, "Mean validation R²");
+    p.label(462., 29., "end", TEXT, &format!("Reversal d = {d:.1}"));
+    for i in 0..=4 {
+        let score = i as f64 / 4.;
+        p.grid(y(score), &format!("{score:.2}"));
+    }
+    for i in 0..2 {
+        p.line(points[i], points[i + 1], MINT, 2.5);
+    }
+    write!(p.0, r#"<path d="M{} {:.1}L{} {:.1}" stroke="{ORANGE}" stroke-width="3" stroke-dasharray="7 5"/>"#,
+           x(0), points[0].1, x(2), points[2].1).unwrap();
+    for (i, (u, v)) in points.into_iter().enumerate() {
+        let width = i + 1;
+        if coarse.indices.len() == width {
+            p.dot(u, v, 12., ORANGE);
+        }
+        p.dot(
+            u,
+            v,
+            7.,
+            if fine.indices.len() == width {
+                MINT
+            } else {
+                TEXT
+            },
+        );
+        p.label(
+            u,
+            v - 17.,
+            "middle",
+            TEXT,
+            &format!("{:.3}", fine.cv_scores[i]),
+        );
+        p.label(u, 248., "middle", MUTED, ["A", "A + B", "A + B + C"][i]);
+    }
+    let (a, b) = (fine.indices.len(), coarse.indices.len());
+    p.label(18., 287., "start", MINT, &format!("Step 1 → keep {a}"));
+    p.label(462., 287., "end", ORANGE, &format!("Step 2 → keep {b}"));
+    p.finish(format!(
+        "At d = {d:.1}, validation R² for one, two and three sensors is {:.3}, {:.3} and {:.3}. Step one keeps {a}. Step two skips the middle width and keeps {b}.",
+        fine.cv_scores[0], fine.cv_scores[1], fine.cv_scores[2]
+    ))
+}
+
+/// The two count axes share a scale: the segment to the reconstructed
+/// blank note should meet the principal line at a right angle.
+pub fn blank_note(extra: usize, fit: &Projection, score: f64, rebuilt: &Vector) -> Chart {
+    let mut p = Plot::default();
+    let point = |x: f64, y: f64| (45. + 51. * x, 218. - 51. * y);
+    let mean = fit.mean();
+    let axis = fit.components().row(0);
+    let line = |x| point(x, mean[1] + (x - mean[0]) * axis[1] / axis[0]);
+    let pair = |v: &Vector| format!("({:.2}, {:.2})", v[0], v[1]);
+    p.label(18., 29., "start", TEXT, "Word counts");
+    p.label(462., 29., "end", TEXT, &format!("Blank notes: {extra}"));
+    for j in 0..=4 {
+        let x = j as f64;
+        p.line(point(x, 0.), point(x, 3.), GRID, 1.);
+        p.label(point(x, 0.).0, 272., "middle", MUTED, &j.to_string());
+    }
+    for j in 0..=3 {
+        let y = j as f64;
+        p.line(point(0., y), point(4., y), GRID, 1.);
+        p.label(28., point(0., y).1 + 5., "end", MUTED, &j.to_string());
+    }
+    p.label(147., 295., "middle", MUTED, "sun →");
+    p.label(63., 64., "start", MUTED, "↑ rain");
+    p.line(line(0.), line(4.), ORANGE, 2.5);
+    let (a, b) = point(rebuilt[0], rebuilt[1]);
+    p.line(point(0., 0.), (a, b), MINT, 2.);
+    for (x, y) in [point(4., 0.), point(0., 3.), point(0., 0.)] {
+        p.dot(x, y, 5., TEXT);
+    }
+    let (x, y) = point(mean[0], mean[1]);
+    p.dot(x, y, 6., ORANGE);
+    p.dot(a, b, 6., MINT);
+    let error = rebuilt.dot(rebuilt).sqrt();
+    for (i, (name, value, color)) in [
+        ("Training mean", pair(mean), ORANGE),
+        ("Blank score", format!("{score:.3}"), TEXT),
+        ("Rebuilt note", pair(rebuilt), MINT),
+        ("Error length", format!("{error:.3}"), MINT),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let y = 73. + 61. * i as f64;
+        p.label(300., y, "start", MUTED, name);
+        p.label(300., y + 21., "start", color, &value);
+    }
+    p.finish(format!(
+        "With {extra} blank notes in training, the mean is {}. A new blank note scores {score:.3} and projects to {}, a distance of {error:.3}.",
+        pair(mean), pair(rebuilt)
+    ))
+}
+
+/// A section through the Gaussian process surface, in units of the RBF
+/// length scale. Shading is uncertainty in the signal, excluding new noise.
+pub fn repeat_sensor(n: usize, grid: &Matrix, mean: &Vector, std: &Vector) -> Chart {
+    let mut p = Plot::default();
+    let mid = grid.nrows() / 2;
+    let x = |t: f64| 251.5 + 99.25 * t;
+    let y = |v: f64| 166. - 74. * v;
+    for v in [-1., 0., 1.] {
+        p.grid(y(v), &format!("{v:.0}"));
+    }
+    for t in -2..=2 {
+        p.label(x(t as f64), 264., "middle", MUTED, &t.to_string());
+    }
+    let point = |i: usize, side: f64| (x(grid[[i, 0]]), y(mean[i] + side * std[i]));
+    let band = path(
+        (0..mean.len())
+            .map(|i| point(i, 1.))
+            .chain((0..mean.len()).rev().map(|i| point(i, -1.))),
+    );
+    let curve = path((0..mean.len()).map(|i| point(i, 0.)));
+    write!(p.0, r#"<path d="{band}Z" fill="{MINT}" fill-opacity=".15" stroke="{MINT}" stroke-width="1.5"/><path d="{curve}" fill="none" stroke="{ORANGE}" stroke-width="3"/>"#).unwrap();
+    p.line(point(mid, -1.), point(mid, 1.), MINT, 2.);
+    p.dot(x(0.), y(1.), 5., TEXT);
+    p.dot(x(0.), y(mean[mid]), 5., ORANGE);
+    p.label(20., 28., "start", TEXT, &format!("Readings: {n}"));
+    p.label(
+        460.,
+        28.,
+        "end",
+        MINT,
+        &format!("At 0: {:.3} ± {:.3}", mean[mid], std[mid]),
+    );
+    p.label(53., 293., "start", ORANGE, "Mean");
+    p.label(251.5, 293., "middle", MUTED, "Position");
+    p.label(450., 293., "end", MINT, "±1 std");
+    p.finish(format!(
+        "{n} readings at position zero. Estimated signal {:.3}, standard deviation {:.3}. Two units away the standard deviation is {:.3}.",
+        mean[mid], std[mid], std[0]
+    ))
+}
+
+/// Compare hard votes [0, 1] and [0, 2] with the first weight fixed at −1.
+/// Unlike a zero score, a class beyond the last vote is absent from the tally.
+pub fn signed_votes(tree_weight: f64, winners: [usize; 2]) -> Chart {
+    let mut p = Plot::default();
+    let labels = [7, 12, 41];
+    p.label(
+        18.,
+        27.,
+        "start",
+        TEXT,
+        &format!("Tree weight {tree_weight:+.2}"),
+    );
+    p.label(462., 27., "end", MINT, "Mint = winner");
+    p.line((240., 46.), (240., 291.), GRID, 1.);
+    for (row, winner) in winners.into_iter().enumerate() {
+        let left = 240. * row as f64;
+        let last = row + 1;
+        p.label(
+            left + 120.,
+            59.,
+            "middle",
+            TEXT,
+            &format!("Votes: 7 and {}", labels[last]),
+        );
+        p.line((left + 14., 157.), (left + 226., 157.), MUTED, 1.);
+        for (k, label) in labels.iter().enumerate() {
+            let x = left + 48. + 72. * k as f64;
+            let color = if k == winner { MINT } else { ORANGE };
+            if k > last {
+                p.label(x, 146., "middle", MUTED, "out");
+                p.label(x, 267., "middle", MUTED, &label.to_string());
+                continue;
+            }
+            let score = if k == 0 {
+                -1.
+            } else if k == last {
+                tree_weight
+            } else {
+                0.
+            };
+            let y = 157. - 34. * score;
+            p.line((x, 157.), (x, y), color, 5.);
+            p.dot(x, y, 6., color);
+            p.label(
+                x,
+                y + if score < 0. { 22. } else { -12. },
+                "middle",
+                color,
+                &format!("{score:.2}"),
+            );
+            p.label(x, 267., "middle", color, &label.to_string());
+            if k == winner {
+                p.label(x, 290., "middle", MINT, "wins");
+            }
+        }
+    }
+    p.finish(format!(
+        "Weight on 7 is −1. With tree weight {tree_weight:+.2}, votes for 7 and 12 select {}. Votes for 7 and 41 select {}. Only the second tally includes 12 at zero without a vote.",
+        labels[winners[0]], labels[winners[1]]
+    ))
+}
+
+/// One candidate cut. The hollow marker is counted but has zero weight.
+pub fn fourth_row(rows: &Matrix, cut: f64, predictions: &Vector, leaves: usize) -> Chart {
+    let mut p = Plot::default();
+    let x = |v: f64| 66. + v * 370.;
+    let y = |v: f64| 237. - v * 13.;
+    let position = rows[[3, 0]];
+    let left = rows.column(0).iter().filter(|&&v| v <= cut).count();
+    let right = rows.nrows() - left;
+    let status = if leaves == 1 { "No split" } else { "Split" };
+    p.label(
+        18.,
+        26.,
+        "start",
+        TEXT,
+        &format!("Fourth row at {position:.2}"),
+    );
+    p.label(462., 26., "end", MINT, status);
+    p.label(142., 56., "middle", TEXT, &format!("Left: {left}"));
+    p.label(360., 56., "middle", TEXT, &format!("Right: {right}"));
+    p.line((x(0.), 83.), (x(1.), 83.), GRID, 2.);
+    p.line((x(cut), 47.), (x(cut), 246.), MUTED, 1.);
+    for row in 0..3 {
+        let level = [76., 90., 83.][row];
+        p.dot(x(rows[[row, 0]]), level, 6., ORANGE);
+    }
+    // A ring leaves the filled markers visible at coincident positions.
+    write!(
+        p.0,
+        r#"<circle cx="{:.1}" cy="83" r="14" fill="none" stroke="{ORANGE}" stroke-width="2"/>"#,
+        x(position)
+    )
+    .unwrap();
+    for value in [0., 3., 9.] {
+        p.grid(y(value), &format!("{value}"));
+    }
+    let (a, b) = (predictions[0], predictions[1]);
+    p.line((x(0.), y(a)), (x(cut), y(a)), MINT, 4.);
+    p.line((x(cut), y(b)), (x(1.), y(b)), MINT, 4.);
+    p.dot(x(cut), y(a), 6., MINT);
+    for value in [0., cut, 1.] {
+        p.label(x(value), 263., "middle", MUTED, &format!("{value}"));
+    }
+    p.label(18., 293., "start", ORANGE, "Ring: weight 0");
+    p.label(
+        462.,
+        293.,
+        "end",
+        MINT,
+        &format!("Predictions: {a} and {b}"),
+    );
+    p.finish(format!(
+        "Zero-weight row at {position:.2}. The cut at {cut} puts {left} rows on the left and {right} on the right. {status}. Predictions at 0 and 1: {a} and {b}."
+    ))
+}
+
+/// Each point holds the cutoff, the continued forecast and the replayed one.
+pub fn rain_rule(points: &[[f64; 3]], active: usize, signal: f64) -> Chart {
+    let mut p = Plot::default();
+    let x = |cut: f64| 66. + 148. * cut;
+    let y = |prob: f64| 225. - 160. * prob;
+    let [cut, kept, replay] = points[active];
+    p.label(18., 29., "start", TEXT, &format!("Rain at signal {signal}"));
+    p.label(462., 29., "end", MINT, &format!("Cutoff {cut:.1}"));
+    for pct in [0, 25, 50, 75, 100] {
+        p.grid(y(pct as f64 / 100.), &format!("{pct}%"));
+    }
+    for v in [0., 0.5, 1., 1.5, 2., 2.5] {
+        p.label(x(v), 248., "middle", MUTED, &format!("{v:.1}"));
+    }
+    p.line((x(cut), 50.), (x(cut), 228.), TEXT, 1.);
+    // Draw the wider replay curve first so it remains visible on ties.
+    for (j, color, width) in [(2, ORANGE, 7.), (1, MINT, 3.)] {
+        let mut d = format!("M{:.1} {:.1}", x(points[0][0]), y(points[0][j]));
+        for pair in points.windows(2) {
+            if pair[0][j] != pair[1][j] {
+                write!(d, "H{:.1}V{:.1}", x(pair[1][0]), y(pair[1][j])).unwrap();
+            }
+        }
+        write!(d, "H{:.1}", x(points[points.len() - 1][0])).unwrap();
+        write!(
+            p.0,
+            r#"<path d="{d}" fill="none" stroke="{color}" stroke-width="{width}"/>"#
+        )
+        .unwrap();
+        p.dot(x(cut), y(points[active][j]), width + 3., color);
+    }
+    let keep = format!("Keep counts: {:.1}%", kept * 100.);
+    let redo = format!("Replay: {:.1}%", replay * 100.);
+    p.label(18., 286., "start", MINT, &keep);
+    p.label(462., 286., "end", ORANGE, &redo);
+    p.finish(format!(
+        "Rain probability for signal {signal} at cutoff {cut:.1}. {keep}. {redo}."
     ))
 }

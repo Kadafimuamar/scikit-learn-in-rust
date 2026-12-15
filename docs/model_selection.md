@@ -46,3 +46,41 @@ to the original data and the stored split indices and scores. Refit uses the
 original full dataset. For custom data types implement `SelectRows` with owned
 row selection; its implementation is responsible for validating its own shape.
 With feature `full`, the upstream backend remains at `model_selection::backend`.
+
+## One pipeline per label column
+
+A parcel can have both a route and a bin. The route numbers and bin numbers
+need not match. `MultiOutputClassifier` trains one independent classifier
+for each column and returns its original labels. Give it a dense Rust
+`Pipeline` to fit preprocessing separately with each classifier:
+
+```rust
+use sklearn_rust::{
+    array, feature_selection::VarianceThreshold, multioutput::MultiOutputClassifier,
+    neighbors::KNeighborsClassifier, pipeline::Pipeline,
+};
+
+let x = array![[0., 5.], [1., 5.], [2., 5.], [3., 5.]];
+let y = array![[7, 2], [7, 8], [42, 2], [42, 8]];
+let vote = KNeighborsClassifier::new().with_n_neighbors(1);
+let step = Pipeline::new(VarianceThreshold(0.), vote);
+let fit = MultiOutputClassifier::new(step).fit(&x, &y)?;
+let q = array![[0.9, 1e6], [2.2, -1e6]];
+assert_eq!(fit.predict(&q)?, array![[7, 8], [42, 2]]);
+```
+
+The second sensor was constant during training. Both pipelines discard it
+even when it varies on the new rows. Check each fitted selection through
+`fit.estimators()[j].transformer.indices()`.
+
+The Rust adapter exposes label prediction. `LogisticRegression`,
+`RidgeClassifier`, `KNeighborsClassifier` and `DecisionTreeClassifier`
+work directly as final steps. For a label-only fit function, use
+[`ClassifierStep::new`](../src/pipeline/classification.rs). A pipeline
+does not infer probability or margin support from its final step.
+
+`cargo xtask reference multi_reference` checks this pattern with one
+Ridge classifier per output, 32,768 training rows and 4,097 queries.
+The [test](../benchmarks/tests/multi_reference.rs) compares training
+masks, sorted label sets of sizes two, three and four, and all 12,291
+held-out labels with scikit-learn.

@@ -25,6 +25,42 @@ fn data() -> (Matrix, Matrix, Vector) {
 }
 
 #[test]
+fn weighted_joint_fit_keeps_small_variations_in_features_and_targets() -> Result<()> {
+    use ndarray::s;
+    let n = 4097;
+    let mut x = Matrix::from_shape_fn((n, 4), |(i, j)| {
+        if j == 2 {
+            0.
+        } else {
+            ((i * (j + 1)) % 31) as f64 / 16.
+        }
+    })
+    .slice_move(s![..;-1, ..;2]);
+    let mut y = Matrix::from_shape_fn((n, 2), |(i, j)| {
+        (3. - 5. * j as f64) * x[[i, 0]] + (i % 7) as f64 / 32.
+    })
+    .slice_move(s![.., ..;-1]);
+    let w = Vector::from_shape_fn(n, |i| ((n - 1 - i) % 5) as f64).slice_move(s![..;-1]);
+    let cfg = MultiTaskElasticNet::new().with_alpha(0.05).with_tol(1e-11);
+    let expected = cfg.fit_with_sample_weight(&x, &y, &w)?;
+    x += 1e12;
+    y -= 1e12;
+    // The first row is masked. Its extreme values must neither select the
+    // origin nor enter any subtraction before scaling by zero.
+    x.row_mut(0).fill(f64::MAX);
+    y.row_mut(0).fill(-f64::MAX);
+    x.row_mut(5).fill(0.);
+    let sparse = Features::from(&x).to_csr()?;
+    for input in [Features::from(&x), Features::from(&sparse)] {
+        let fit = cfg.fit_with_sample_weight(input, &y, &w)?;
+        assert!(fit.converged);
+        assert!((&fit.coef - &expected.coef).mapv(f64::abs).sum() < 1e-11);
+        assert_eq!(fit.coef.column(1), array![0., 0.]);
+    }
+    Ok(())
+}
+
+#[test]
 fn block_threshold_depends_on_length_not_individual_coordinates() -> Result<()> {
     let x = array![[-1., 1.], [-1., -1.], [1., 1.], [1., -1.]];
     let y = x.dot(&array![[3., 4.], [0.4, -0.1]]) + array![7., 10.];

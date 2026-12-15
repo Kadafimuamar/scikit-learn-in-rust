@@ -1,0 +1,1358 @@
+{
+  "builds": [
+    {
+      "build": "baseline",
+      "sha256": "d355c8614ba30ed15ab21f58fc9168996d12dd54434a780e0b420b3adb6f5a82"
+    },
+    {
+      "build": "current",
+      "sha256": "bb57425920b806eca871c61f7b6ce37359f70878e0584b581a7970e5c39fff14"
+    }
+  ],
+  "jobs": [
+    {
+      "dataset": {
+        "files": [
+          {
+            "bytes": 3974305,
+            "sha256": "5b00264637dbfec36bdeaab5676b0b309ff9eb788d63554ca0a249491c86603d",
+            "url": "https://archive.ics.uci.edu/ml/machine-learning-databases/adult/adult.data"
+          },
+          {
+            "bytes": 2003153,
+            "sha256": "a2a9044bc167a35b2361efbabec64e89d69ce82d9790d2980119aac5fd7e9c05",
+            "url": "https://archive.ics.uci.edu/ml/machine-learning-databases/adult/adult.test"
+          }
+        ],
+        "id": "adult",
+        "shape": "48,842 rows × 14 predictors",
+        "source": "https://archive.ics.uci.edu/dataset/2/adult",
+        "terms": "UCI · CC BY 4.0"
+      },
+      "inputs_sha256": "9196caf4824f30c47e1e0e596179f459f6fc72fc4e88f73571e89f4996f376fd",
+      "job": {
+        "case": "adult-hist",
+        "features": 108,
+        "repeats": 5,
+        "seed": 42,
+        "test": 16281,
+        "threads": 1,
+        "train": 32561
+      },
+      "settings": "40 stages, η = 0.1, 64 bins, ≤15 leaves, min 20 rows, L2 = 1, no early stopping"
+    },
+    {
+      "dataset": {
+        "files": [
+          {
+            "bytes": 279992,
+            "sha256": "b70182d0d0508e9abbb79306ce5c0cec34869000f8220175ac83d11dbe845401",
+            "url": "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip"
+          }
+        ],
+        "id": "bike",
+        "shape": "17,379 hourly observations",
+        "source": "https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset",
+        "terms": "UCI · CC BY 4.0"
+      },
+      "inputs_sha256": "42a87dcf6b58d48acee66dd76f04dec81cb93bceb24dddc48f86ba7e4f54cde3",
+      "job": {
+        "case": "bike-hist",
+        "features": 68,
+        "repeats": 5,
+        "seed": 42,
+        "test": 8734,
+        "threads": 1,
+        "train": 8645
+      },
+      "settings": "40 stages, η = 0.1, 64 bins, ≤15 leaves, min 20 rows, L2 = 1, no early stopping"
+    }
+  ],
+  "runs": [
+    {
+      "build": "baseline",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.015625,
+        "extra_mib": 5.796875,
+        "median_ms": 1150.477875,
+        "peak_mib": 39.8125,
+        "rows_per_second": 28302.152268682265,
+        "trials_ms": [
+          1281.675541,
+          1250.470042,
+          1127.309708,
+          1150.477875,
+          1093.770208
+        ]
+      },
+      "inference": {
+        "baseline_mib": 54.78125,
+        "extra_mib": 0.015625,
+        "median_ms": 18.962792,
+        "peak_mib": 54.796875,
+        "rows_per_second": 858576.0999751514,
+        "trials_ms": [
+          18.962792,
+          16.653666,
+          19.945209,
+          19.82225,
+          16.011166
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 1,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.0,
+        "extra_mib": 5.8125,
+        "median_ms": 1015.415417,
+        "peak_mib": 39.8125,
+        "rows_per_second": 32066.678774880173,
+        "trials_ms": [
+          1254.408541,
+          1265.168084,
+          1015.415417,
+          828.330208,
+          825.040125
+        ]
+      },
+      "inference": {
+        "baseline_mib": 55.28125,
+        "extra_mib": 0.0,
+        "median_ms": 17.8475,
+        "peak_mib": 55.28125,
+        "rows_per_second": 912228.6034458608,
+        "trials_ms": [
+          17.733833,
+          17.787292,
+          18.0635,
+          17.99325,
+          17.8475
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 1,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.21875,
+        "extra_mib": 1.640625,
+        "median_ms": 222.894084,
+        "peak_mib": 12.859375,
+        "rows_per_second": 38785.23756601813,
+        "trials_ms": [
+          222.894084,
+          222.82850000000002,
+          225.051042,
+          223.927375,
+          222.8155
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.765625,
+        "extra_mib": 0.0,
+        "median_ms": 11.466000000000001,
+        "peak_mib": 17.765625,
+        "rows_per_second": 761730.3331589046,
+        "trials_ms": [
+          11.466000000000001,
+          11.069749999999999,
+          11.187709,
+          11.573583,
+          11.644416
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 1,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.234375,
+        "extra_mib": 1.859375,
+        "median_ms": 239.83558299999999,
+        "peak_mib": 13.09375,
+        "rows_per_second": 36045.527072602905,
+        "trials_ms": [
+          290.909125,
+          240.35145899999998,
+          239.83558299999999,
+          239.772666,
+          238.790459
+        ]
+      },
+      "inference": {
+        "baseline_mib": 18.375,
+        "extra_mib": 0.0,
+        "median_ms": 12.149208,
+        "peak_mib": 18.375,
+        "rows_per_second": 718894.5979030074,
+        "trials_ms": [
+          12.149208,
+          12.612375,
+          11.735583,
+          11.953375000000001,
+          12.438667
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 1,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.234375,
+        "extra_mib": 1.890625,
+        "median_ms": 246.332292,
+        "peak_mib": 13.125,
+        "rows_per_second": 35094.87095585503,
+        "trials_ms": [
+          248.575291,
+          247.982125,
+          244.407333,
+          246.332292,
+          243.13104199999998
+        ]
+      },
+      "inference": {
+        "baseline_mib": 18.484375,
+        "extra_mib": 0.0,
+        "median_ms": 13.021583999999999,
+        "peak_mib": 18.484375,
+        "rows_per_second": 670732.5314646821,
+        "trials_ms": [
+          12.711834,
+          14.804375,
+          13.021583999999999,
+          12.7445,
+          13.534792
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 2,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.25,
+        "extra_mib": 1.875,
+        "median_ms": 266.05279199999995,
+        "peak_mib": 13.125,
+        "rows_per_second": 32493.551129506664,
+        "trials_ms": [
+          247.615583,
+          255.079542,
+          266.05279199999995,
+          645.692083,
+          422.048042
+        ]
+      },
+      "inference": {
+        "baseline_mib": 18.453125,
+        "extra_mib": 0.0,
+        "median_ms": 19.422124999999998,
+        "peak_mib": 18.453125,
+        "rows_per_second": 449693.32655412325,
+        "trials_ms": [
+          19.704416,
+          19.788415999999998,
+          19.422124999999998,
+          19.382582999999997,
+          18.652958
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 2,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.015625,
+        "extra_mib": 5.890625,
+        "median_ms": 844.2490419999999,
+        "peak_mib": 39.90625,
+        "rows_per_second": 38568.00349203121,
+        "trials_ms": [
+          1042.0544169999998,
+          845.693667,
+          829.851916,
+          844.2490419999999,
+          831.135333
+        ]
+      },
+      "inference": {
+        "baseline_mib": 54.109375,
+        "extra_mib": 0.0,
+        "median_ms": 17.789875,
+        "peak_mib": 54.109375,
+        "rows_per_second": 915183.4962302996,
+        "trials_ms": [
+          18.490375,
+          17.843334,
+          17.683375,
+          17.399583,
+          17.789875
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 2,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.0,
+        "extra_mib": 5.234375,
+        "median_ms": 831.9114159999999,
+        "peak_mib": 39.234375,
+        "rows_per_second": 39139.98458701281,
+        "trials_ms": [
+          828.855666,
+          858.686333,
+          840.5824170000001,
+          831.099167,
+          831.9114159999999
+        ]
+      },
+      "inference": {
+        "baseline_mib": 52.9375,
+        "extra_mib": 0.015625,
+        "median_ms": 10.788499999999999,
+        "peak_mib": 52.953125,
+        "rows_per_second": 1509106.919404922,
+        "trials_ms": [
+          11.087709,
+          10.990375,
+          10.504166,
+          10.239833,
+          10.788499999999999
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 2,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.0,
+        "extra_mib": 5.234375,
+        "median_ms": 826.719458,
+        "peak_mib": 39.234375,
+        "rows_per_second": 39385.79125592566,
+        "trials_ms": [
+          825.5825,
+          832.536334,
+          826.719458,
+          822.063042,
+          829.62225
+        ]
+      },
+      "inference": {
+        "baseline_mib": 52.921875,
+        "extra_mib": 0.015625,
+        "median_ms": 10.693791,
+        "peak_mib": 52.9375,
+        "rows_per_second": 1522472.2458106766,
+        "trials_ms": [
+          10.693791,
+          10.011791,
+          10.666666,
+          11.04725,
+          11.119875
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 3,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.03125,
+        "extra_mib": 5.296875,
+        "median_ms": 817.66375,
+        "peak_mib": 39.328125,
+        "rows_per_second": 39821.9928424123,
+        "trials_ms": [
+          818.658417,
+          807.862708,
+          813.1213339999999,
+          817.66375,
+          817.665333
+        ]
+      },
+      "inference": {
+        "baseline_mib": 53.0,
+        "extra_mib": 0.015625,
+        "median_ms": 17.837292,
+        "peak_mib": 53.015625,
+        "rows_per_second": 912750.6574428449,
+        "trials_ms": [
+          17.866125,
+          17.648667,
+          17.983833,
+          17.107791000000002,
+          17.837292
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 3,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.234375,
+        "extra_mib": 1.65625,
+        "median_ms": 222.46937499999999,
+        "peak_mib": 12.890625,
+        "rows_per_second": 38859.281193197945,
+        "trials_ms": [
+          222.55,
+          223.102708,
+          222.34087499999998,
+          221.86,
+          222.46937499999999
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.796875,
+        "extra_mib": 0.0,
+        "median_ms": 11.534333,
+        "peak_mib": 17.796875,
+        "rows_per_second": 757217.6041735574,
+        "trials_ms": [
+          11.722750000000001,
+          11.544083,
+          11.534333,
+          11.404584,
+          11.3715
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 3,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.234375,
+        "extra_mib": 1.640625,
+        "median_ms": 222.473291,
+        "peak_mib": 12.875,
+        "rows_per_second": 38858.59718774062,
+        "trials_ms": [
+          220.136958,
+          222.338625,
+          222.473291,
+          224.76612500000002,
+          223.617709
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.8125,
+        "extra_mib": 0.0,
+        "median_ms": 9.533625,
+        "peak_mib": 17.8125,
+        "rows_per_second": 916125.817829,
+        "trials_ms": [
+          9.458041999999999,
+          9.356625000000001,
+          9.588708,
+          9.549,
+          9.533625
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 3,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.21875,
+        "extra_mib": 1.65625,
+        "median_ms": 220.939166,
+        "peak_mib": 12.875,
+        "rows_per_second": 39128.41781977216,
+        "trials_ms": [
+          220.630584,
+          220.317625,
+          223.061875,
+          222.00820900000002,
+          220.939166
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.6875,
+        "extra_mib": 0.015625,
+        "median_ms": 9.269082999999998,
+        "peak_mib": 17.703125,
+        "rows_per_second": 942272.2830295081,
+        "trials_ms": [
+          9.178208999999999,
+          9.469125,
+          9.442,
+          9.078667000000001,
+          9.269082999999998
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 4,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.25,
+        "extra_mib": 1.640625,
+        "median_ms": 222.528584,
+        "peak_mib": 12.890625,
+        "rows_per_second": 38848.941761117756,
+        "trials_ms": [
+          222.528584,
+          221.48516700000002,
+          223.326833,
+          221.44008300000002,
+          222.695583
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.8125,
+        "extra_mib": 0.0,
+        "median_ms": 11.245958,
+        "peak_mib": 17.8125,
+        "rows_per_second": 776634.5917350927,
+        "trials_ms": [
+          11.299417,
+          11.119792,
+          11.245958,
+          11.557292,
+          11.21675
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 4,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.015625,
+        "extra_mib": 5.5625,
+        "median_ms": 817.116958,
+        "peak_mib": 39.578125,
+        "rows_per_second": 39848.640615288765,
+        "trials_ms": [
+          812.527625,
+          826.060208,
+          825.0148750000001,
+          817.116958,
+          816.613875
+        ]
+      },
+      "inference": {
+        "baseline_mib": 53.296875,
+        "extra_mib": 0.0,
+        "median_ms": 18.276457999999998,
+        "peak_mib": 53.296875,
+        "rows_per_second": 890818.1224173744,
+        "trials_ms": [
+          18.491083,
+          18.148208,
+          18.276457999999998,
+          18.078625000000002,
+          18.307167
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 4,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.0,
+        "extra_mib": 5.234375,
+        "median_ms": 815.031834,
+        "peak_mib": 39.234375,
+        "rows_per_second": 39950.58676444287,
+        "trials_ms": [
+          815.031834,
+          818.888709,
+          812.73975,
+          820.1864169999999,
+          812.1431249999999
+        ]
+      },
+      "inference": {
+        "baseline_mib": 52.90625,
+        "extra_mib": 0.015625,
+        "median_ms": 10.226542,
+        "peak_mib": 52.921875,
+        "rows_per_second": 1592033.7490424428,
+        "trials_ms": [
+          10.930209,
+          10.226542,
+          10.176209,
+          10.170917,
+          10.536875
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 4,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.0,
+        "extra_mib": 5.234375,
+        "median_ms": 813.34375,
+        "peak_mib": 39.234375,
+        "rows_per_second": 40033.50366926653,
+        "trials_ms": [
+          827.827959,
+          816.844083,
+          812.684542,
+          813.34375,
+          806.289
+        ]
+      },
+      "inference": {
+        "baseline_mib": 52.9375,
+        "extra_mib": 0.015625,
+        "median_ms": 10.646875,
+        "peak_mib": 52.953125,
+        "rows_per_second": 1529181.0977399473,
+        "trials_ms": [
+          10.622333,
+          10.663583000000001,
+          10.646875,
+          10.7145,
+          10.168459
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 5,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.03125,
+        "extra_mib": 5.296875,
+        "median_ms": 807.977625,
+        "peak_mib": 39.328125,
+        "rows_per_second": 40299.38329047169,
+        "trials_ms": [
+          807.977625,
+          801.0527920000001,
+          808.592084,
+          801.1542499999999,
+          808.5655419999999
+        ]
+      },
+      "inference": {
+        "baseline_mib": 53.0,
+        "extra_mib": 0.015625,
+        "median_ms": 17.969833,
+        "peak_mib": 53.015625,
+        "rows_per_second": 906018.4365653258,
+        "trials_ms": [
+          17.969833,
+          17.556042,
+          17.953958999999998,
+          18.814167,
+          18.59225
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 5,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.234375,
+        "extra_mib": 1.640625,
+        "median_ms": 220.765917,
+        "peak_mib": 12.875,
+        "rows_per_second": 39159.1243679159,
+        "trials_ms": [
+          220.625417,
+          220.765917,
+          223.478917,
+          222.178125,
+          219.526417
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.703125,
+        "extra_mib": 0.0,
+        "median_ms": 10.696791000000001,
+        "peak_mib": 17.703125,
+        "rows_per_second": 816506.5579013369,
+        "trials_ms": [
+          10.864708,
+          10.564083,
+          10.696791000000001,
+          10.45125,
+          10.788709
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 5,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.234375,
+        "extra_mib": 1.65625,
+        "median_ms": 219.85387500000002,
+        "peak_mib": 12.890625,
+        "rows_per_second": 39321.572112386006,
+        "trials_ms": [
+          219.893125,
+          219.85387500000002,
+          219.204125,
+          220.96175000000002,
+          218.61837500000001
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.890625,
+        "extra_mib": 0.0,
+        "median_ms": 9.074167,
+        "peak_mib": 17.890625,
+        "rows_per_second": 962512.5920649247,
+        "trials_ms": [
+          8.699042,
+          9.074167,
+          9.093834000000001,
+          9.183709,
+          8.903833
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 5,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.234375,
+        "extra_mib": 1.859375,
+        "median_ms": 225.228875,
+        "peak_mib": 13.09375,
+        "rows_per_second": 38383.1780006005,
+        "trials_ms": [
+          227.487584,
+          229.928667,
+          223.055,
+          224.18991699999998,
+          225.228875
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.90625,
+        "extra_mib": 0.0,
+        "median_ms": 9.174,
+        "peak_mib": 17.90625,
+        "rows_per_second": 952038.3693045564,
+        "trials_ms": [
+          9.19175,
+          9.076542,
+          8.992125,
+          9.174,
+          9.191540999999999
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 6,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "bike-hist",
+      "fit": {
+        "baseline_mib": 11.25,
+        "extra_mib": 1.640625,
+        "median_ms": 225.28825,
+        "peak_mib": 12.890625,
+        "rows_per_second": 38373.06206604206,
+        "trials_ms": [
+          229.060667,
+          225.28825,
+          222.77708399999997,
+          224.98291700000001,
+          225.800959
+        ]
+      },
+      "inference": {
+        "baseline_mib": 17.8125,
+        "extra_mib": 0.0,
+        "median_ms": 11.231584,
+        "peak_mib": 17.8125,
+        "rows_per_second": 777628.516155869,
+        "trials_ms": [
+          11.308459,
+          11.269958,
+          11.144708999999999,
+          11.166208000000001,
+          11.231584
+        ]
+      },
+      "predictions_sha256": "58f25c00e239f42621b6f6f570773f3e72ffe93981a663abdcb0a8fb3e3b7875",
+      "round": 6,
+      "scores": [
+        [
+          "RMSE",
+          false,
+          156.1402924217332
+        ],
+        [
+          "MAE",
+          false,
+          110.88238945503595
+        ],
+        [
+          "R²",
+          true,
+          0.4413274492459882
+        ]
+      ]
+    },
+    {
+      "build": "current",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.015625,
+        "extra_mib": 5.53125,
+        "median_ms": 842.206958,
+        "peak_mib": 39.546875,
+        "rows_per_second": 38661.51863352333,
+        "trials_ms": [
+          873.377417,
+          842.206958,
+          838.355959,
+          831.713875,
+          874.734
+        ]
+      },
+      "inference": {
+        "baseline_mib": 53.53125,
+        "extra_mib": 0.0,
+        "median_ms": 17.994792,
+        "peak_mib": 53.53125,
+        "rows_per_second": 904761.7777410264,
+        "trials_ms": [
+          17.994792,
+          17.859958,
+          17.999042,
+          17.306333,
+          18.156499999999998
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 6,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    },
+    {
+      "build": "baseline",
+      "case": "adult-hist",
+      "fit": {
+        "baseline_mib": 34.015625,
+        "extra_mib": 5.78125,
+        "median_ms": 1007.8924170000001,
+        "peak_mib": 39.796875,
+        "rows_per_second": 32306.027360457854,
+        "trials_ms": [
+          979.212333,
+          1009.441292,
+          1013.769084,
+          978.991708,
+          1007.8924170000001
+        ]
+      },
+      "inference": {
+        "baseline_mib": 53.484375,
+        "extra_mib": 0.015625,
+        "median_ms": 12.353083000000002,
+        "peak_mib": 53.5,
+        "rows_per_second": 1317970.5827282143,
+        "trials_ms": [
+          12.546708,
+          12.3535,
+          12.353083000000002,
+          12.321,
+          12.290417
+        ]
+      },
+      "predictions_sha256": "9ee7fc1d076cc20ebe0efdc8214ddae2007b1a4d5623f9a1a64465b8a9f2315c",
+      "round": 6,
+      "scores": [
+        [
+          "Log loss",
+          false,
+          0.30184798477581015
+        ],
+        [
+          "Accuracy",
+          true,
+          0.8649960076162397
+        ],
+        [
+          "F1",
+          true,
+          0.677334116265414
+        ],
+        [
+          "Balanced accuracy",
+          true,
+          0.7734242083796741
+        ]
+      ]
+    }
+  ],
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release"
+}

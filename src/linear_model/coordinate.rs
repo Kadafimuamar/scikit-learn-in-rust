@@ -3,6 +3,7 @@ use crate::{Axis, Matrix, Result, Vector, csr::Features};
 use std::ops::Deref;
 
 mod cv;
+mod design;
 mod solver;
 pub use cv::{
     AlphaGrid, CoordinateSelection, ElasticNetCV, LassoCV, MultiTaskElasticNetCV, MultiTaskLassoCV,

@@ -1,10 +1,12 @@
 """Linear regression and classification with dense or sparse prediction."""
 import warnings
+from numbers import Real
 
 import numpy as np
 
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _features, _integer, _parallel_limit, _Regressor, _seed
+from ._base import (_array, _class_factors, _Classifier, _Estimator, _features, _integer,
+                    _parallel_limit, _Regressor, _responses, _seed)
 from ._stochastic import Perceptron, SGDClassifier, SGDOneClassSVM, SGDRegressor
 
 
@@ -16,15 +18,6 @@ class _Linear(_Regressor, _Estimator):
 
     def predict(self, X):
         return self._fitted().predict(_features(X))
-
-
-def _responses(y):
-    y = _array(y)
-    if y.ndim == 1:
-        return y[:, None], True
-    if y.ndim != 2 or not y.shape[1]:
-        raise ValueError("Expected a target vector or matrix")
-    return y, False
 
 
 class LinearRegression(_Linear):
@@ -235,7 +228,7 @@ def _linear_weights(classes, codes, class_weight, sample_weight):
     if w is not None and w.shape != codes.shape:
         raise ValueError("Expected one sample weight per row")
     if isinstance(class_weight, dict):
-        factors = _array([class_weight.get(c, 1.) for c in classes])[codes]
+        factors = _array(_class_factors(classes, class_weight))[codes]
         w = factors if w is None else w * factors
     elif class_weight not in (None, "balanced"):
         raise ValueError("Expected None, 'balanced' or a class-weight dictionary")
@@ -765,7 +758,7 @@ class LogisticRegression(_Classifier, _Estimator):
     _sparse_input = True
     _params = ("alpha", "C", "fit_intercept", "max_iter", "tol", "class_weight")
 
-    def __init__(self, *, alpha=1.0, C=None, fit_intercept=True, max_iter=100,
+    def __init__(self, *, alpha=1.0, C="deprecated", fit_intercept=True, max_iter=100,
                  tol=1e-4, class_weight=None):
         self.alpha = alpha
         self.C = C
@@ -776,8 +769,8 @@ class LogisticRegression(_Classifier, _Estimator):
 
     def fit(self, X, y, sample_weight=None):
         alpha = self.alpha
-        if self.C is not None:
-            if alpha != 1.0 or not self.C > 0:
+        if self.C != "deprecated":
+            if alpha != 1.0 or not isinstance(self.C, Real) or not self.C > 0:
                 raise ValueError("Specify either alpha or positive C")
             alpha = 1.0 / self.C
         x = _features(X)
@@ -823,7 +816,7 @@ class LogisticRegressionCV(LogisticRegression):
                "tol", "class_weight", "refit", "store_paths", "parallel_folds", "n_jobs")
 
     def __init__(self, *, alphas=10, l1_ratios=(0.,), fit_intercept=True, cv=None,
-                 scoring=None, max_iter=100, tol=1e-4, class_weight=None, refit=True,
+                 scoring="warn", max_iter=100, tol=1e-4, class_weight=None, refit=True,
                  store_paths=True, parallel_folds=None, n_jobs=None):
         self.alphas, self.l1_ratios, self.cv = alphas, l1_ratios, cv
         self.fit_intercept, self.scoring, self.refit = fit_intercept, scoring, refit
@@ -832,7 +825,10 @@ class LogisticRegressionCV(LogisticRegression):
         self.n_jobs = n_jobs
 
     def fit(self, X, y, sample_weight=None):
-        if self.scoring not in (None, "accuracy", "neg_log_loss"):
+        if self.scoring == "warn":
+            warnings.warn("The default scoring will change from accuracy to neg_log_loss. "
+                          "Set scoring explicitly to select the metric.", FutureWarning, stacklevel=2)
+        elif self.scoring not in (None, "accuracy", "neg_log_loss"):
             raise ValueError("Expected 'accuracy' or 'neg_log_loss'")
         cv = 5 if self.cv is None else _integer(self.cv, "cv", 2)
         if self.parallel_folds is not None and self.n_jobs is not None:

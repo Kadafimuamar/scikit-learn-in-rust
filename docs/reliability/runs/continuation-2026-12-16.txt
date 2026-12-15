@@ -1,0 +1,14 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • SciPy 1.18.1 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference continuation_reference
+
+running 8 tests
+test averaged_steps_across_reconfigured_batches_and_restarts ... ok
+test birch_split_settings_follow_the_parent ... ok
+test categorical_widths_keep_earlier_codes ... ok
+test incremental_whitening_is_a_readout_choice ... ok
+test nmf_retains_discount_when_penalties_change ... ok
+test one_class_freezes_offset_then_promotes_average ... ok
+test online_topics_keep_priors_and_change_schedule ... ok
+test sparse_counts_survive_new_cutoffs_and_smoothing ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.81s

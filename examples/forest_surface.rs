@@ -1,7 +1,10 @@
-//! Train both ensembles on the playbook grid and export their actual splits.
+//! Export fitted tree splits and independent ensemble probes for the playbook.
 use sklearn_rust::{
-    Axis, Matrix, Result,
-    ensemble::{GradientBoostingRegressor, MaxFeatures, RandomForestRegressor},
+    Axis, Matrix, Result, array,
+    ensemble::{
+        GradientBoostingRegressor, HistGradientBoostingRegressor, MaxFeatures,
+        RandomForestRegressor, hard_vote_indices,
+    },
     tree::{Node, Tree},
 };
 
@@ -34,7 +37,77 @@ fn export(name: &str, trees: &[Tree]) {
     println!("];");
 }
 
+// One voter per bin, in sorted order. The middle weight is the slider;
+// the other two weights are coordinates on the surface.
+fn signed_votes() -> Result<()> {
+    let probes = [
+        [0.25, 0.],
+        [0., 0.25],
+        [0.5, 0.5],
+        [1., 1.],
+        [0.875, 0.125],
+        [0.125, 0.875],
+        [0., 0.],
+    ];
+    let votes = array![[0, 1, 2]];
+    println!("export const voteChecks = {probes:?};");
+    println!("export const voteFits = [");
+    for step in -8..=8 {
+        let middle = step as f64 / 4.;
+        let mut winners = Vec::new();
+        let mut scores = Vec::new();
+        for [x, z] in probes {
+            let weights = [4. * x - 2., middle, 4. * z - 2.];
+            let best = hard_vote_indices(&votes, 3, &weights)?[0];
+            winners.push(best);
+            scores.push(weights[best]);
+        }
+        println!("[{middle}, {winners:?}, {scores:?}],");
+    }
+    println!("];");
+    Ok(())
+}
+
+// The axes vary the query and the position of the zero-weight training
+// row. Include both sides of the inclusive cut on each axis.
+fn fourth_row() -> Result<()> {
+    let past = 0.5_f64.next_up();
+    let probes = [
+        [0.25, 0.75],
+        [0.75, 0.75],
+        [0., 0.],
+        [1., 1.],
+        [0.5, 0.5],
+        [past, 0.5],
+        [0.5, past],
+        [past, past],
+    ];
+    println!("export const fourthChecks = {probes:?};");
+    println!("export const fourthFits = [");
+    for step in 1..=10 {
+        let rate = step as f64 / 10.;
+        let tree = HistGradientBoostingRegressor::new()
+            .with_max_iter(1)
+            .with_learning_rate(rate)
+            .with_min_samples_leaf(2);
+        let mut predictions = Vec::new();
+        for [query, position] in probes {
+            let fit = tree.fit_with_sample_weight(
+                &array![[0.], [0.], [1.], [position]],
+                &array![0., 0., 9., -100.],
+                &array![1., 1., 1., 0.],
+            )?;
+            predictions.push(fit.predict(&array![[query]])?[0]);
+        }
+        println!("[{rate}, {predictions:?}],");
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
+    signed_votes()?;
+    fourth_row()?;
     let x = grid(8);
     let y = x.map_axis(Axis(1), |p| {
         let (u, v) = (p[0], p[1]);

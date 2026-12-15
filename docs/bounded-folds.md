@@ -68,6 +68,89 @@ Use `VotingRegressor::fit_bounded` with `SyncTrainer<f64>` and a
 `VotingRegressor::fit` accepts `Trainer<f64>` closures that keep local
 state in `Rc` or `RefCell`. Both return the same fitted type.
 
+## How many totals does a vote need?
+
+Two models pick bins **7** and **41**. Each vote counts against its choice:
+the weights are −1 and −2. Which bin wins? First ask which classes were in
+training. If the classes are `[7, 12, 41]`, the models predicted codes
+`[0, 2]`. The tally includes code 1, so **12 wins with zero**.
+
+| Member choices | Eligible scores in sorted class order | Winner |
+|---|---|---:|
+| 7, 12 | −1, −2 | 7 |
+| 7, 41 | −1, 0, −2 | 12 |
+| 7, 41 with the second weight set to zero | −1, 0, 0 | 12 |
+| 7 alone after dropping the second member | −1 | 7 |
+
+The last eligible code is the highest one predicted **on this row**.
+An unvoted class below it scores zero. Smaller codes win ties.
+[Play the notebook](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/signed-votes.html)
+to see the second weight cross zero, or
+[move both weights in 3D](https://dmoliveira.github.io/scikit-learn-in-rust/#models/signed-votes).
+The slider gives bin 12 a vote of its own.
+
+### Inspecting member predictions
+
+`VotingClassifier` in Rust trains members on the original labels. Its
+`transform_hard` returns sorted class **indices** and `transform_soft`
+returns one block of probabilities per member. `predict` returns the
+original label. `VotingRegressor::fit` produces a model whose `transform`
+returns one column per regressor.
+
+The Python classifiers train on integer codes. Use `le_.inverse_transform`
+to read an individual member’s predictions in the original labels.
+`transform` and `fit_transform` return unweighted outputs in declaration
+order. A `"drop"` entry has a weight slot but no output column. With `m`
+active members, `n` samples and `k` classes:
+
+| Mode | Shape | Values |
+|---|---|---|
+| Hard classification | `n × m` | Class indices |
+| Soft classification | `n × (m × k)` | All `k` probabilities from member one, then member two, … |
+| Soft, `flatten_transform=False` | `m × n × k` | The same numbers with a member axis |
+| Regression | `n × m` | Individual predictions |
+
+`get_feature_names_out` describes the two-dimensional outputs. Python
+`n_jobs` bounds simultaneous member fits, with one by default. Sparse and
+missing inputs depend on the active estimators. `sample_weight` goes to
+each member at fit time; `weights` combines their answers at prediction.
+Soft voting and regression divide by the sum of the active weights. If
+it is zero, Python can still transform but cannot average. Native Rust
+regression checks this at fit. Negative weights can put the soft result
+outside `[0, 1]`; use nonnegative weights for probability estimates.
+
+### Wide class spaces
+
+With 262,144 queries and 128 classes, an eight-byte total for every
+query and class costs **256 MiB**. Five member indices per query take
+**10 MiB**. When there are more classes than members, the
+[Rust classifier](../src/ensemble/voting_classifier.rs) keeps those
+indices and reuses one row of totals. A positive winner must be among
+the visited bins. Otherwise check for a first zero in the eligible range.
+Clearing only visited bins prepares the next row. For a small class space
+and nonnegative weights the dense table can be smaller, so it stays in use.
+[Lean checks the winner rule](../proofs/Baselines.lean) in integer weight units.
+
+| Classes | Median predict ms, before → after | Median peak RSS MiB | Extra RSS MiB |
+|---:|---:|---:|---:|
+| 2 | 1.7904 → 1.7905 | 19.844 → 19.859 | 6.031 → 6.031 |
+| 128 | 97.553 → 7.565 | 271.844 → 25.844 | 258.031 → 12.031 |
+
+The [24 workers](profiles/hard-votes.json) used 32,768 training rows and
+262,144 independent queries, seeds 173 and 174, five precomputed member
+columns and weights `[2, 1, 2, 1, 1]`. Each worker checked every winner
+against an ordered map in original label space. Digests matched across
+both builds for each class count. With 128 classes, time and peak RSS
+fell in all six pairs. The binary control was effectively flat.
+
+These are medians of six worker medians, each from five timed predictions
+after a separate memory pass. Peak RSS is sampled and can miss brief
+allocations. Run on Apple M5 Pro, macOS 26.4.1, Rust 1.100.1, one thread,
+16 December 2026. [Reproduce the experiment](../BENCHMARKS.md#bounded-ensemble-fitting).
+The [independent scikit-learn checks](../benchmarks/tests/ensemble_meta_reference.rs)
+use a fitted tree and prior for signed cases, and Ridge and a training mean
+for regression. They check the member outputs as well as the final answer.
+
 ## Sharing a fold across models
 
 Suppose you want to estimate a missing sensor reading. One model has

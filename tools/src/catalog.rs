@@ -121,13 +121,27 @@ pub fn check(write: bool) -> Result<()> {
     super::run(super::cargo().args(["check", "--locked", "--quiet", "--features", "full"]))?;
     for full in [false, true] {
         let mut code = String::from("#![allow(unused_imports)]\n");
+        // A qualified path may compile even when another module leaks a
+        // different type with the same name through a backend glob (#159).
+        let mut together = String::from("mod together {\n");
+        let mut previous = "";
         let mut n = 0;
         for e in rows.iter().filter(|e| full || e.source == "core") {
             code.push_str(&format!("use sklearn_rust::{}::{};\n", e.module, e.name));
+            if previous != e.module {
+                together.push_str(&format!("use sklearn_rust::{}::*;\n", e.module));
+                previous = &e.module;
+            }
+            together.push_str(&format!("use self::{} as _;\n", e.name));
             n += 1;
         }
+        code.push_str(&together);
+        code.push_str("}\n");
         super::external(&code, full, false)?;
-        println!("Compiled {n} {} paths", if full { "full" } else { "core" });
+        println!(
+            "Compiled {n} {} paths individually and together",
+            if full { "full" } else { "core" }
+        );
     }
     if write {
         fs::write(INDEX, format!("[\n{}\n]\n", lines.join(",\n")))?;

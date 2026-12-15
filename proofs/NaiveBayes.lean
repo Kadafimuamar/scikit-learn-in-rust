@@ -2,6 +2,19 @@ import Std
 
 namespace NaiveBayes
 
+-- The two declarations may arrive in different orders. Given any sorted
+-- permutations, adding a later batch in those slots gives the same counts
+-- as training on the concatenated labels, even for initially absent classes.
+theorem declared_class_counts (a b left right first later : List Nat)
+    (same : a.Perm b) (l : left.Perm a) (r : right.Perm b)
+    (ls : left.Pairwise (· ≤ ·)) (rs : right.Pairwise (· ≤ ·)) :
+    left.map (fun k => first.count k + later.count k) =
+      right.map (fun k => (first ++ later).count k) := by
+  have order : left = right :=
+    List.Perm.eq_of_pairwise (fun _ _ _ _ => Nat.le_antisymm) ls rs
+      ((l.trans same).trans r.symm)
+  simp [order, List.count_append]
+
 -- Adding alpha to each count increases the multinomial denominator by
 -- exactly alpha times the vocabulary size, including terms with count zero.
 theorem smoothed_total (counts : List Nat) (alpha : Nat) :
@@ -11,6 +24,27 @@ theorem smoothed_total (counts : List Nat) (alpha : Nat) :
   | cons c cs ih =>
     simp only [List.map_cons, List.sum_cons, List.length_cons, ih, Nat.add_mul, Nat.one_mul]
     omega
+
+-- A changed cutoff applies only to the second batch. If the cutoff
+-- increases, replaying both batches would lose exactly the old hits in
+-- (low, high]. Smoothing adds a single pseudocount to either numerator.
+theorem retained_hits (early later : List Nat) (low high alpha : Nat)
+    (ordered : low ≤ high) :
+    (early.filter (low < ·)).length + (later.filter (high < ·)).length + alpha =
+    ((early ++ later).filter (high < ·)).length + alpha +
+      (early.filter (fun x => decide (low < x ∧ x ≤ high))).length := by
+  induction early with
+  | nil => simp
+  | cons x xs ih =>
+    simp at ih
+    by_cases a : low < x
+    · by_cases b : high < x
+      · simp [a, b, Nat.not_le.mpr b]
+        omega
+      · simp [a, b, Nat.le_of_not_lt b]
+        omega
+    · have b : ¬high < x := by omega
+      simp [a, b, ih]
 
 -- For one class, store the Bernoulli present/absent likelihood numerators.
 -- The denominator is common to both outcomes of the same feature.

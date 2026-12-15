@@ -1,7 +1,7 @@
 """Check spectra, projectors and held-out reconstructions against scikit-learn."""
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 from scipy import sparse
 from sklearn import decomposition
 from sklearn.base import clone
@@ -86,6 +86,83 @@ def test_pca_wide_low_rank_matrix_and_invalid_fit():
     assert model.n_samples_ == len(x)
 
 
+@pytest.mark.parametrize("shape,k,whiten", [
+    ((40, 6), None, False), ((289, 67), 5, True), ((97, 215), 4, False),
+])
+def test_sparse_pca_centered_axes_and_new_rows(shape, k, whiten):
+    rng = np.random.default_rng(183)
+    n, p = shape
+    x = rng.normal(size=(n + 37, p))
+    x[np.abs(x) < 1.4] = 0.
+    x[:, :5] *= [8, 6, 5, 4, 3]
+    x[:, -1] += 16.
+    train = sparse.csc_array(x[:n])
+    query = sparse.csr_matrix(x[n:])
+    opts = dict(n_components=k, whiten=whiten, random_state=17)
+    expected = decomposition.PCA(**opts).fit(train)
+    ours = rust.PCA(**opts).fit(train)
+    assert ours.n_samples_ == n and ours.n_features_in_ == p
+    assert ours.n_components_ == expected.n_components_
+    assert clone(ours).get_params() == ours.get_params()
+    for attr in ("mean_", "singular_values_", "explained_variance_", "explained_variance_ratio_",
+                 "noise_variance_", "components_"):
+        assert_allclose(getattr(ours, attr), getattr(expected, attr), atol=1e-9, rtol=1e-9)
+    scores = ours.transform(query)
+    assert_allclose(scores, expected.transform(query), atol=1e-8)
+    assert_allclose(scores, ours.transform(x[n:]), atol=1e-10)
+    assert_allclose(ours.inverse_transform(scores), expected.inverse_transform(scores), atol=1e-8)
+    if whiten:
+        assert_allclose(np.cov(ours.transform(train).T), np.eye(k), atol=1e-10)
+
+
+@pytest.mark.parametrize("shape", [(40, 6), (6, 40)])
+def test_sparse_pca_component_boundary(shape):
+    x = sparse.csr_array(np.random.default_rng(16).normal(size=shape))
+    limit = min(shape)
+    assert rust.PCA().fit(x).n_components_ == limit - 1
+    assert rust.PCA(limit - 1).fit(x).n_components_ == limit - 1
+    for k in [0, limit, limit + 1, .9]:
+        for cls in [rust.PCA, decomposition.PCA]:
+            with pytest.raises(ValueError):
+                cls(k).fit(x)
+
+
+def test_sparse_pca_requires_truncation_and_keeps_previous_fit_on_failure():
+    x = sparse.csr_matrix([[1., 0., 5.], [1., 1., 0.], [1., 2., 3.], [1., 4., 0.]])
+    model = rust.PCA(1).fit(x)
+    before = model.transform(x)
+    for k in (0, .8, 3, 4):
+        for estimator in (model, decomposition.PCA()):
+            with pytest.raises(ValueError):
+                estimator.set_params(n_components=k).fit(x)
+        assert_array_equal(model.transform(x), before)
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_project_sparse_queries_with_large_shared_means(compressed):
+    # Fit the reference in ordinary coordinates to isolate cancellation.
+    x = np.array([[1., 4., 0.], [2., -1., 0.], [-1., -1., 2.], [-2., -2., -2.]])
+    shift = np.array([1e12, 0., 0.])
+    test = np.array([[3., 0., 5.], [0., -1., 0.], [-2., 1., 1.]])
+    expected = decomposition.PCA(2, whiten=True).fit(x).transform(test)
+    train = sparse.csr_matrix(x + shift) if compressed else x + shift
+    fit = rust.PCA(2, whiten=True).fit(train)
+    assert_allclose(fit.transform(sparse.csr_matrix(test + shift)), expected, atol=1e-10, rtol=0)
+
+
+@pytest.mark.parametrize("name", ["PCA", "IncrementalPCA", "TruncatedSVD", "KernelPCA"])
+def test_projection_output_names_use_the_fitted_count(name):
+    x = np.random.default_rng(167).normal(size=(40, 7))
+    model = getattr(rust, name)(2)
+    with pytest.raises(ValueError):
+        model.get_feature_names_out()
+    expected = getattr(decomposition, name)(2).fit(x)
+    model.fit(x)
+    assert_array_equal(model.get_feature_names_out(), expected.get_feature_names_out())
+    with pytest.raises(ValueError):
+        model.get_feature_names_out(["wrong", "width"])
+
+
 @pytest.mark.parametrize("compressed", [False, True])
 def test_uncentered_svd_rotated_signal_and_offset(compressed):
     rng = np.random.default_rng(9)
@@ -140,6 +217,26 @@ def test_incremental_pca_shifted_batches_and_tiny_tail(whiten):
     for fit in [ref, model]:
         fit.partial_fit(x[-1:])
     assert_allclose(model.transform(query), ref.transform(query), atol=1e-9)
+
+
+def test_reconfigure_whitening_changes_readout_not_incremental_basis():
+    x = np.random.default_rng(174).normal(size=(267, 11)) * np.arange(1, 12)
+    model, ref = rust.IncrementalPCA(5), decomposition.IncrementalPCA(5)
+    for est in (ref, model):
+        est.partial_fit(x[:69])
+    for whiten, batch in [(True, x[69:149]), (False, x[149:237])]:
+        for est in (ref, model):
+            est.set_params(whiten=whiten)
+        assert_allclose(model.transform(x[237:]), ref.transform(x[237:]), atol=1e-9)
+        for est in (ref, model):
+            est.partial_fit(batch)
+        assert_allclose(model.components_, ref.components_, atol=1e-9)
+        codes = ref.transform(x[237:])
+        assert_allclose(model.transform(x[237:]), codes, atol=1e-9)
+        assert_allclose(model.inverse_transform(codes), ref.inverse_transform(codes), atol=1e-9)
+    with pytest.raises(ValueError):
+        model.set_params(n_components=4).partial_fit(x[237:])
+    assert model.n_samples_seen_ == 237
 
 
 def test_truncated_svd_accepts_none_random_state():

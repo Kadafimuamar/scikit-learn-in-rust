@@ -1,0 +1,12 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference gp_reference
+
+running 6 tests
+test binary_laplace ... ok
+test implicit_kernel_matches_explicit_optimizer_choice ... ok
+test multiclass_one_vs_rest ... ok
+test normalized_regression_with_ard_and_white_noise ... ok
+test optimized_rbf_regression ... ok
+test shared_factor_multi_target_posterior ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.42s

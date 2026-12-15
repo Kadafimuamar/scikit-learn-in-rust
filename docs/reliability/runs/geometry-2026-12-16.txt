@@ -1,0 +1,10 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference geometry_reference
+
+running 4 tests
+test minkowski_average_linkage_in_safe_units ... ok
+test tsne_sparse_and_exact_affinities ... ok
+test tsne_sparse_digit_neighborhoods ... ok
+test tsne_sparse_pca_start ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.44s

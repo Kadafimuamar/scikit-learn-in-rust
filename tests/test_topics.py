@@ -67,6 +67,24 @@ def test_multiple_updates_per_call_and_rejected_batch(decay):
                 model.partial_fit(bad)
 
 
+def test_reconfigure_topics_keeps_initial_priors_and_random_stream():
+    x = corpus()
+    params = dict(n_components=4, random_state=33, batch_size=9, total_samples=700.)
+    model, expected = Topics(**params), Reference(**params)
+    for a, b, changes in [
+        (0, 27, {}),
+        (27, 54, dict(max_iter=1, doc_topic_prior=.5, topic_word_prior=.6, random_state=37)),
+        (54, 97, dict(batch_size=7, total_samples=413., learning_decay=.4,
+                      learning_offset=21., max_doc_update_iter=4, mean_change_tol=.09)),
+    ]:
+        for est in (expected, model):
+            est.set_params(**changes).partial_fit(sparse.csr_array(x[a:b]))
+        check(model, expected, x[97:133])
+    with pytest.raises(ValueError):
+        model.set_params(total_samples=0.).partial_fit(x[:19])
+    check(model, expected, x[97:133])
+
+
 def test_fixed_vocabulary_empty_document_and_held_out_mixture():
     docs = ["guitar bass drums", "moon orbit stars", "stars moon moon",
             "bass guitar drums", "guitar guitar bass", "moon orbit moon"]

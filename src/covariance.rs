@@ -13,9 +13,10 @@ pub use graphical::{
 pub use robust::{EllipticEnvelope, FittedEllipticEnvelope, MinCovDet, RobustFit};
 
 #[cfg(feature = "full")]
-pub use ferrolearn_covariance as backend;
-#[cfg(feature = "full")]
-pub use ferrolearn_covariance::*;
+pub use ferrolearn_covariance::{
+    self as backend, empirical_covariance, fast_mcd, graphical_lasso, ledoit_wolf,
+    ledoit_wolf_shrinkage, log_likelihood, oas, shrunk_covariance,
+};
 
 /// All four estimators shrink toward trace(S)/p times the identity.
 #[derive(Clone, Copy, Debug)]

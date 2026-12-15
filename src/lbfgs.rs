@@ -208,15 +208,16 @@ pub(super) fn minimize_l1(
 /// pushing outward is held there and left out of the quasi-Newton direction;
 /// every trial point is projected back into the box. Stopping uses the
 /// projected gradient, so an optimum on a bound converges exactly and a start
-/// on a bound can still move inward.
-pub(super) fn minimize_bounded(
+/// on a bound can still move inward. Carry the evaluation's state alongside
+/// the accepted parameters: a rejected line search must leave both intact.
+pub(super) fn minimize_bounded<T>(
     mut params: Vec<f64>,
     lower: &[f64],
     upper: &[f64],
     max_iter: usize,
     tol: f64,
-    mut evaluate: impl FnMut(&[f64], &mut [f64]) -> f64,
-) -> Result<Solution> {
+    mut evaluate: impl FnMut(&[f64], &mut [f64]) -> Result<(f64, T)>,
+) -> Result<(Solution, T)> {
     let n = params.len();
     for (p, (&l, &h)) in params.iter_mut().zip(lower.iter().zip(upper)) {
         *p = p.clamp(l, h);
@@ -230,7 +231,7 @@ pub(super) fn minimize_bounded(
             .collect()
     };
     let mut gradient = vec![0.; n];
-    let mut loss = evaluate(&params, &mut gradient);
+    let (mut loss, mut state) = evaluate(&params, &mut gradient)?;
     if !loss.is_finite() || gradient.iter().any(|v| !v.is_finite()) {
         return Err("invalid objective at the starting point");
     }
@@ -273,7 +274,10 @@ pub(super) fn minimize_bounded(
                 break;
             }
             next_grad.fill(0.);
-            let candidate = evaluate(&trial, &mut next_grad);
+            let Ok((candidate, trial_state)) = evaluate(&trial, &mut next_grad) else {
+                rate *= 0.5;
+                continue;
+            };
             let change: f64 = (0..n).map(|i| gradient[i] * (trial[i] - params[i])).sum();
             // As in `minimize_l1`: near a minimum, break rounding ties with
             // the stationarity measure used for stopping.
@@ -288,6 +292,7 @@ pub(super) fn minimize_bounded(
                 && (candidate <= loss + 1e-4 * change || improves())
             {
                 loss = candidate;
+                state = trial_state;
                 accepted = true;
                 break;
             }
@@ -318,10 +323,36 @@ pub(super) fn minimize_bounded(
         }
         iterations += 1;
     };
-    Ok(Solution {
-        params,
-        iterations,
-        gradient_norm,
-        loss,
-    })
+    Ok((
+        Solution {
+            params,
+            iterations,
+            gradient_norm,
+            loss,
+        },
+        state,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stalled_search_keeps_the_last_accepted_state() -> Result<()> {
+        // The first step hits an invalid point; its half step is accepted.
+        // Every subsequent trial is invalid or on the far side of a jump.
+        let (solution, state) = minimize_bounded(vec![0.], &[0.], &[1.], 10, 1e-8, |x, g| {
+            if x[0] > 0.75 {
+                return Err("outside the domain");
+            }
+            g[0] = -1.;
+            let loss = if x[0] > 0.5 { 10. } else { 1. - x[0] };
+            Ok((loss, Box::new(x[0])))
+        })?;
+        assert_eq!(solution.iterations, 1);
+        assert_eq!(solution.params, [0.5]);
+        assert_eq!(*state, solution.params[0]);
+        Ok(())
+    }
 }

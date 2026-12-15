@@ -10,6 +10,17 @@ from sklearn.metrics import pairwise_distances
 import sklearn_rust as rust
 
 
+@pytest.mark.parametrize("unit,rows", [(1e200, [0, 1, 3]), (1e-200, [0, 3, 4])])
+def test_sparse_linkage_matches_dendrogram_in_safe_units(unit, rows):
+    x = np.asarray(rows, dtype=float)[:, None]
+    options = dict(linkage="single", compute_distances=True)
+    expected = cluster.AgglomerativeClustering(**options).fit(x)
+    actual = rust.AgglomerativeClustering(**options).fit(sparse.csr_matrix(x * unit))
+    assert_array_equal(actual.children_, expected.children_)
+    assert_array_equal(actual.labels_, expected.labels_)
+    assert_allclose(actual.distances_ / unit, expected.distances_, rtol=1e-14)
+
+
 @pytest.mark.parametrize("linkage,metric", [("ward", "euclidean")] + [
     (link, metric) for link in ("single", "average", "complete")
     for metric in ("euclidean", "manhattan", "cosine", "precomputed")
@@ -81,6 +92,27 @@ def align_leaves(ours, ref):
     mapping = np.empty(left.max() + 1, dtype=np.intp)
     mapping[left] = right
     return mapping, i, j
+
+
+def test_reconfigure_birch_existing_nodes_keep_their_split_rules():
+    settings = dict(threshold=.1, branching_factor=2, n_clusters=None)
+    ours, ref = rust.Birch(**settings), cluster.Birch(**settings)
+    # The old leaf must split on 3. Its replacements can absorb 4 under
+    # the new threshold. Further splits inherit their parent's settings.
+    for values, changes in [
+        ([0., 10.], {}),
+        ([3., 4.], dict(threshold=1., branching_factor=3)),
+        ([12.5, 19., 24., 25., 2., 7., 8.], dict(threshold=.05, branching_factor=5)),
+        ([3.1, 24.4, 10.5, 12., 36., 50.], {}),
+    ]:
+        batch = np.asarray(values)[:, None]
+        for est in (ref, ours):
+            est.set_params(**changes).partial_fit(batch)
+        mapping, _, _ = align_leaves(ours, ref)
+        assert_array_equal(mapping[ours.labels_], ref.labels_)
+    with pytest.raises(ValueError):
+        ours.set_params(threshold=-1.).partial_fit(batch)
+    align_leaves(ours, ref)
 
 
 @pytest.mark.parametrize("branching_factor", [2, 5, 50])

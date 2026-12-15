@@ -1,0 +1,219 @@
+import warnings
+
+import numpy as np
+import pytest
+from numpy.testing import assert_allclose, assert_array_equal
+from sklearn import model_selection as ref
+from sklearn.ensemble import StackingRegressor
+from sklearn.feature_selection import SequentialFeatureSelector
+from sklearn.linear_model import Ridge
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.preprocessing import TargetEncoder
+
+import sklearn_rust as rust
+from sklearn_rust.model_selection import _kfold_splits
+
+
+@pytest.mark.parametrize("positive", [None, "left"])
+@pytest.mark.parametrize("method", ["auto", "predict_proba", "decision_function"])
+def test_fixed_threshold_uses_the_selected_response_and_positive_label(positive, method):
+    x = np.array([[-2.], [-1.], [1.], [2.]])
+    y = np.array(["left", "left", "right", "right"])
+    q = np.linspace(-1., 1., 257)[:, None]
+    base = rust.LogisticRegression(fit_intercept=False).fit(x, y)
+    opts = dict(pos_label=positive, response_method=method)
+    for classifier in (rust.FixedThresholdClassifier, ref.FixedThresholdClassifier):
+        wrapped = classifier(base, **opts)
+        # The middle score is exactly on both automatic cutoffs.
+        assert wrapped.predict(q)[128] == (positive or "right")
+    model = rust.FixedThresholdClassifier(base, **opts).fit(x, y)
+    expected = ref.FixedThresholdClassifier(base, **opts).fit(x, y)
+    assert model.estimator_ is not base
+    assert_array_equal(model.predict(q), expected.predict(q))
+    model.set_params(threshold=0.2)
+    expected.set_params(threshold=0.2)
+    assert_array_equal(model.predict(q), expected.predict(q))
+    assert_array_equal(model.predict_proba(q), base.predict_proba(q))
+
+
+@pytest.mark.parametrize("base", [
+    rust.RidgeClassifier(), rust.SGDClassifier(random_state=7), rust.Perceptron(),
+])
+def test_fixed_threshold_auto_falls_back_to_a_pipeline_margin(base):
+    x = np.array([[-2.], [-1.], [1.], [2.]])
+    y = [4, 4, 9, 9]
+    pipeline = rust.Pipeline([("scale", rust.StandardScaler()), ("model", base)])
+    model = rust.FixedThresholdClassifier(pipeline, pos_label=4).fit(x, y)
+    assert not hasattr(model, "predict_proba")
+    assert not hasattr(model, "predict_log_proba")
+    assert model.best_threshold_ == 0.
+    assert_array_equal(model.predict(x), np.where(model.decision_function(x) <= 0., 4, 9))
+    assert not hasattr(base, "classes_")
+
+
+def _assert_same_splits(actual, expected):
+    assert len(actual) == len(expected)
+    for (train, test), (ref_train, ref_test) in zip(actual, expected):
+        assert_array_equal(train, ref_train)
+        assert_array_equal(test, ref_test)
+
+
+def _messages(record):
+    return [str(w.message) for w in record if issubclass(w.category, UserWarning)]
+
+
+@pytest.mark.parametrize("y,k", [
+    ([0, 0, 0, 1, 1, 1, 1, 1, 2, 2], 3),
+    ([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1], 3),
+    ([1, 0, 1, 1, 0, 2, 1, 1, 0, 1], 4),
+    ([2, 2, 0, 1, 0, 2, 1, 0, 2, 2, 1], 3),
+    (["b", "b", "a", "b", "b", "b", "a", "b", "b"], 5),
+    ([3, 3, 3, 3, 3, 3, 7, 7, 5], 4),
+])
+def test_stratified_splits_match_stratified_kfold(y, k):
+    y = np.asarray(y)
+    with warnings.catch_warnings(record=True) as expected_warnings:
+        warnings.simplefilter("always")
+        expected = list(ref.StratifiedKFold(k).split(np.zeros(len(y)), y))
+    with warnings.catch_warnings(record=True) as actual_warnings:
+        warnings.simplefilter("always")
+        actual = _kfold_splits(len(y), k, y=y, stratified=True)
+    _assert_same_splits(actual, expected)
+    assert _messages(actual_warnings) == _messages(expected_warnings)
+
+
+def test_stratified_splits_raise_like_stratified_kfold():
+    with pytest.raises(ValueError, match="cannot be greater than the number of members in each class"):
+        _kfold_splits(6, 3, y=np.array([0, 0, 1, 1, 2, 2]), stratified=True)
+    with pytest.raises(ValueError, match="greater than the number of samples"):
+        _kfold_splits(2, 3, y=np.array([0, 1]), stratified=True)
+
+
+@pytest.mark.parametrize("n,k", [(10, 3), (11, 4), (7, 7)])
+def test_plain_splits_match_kfold(n, k):
+    expected = list(ref.KFold(k).split(np.zeros(n)))
+    _assert_same_splits(_kfold_splits(n, k), expected)
+    continuous = np.linspace(0., 1., n) ** 2
+    _assert_same_splits(_kfold_splits(n, k, y=continuous, stratified=True), expected)
+
+
+def test_grid_search_scores_match_stratified_folds():
+    rng = np.random.RandomState(0)
+    x = rng.normal(size=(30, 2))
+    y = np.repeat([0, 1, 2], [18, 8, 4])
+    x[y == 1] += 1.2
+    x[y == 2] -= 1.2
+    grid = {"n_neighbors": [1, 3, 5, 7]}
+    expected = ref.GridSearchCV(KNeighborsClassifier(), grid, cv=4).fit(x, y)
+    actual = rust.GridSearchCV(rust.KNeighborsClassifier(), grid, cv=4).fit(x, y)
+    assert_array_equal(actual.cv_results_["mean_test_score"], expected.cv_results_["mean_test_score"])
+
+
+def _classes():
+    rng = np.random.RandomState(0)
+    x = rng.normal(size=(30, 3))
+    y = np.repeat([0, 1], [18, 12])
+    x[y == 1, :2] += 1.2
+    return x, y
+
+
+def test_none_and_split_lists_match_scikit_learn():
+    x, y = _classes()
+    grid = {"n_neighbors": [1, 3, 5, 7]}
+    splits = list(ref.StratifiedKFold(3).split(x, y))[::-1]
+    for cv in [None, splits]:
+        expected = ref.GridSearchCV(KNeighborsClassifier(), grid, cv=cv).fit(x, y)
+        actual = rust.GridSearchCV(rust.KNeighborsClassifier(), grid, cv=cv).fit(x, y)
+        assert_array_equal(actual.cv_results_["mean_test_score"], expected.cv_results_["mean_test_score"])
+        expected = SequentialFeatureSelector(KNeighborsClassifier(3), n_features_to_select=1, cv=cv).fit(x, y)
+        actual = rust.SequentialFeatureSelector(rust.KNeighborsClassifier(3), n_features_to_select=1, cv=cv).fit(x, y)
+        assert_array_equal(actual.support_, expected.support_)
+
+
+@pytest.mark.parametrize("make,result", [
+    (lambda cv: rust.RandomizedSearchCV(rust.KNeighborsClassifier(), {"n_neighbors": [1, 3, 5]}, n_iter=3,
+                                        random_state=0, cv=cv), lambda m, x: m.cv_results_["mean_test_score"]),
+    (lambda cv: rust.RFECV(rust.LogisticRegression(), cv=cv), lambda m, x: m.ranking_),
+    (lambda cv: rust.CalibratedClassifierCV(rust.GaussianNB(), cv=cv), lambda m, x: m.predict_proba(x)),
+    (lambda cv: rust.TunedThresholdClassifierCV(rust.GaussianNB(), cv=cv), lambda m, x: m.best_threshold_),
+    (lambda cv: rust.StackingClassifier([("nb", rust.GaussianNB())], cv=cv), lambda m, x: m.transform(x)),
+], ids=["randomized_search", "rfecv", "calibration", "threshold", "stacking"])
+def test_none_means_five_folds(make, result):
+    x, y = _classes()
+    assert_array_equal(result(make(None).fit(x, y), x), result(make(5).fit(x, y), x))
+
+
+def test_target_encoder_accepts_none_and_split_lists():
+    x = np.repeat([["a"], ["b"], ["c"]], 10, axis=0).astype(object)
+    y = np.random.RandomState(1).normal(size=30)
+    splits = list(ref.KFold(3).split(x))
+    for cv, options in [(None, {"shuffle": False}), (splits, {})]:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            expected = TargetEncoder(cv=cv, **options).fit_transform(x, y)
+        actual = rust.TargetEncoder(cv=cv, **options).fit_transform(x, y)
+        assert_allclose(actual, expected, atol=1e-12)
+
+
+@pytest.mark.parametrize("splits", [
+    [([2, 3, 4, 5], [0, 1])],
+    [([3, 4, 5], [0, 1, 2]), ([0, 1], [2, 3, 4, 5])],
+    [([3, 4, 5], [0, 1, 2]), ([0, 1, 5], [2, 3, 4])],
+], ids=["missing", "repeated", "repeated-and-missing"])
+def test_stacking_requires_a_validation_partition(splits):
+    x = np.arange(6.)[:, None]
+    y = x[:, 0] + 1
+    for stack, ridge in [(StackingRegressor, Ridge), (rust.StackingRegressor, rust.Ridge)]:
+        with pytest.raises(ValueError, match="partition"):
+            stack([("ridge", ridge())], cv=splits).fit(x, y)
+
+
+def test_stacking_aligns_probabilities_when_a_fold_lacks_the_middle_class():
+    class RecordInputs(rust.LogisticRegression):
+        def fit(self, X, y):
+            self.inputs_ = X.copy()
+            return super().fit(X, y)
+
+    x = (np.arange(9.) ** 2)[:, None]
+    y = np.repeat([1, 9, 5], [4, 4, 1])
+    with pytest.warns(UserWarning, match="least populated"), pytest.warns(RuntimeWarning, match="classes"):
+        expected = ref.cross_val_predict(KNeighborsClassifier(1), x, y, cv=3, method="predict_proba")
+    with pytest.warns(UserWarning, match="least populated"), pytest.warns(RuntimeWarning, match="classes"):
+        actual = rust.StackingClassifier(
+            [("knn", rust.KNeighborsClassifier(1))], final_estimator=RecordInputs(), cv=3,
+        ).fit(x, y)
+    assert_array_equal(actual.final_estimator_.inputs_, expected)
+    assert_array_equal(actual.transform(x), KNeighborsClassifier(1).fit(x, y).predict_proba(x))
+
+
+@pytest.mark.parametrize("refit", [True, False])
+def test_threshold_scores_only_the_single_holdout(refit):
+    x = np.array([-2., -1., 1., 2., -1.5, 1.5])[:, None]
+    y = np.array([0, 0, 1, 1, 0, 1])
+    opts = dict(cv=[(np.arange(4), np.arange(4, 6))], thresholds=5, scoring="accuracy", refit=refit)
+    expected = ref.TunedThresholdClassifierCV(KNeighborsClassifier(1), **opts).fit(x, y)
+    actual = rust.TunedThresholdClassifierCV(rust.KNeighborsClassifier(1), **opts).fit(x, y)
+    assert actual.best_score_ == expected.best_score_ == 1.
+    assert actual.best_threshold_ == expected.best_threshold_ == .25
+    assert_array_equal(actual.predict(x), expected.predict(x))
+
+
+def test_threshold_averages_overlapping_folds_with_equal_weight():
+    x = np.array([-2., -1., 1., 2., -1.5, 1.5, 1.1])[:, None]
+    y = np.array([0, 0, 1, 1, 0, 1, 0])
+    cv = [(np.arange(4), np.array([4, 5])), (np.arange(4), np.array([4, 5, 6]))]
+    opts = dict(cv=cv, thresholds=[.25, .75], scoring="accuracy")
+    expected = ref.TunedThresholdClassifierCV(KNeighborsClassifier(1), **opts).fit(x, y)
+    actual = rust.TunedThresholdClassifierCV(rust.KNeighborsClassifier(1), **opts).fit(x, y)
+    assert_allclose(actual.best_score_, (1. + 2. / 3.) / 2.)
+    assert actual.best_score_ == expected.best_score_
+    assert actual.best_threshold_ == expected.best_threshold_
+
+
+def test_threshold_interpolates_different_probability_ranges():
+    x, y = _classes()
+    opts = dict(cv=3, thresholds=7, scoring="accuracy")
+    expected = ref.TunedThresholdClassifierCV(KNeighborsClassifier(5), **opts).fit(x, y)
+    actual = rust.TunedThresholdClassifierCV(rust.KNeighborsClassifier(5), **opts).fit(x, y)
+    assert_allclose(actual.best_threshold_, expected.best_threshold_)
+    assert_allclose(actual.best_score_, expected.best_score_)

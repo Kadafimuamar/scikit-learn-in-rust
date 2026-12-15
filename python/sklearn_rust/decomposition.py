@@ -4,7 +4,7 @@ import warnings
 import numpy as np
 
 from . import _native
-from ._base import _array, _features, _integer, _seed, _Transformer
+from ._base import _array, _features, _integer, _not_fitted, _seed, _Transformer
 
 
 class _Components(_Transformer):
@@ -16,6 +16,8 @@ class _Components(_Transformer):
 
     def get_feature_names_out(self, input_features=None):
         self._fitted()
+        if input_features is not None and len(input_features) != self.n_features_in_:
+            raise ValueError("Expected one name per input feature")
         prefix = type(self).__name__.lower()
         return np.array([f"{prefix}{i}" for i in range(len(self.components_))], dtype=object)
 
@@ -125,7 +127,7 @@ class _Coding(_Transformer):
 
     def _atoms(self):
         if not hasattr(self, "components_"):
-            raise ValueError("Call fit first")
+            raise _not_fitted()
         return self.components_
 
     def transform(self, X, y=None):
@@ -217,7 +219,7 @@ class MiniBatchDictionaryLearning(_Transformer):
     """Mini-batch dictionary learning."""
     _params = ("n_components", "alpha", "batch_size", "max_iter", "random_state")
 
-    def __init__(self, n_components=None, *, alpha=1.0, batch_size=256, max_iter=100, random_state=None):
+    def __init__(self, n_components=None, *, alpha=1.0, batch_size=256, max_iter=1000, random_state=None):
         self.n_components = n_components
         self.alpha = alpha
         self.batch_size = batch_size
@@ -243,7 +245,7 @@ class MiniBatchSparsePCA(_Transformer):
     """Mini-batch sparse principal components analysis."""
     _params = ("n_components", "alpha", "batch_size", "max_iter", "random_state")
 
-    def __init__(self, n_components=None, *, alpha=1.0, batch_size=256, max_iter=100, random_state=None):
+    def __init__(self, n_components=None, *, alpha=1.0, batch_size=3, max_iter=1000, random_state=None):
         self.n_components = n_components
         self.alpha = alpha
         self.batch_size = batch_size
@@ -289,24 +291,25 @@ class LatentDirichletAllocation(_Transformer):
         self.max_doc_update_iter, self.random_state = max_doc_update_iter, random_state
 
     def _train(self, x, partial):
-        if partial and hasattr(self, "_model"):
-            if self.get_params() != self._fit_params:
-                raise ValueError("Cannot change topic settings between batches")
-            model = self._model
-            model.update(x)
+        model = getattr(self, "_model", None) if partial else None
+        # Initialization is the only draw from a supplied RandomState.
+        seed = 0 if model is not None and (
+            self.random_state is None or isinstance(self.random_state, np.random.RandomState)
+        ) else _seed(self.random_state)
+        priors = (_integer(self.n_components, "n_components", 1), self.doc_topic_prior,
+                  self.topic_word_prior, seed)
+        schedule = (self.learning_method, self.learning_decay, self.learning_offset,
+                    _integer(self.batch_size, "batch_size", 1), self.total_samples)
+        every = _integer(self.evaluate_every, "evaluate_every", -2**63)
+        stopping = (_integer(self.max_iter, "max_iter", 0), every if every > 0 else None,
+                    self.perp_tol, self.mean_change_tol,
+                    _integer(self.max_doc_update_iter, "max_doc_update_iter", 0))
+        if model is not None:
+            model.update(x, priors, schedule, stopping)
         else:
-            priors = (_integer(self.n_components, "n_components", 1), self.doc_topic_prior,
-                      self.topic_word_prior, _seed(self.random_state))
-            schedule = (self.learning_method, self.learning_decay, self.learning_offset,
-                        _integer(self.batch_size, "batch_size", 1), self.total_samples)
-            every = _integer(self.evaluate_every, "evaluate_every", -2**63)
-            stopping = (_integer(self.max_iter, "max_iter", 0), every if every > 0 else None,
-                        self.perp_tol, self.mean_change_tol,
-                        _integer(self.max_doc_update_iter, "max_doc_update_iter", 0))
             model = _native.Topics(x, priors, schedule, stopping, partial)
         self.__dict__.pop("bound_", None)
         self.__dict__.update(model.attributes())
-        self._fit_params = self.get_params()
         return self._store(model, x)
 
     def fit(self, X, y=None):
@@ -343,7 +346,6 @@ class _Nmf(_Components):
         for key in ("n_iter_", "reconstruction_err_", "converged_"):
             self.__dict__.pop(key, None)
         self.__dict__.update(attrs)
-        self._fit_params = self.get_params()
         return self._store(model, x)
 
     def _start(self, x, W, H, partial):
@@ -429,13 +431,20 @@ class MiniBatchNMF(_Nmf):
         if not hasattr(self, "_model"):
             self._start(x, W, H, True)
             return self
-        if self.get_params() != self._fit_params:
-            raise ValueError("Cannot change NMF settings between batches")
-        self._model.update(x)
+        alpha_h = None if self.alpha_H == "same" else float(self.alpha_H)
+        settings = (self.tol, self.alpha_W, alpha_h, self.l1_ratio,
+                    _integer(self.fresh_restarts_max_iter, "fresh_restarts_max_iter", 1))
+        self._model.update(x, settings)
         return self._finish(self._model, x)
 
 
-class _Projection(_Transformer):
+class _Projection(_Components):
+    def transform(self, X):
+        return self._fitted().transform(_features(X), getattr(self, "whiten", False))
+
+    def inverse_transform(self, X):
+        return self._fitted().inverse(_array(X), getattr(self, "whiten", False))
+
     def _projection(self, model, x):
         self.components_ = model.components()
         self.singular_values_ = np.asarray(model.singular_values())
@@ -444,35 +453,34 @@ class _Projection(_Transformer):
         self.n_components_ = len(self.singular_values_)
         return self._store(model, x)
 
-    def transform(self, X):
-        return self._fitted().transform(_features(X))
-
-    def inverse_transform(self, X):
-        return self._fitted().inverse(_array(X))
-
 
 class PCA(_Projection):
-    """Centered dense SVD. Select all axes, an integer count, or a variance fraction."""
-    _params = ("n_components", "whiten")
+    """Centered PCA. Sparse fitting uses a seeded Krylov solver.
 
-    def __init__(self, n_components=None, *, whiten=False):
+    Dense fitting supports a count, a fraction or all axes. Sparse fitting
+    requires a count below both dimensions and defaults to min(X.shape) - 1.
+    """
+    _sparse_input = True
+    _params = ("n_components", "whiten", "random_state")
+
+    def __init__(self, n_components=None, *, whiten=False, random_state=None):
         self.n_components = n_components
         self.whiten = whiten
+        self.random_state = random_state
 
     def fit(self, X, y=None):
-        if hasattr(X, "tocsr"):
-            raise ValueError("PCA fitting requires dense data; use TruncatedSVD for sparse data")
-        x = _array(X)
+        x = _features(X)
         k = self.n_components
         count = fraction = None
         if isinstance(k, (float, np.floating)):
             fraction = float(k)
         elif k is not None:
             count = _integer(k, "n_components", 1)
-        model = _native.Axes.pca(x, count, fraction, self.whiten)
+        seed = _seed(self.random_state) if self.random_state is not None or hasattr(X, "tocsr") else 0
+        model = _native.Axes.pca(x, count, fraction, self.whiten, seed)
         self.mean_ = np.asarray(model.mean())
         self.noise_variance_ = model.noise()
-        self.n_samples_ = len(x)
+        self.n_samples_ = x.shape[0]
         return self._projection(model, x)
 
 
@@ -525,6 +533,8 @@ class KernelPCA(_Transformer):
 
     def get_feature_names_out(self, input_features=None):
         self._fitted()
+        if input_features is not None and len(input_features) != self.n_features_in_:
+            raise ValueError("Expected one name per input feature")
         return np.asarray([f"kernelpca{i}" for i in range(len(self.eigenvalues_))], dtype=object)
 
 
@@ -549,7 +559,6 @@ class IncrementalPCA(_Projection):
         self.var_ = np.asarray(variance)
         self.mean_ = np.asarray(model.mean())
         self.noise_variance_ = model.noise()
-        self._fit_whiten = self.whiten
         return self._projection(model, x)
 
     def _start(self, x):
@@ -561,10 +570,8 @@ class IncrementalPCA(_Projection):
         if not hasattr(self, "_model"):
             model = self._start(x)
         else:
-            if self.whiten != self._fit_whiten or (
-                self.n_components is not None and self.n_components != self.n_components_
-            ):
-                raise ValueError("Cannot change whitening or component count between batches")
+            if self.n_components is not None and self.n_components != self.n_components_:
+                raise ValueError("Cannot change component count between batches")
             model = self._model
             model.update(_array(x))
         return self._finish(model, x)
@@ -604,7 +611,7 @@ class TruncatedSVD(_Projection):
     _sparse_input = True
     _params = ("n_components", "n_iter", "random_state")
 
-    def __init__(self, n_components=2, *, n_iter=5, random_state=0):
+    def __init__(self, n_components=2, *, n_iter=5, random_state=None):
         self.n_components = n_components
         self.n_iter = n_iter
         self.random_state = random_state

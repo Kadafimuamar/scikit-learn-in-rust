@@ -97,6 +97,19 @@ cargo run --release --locked -p sklearn-bench --example cosine -- --rows 768 --t
 cargo xtask reference cosine_reference
 ```
 
+For [sparse Euclidean distances](docs/sparse-distances.md), save the
+first worker at `cb23d34`, then run `b435bc9` with that frozen binary.
+Both process the same ordinary-scale coordinates. The worker checks
+digests of every merge and height, class distribution and held-out
+probability. Test extreme units separately against the dense reference
+in safe units. No dataset download is required.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example sparse_distances -- --save-worker target/distance-control
+cargo run --release --locked -p sklearn-bench --example sparse_distances -- --rows 4096 --queries 2048 --rounds 4 --threads 4 --repeats 3 --baseline target/distance-control --output target/sparse-distances.json
+cargo xtask reference sparse_distance_reference
+```
+
 For [false discovery control](docs/selection.md), start with the same
 two million p-values per family. The two cases vary the fraction of
 small p-values. The timer excludes score generation and copying the
@@ -131,6 +144,194 @@ linkable shared library. Only the
 upstream scikit-learn directly. The [native worker](benchmarks/src/native.rs)
 calls this crate with its default features. Both executables are built in
 release mode. No Python setup is needed for `cargo xtask benchmark` alone.
+
+### Selection inside each fold
+
+[Read the exercises and results](docs/selection.md#which-rows-should-a-selector-hold-out).
+For the native comparison, save the worker at `3e432ec` and run the
+comparison at `618d023`. Both use stratified labels. Forward and backward
+selection take two steps; RFECV visits every width. A worker checks
+selection scores, rankings, indices and a digest of all 50,000 test calls.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example selector_folds -- --save-worker target/folds-before
+cargo run --release --locked -p sklearn-bench --example selector_folds -- --rows 100000 --threads 1 --repeats 3 --rounds 4 --baseline target/folds-before --output target/folds.json
+cargo xtask reference selectors_reference
+```
+
+For the [binding comparison](benchmarks/examples/rfecv_binding.rs),
+provision the pinned environment with the reference command above. Each
+executable embeds its revision's `feature_selection.py`. Save the first
+at `748464b` and compare at `2e8357f`, sharing one compiled Rust extension.
+Use separate Cargo target directories for separate checkouts, passing
+absolute paths to the frozen worker and extension if needed. On Linux
+replace `.dylib` with `.so`. Match the Python runtime and cap BLAS threads.
+
+```sh
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo build --release --locked -p sklearn-rust-python
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example rfecv_binding -- --extension target/release/lib_native.dylib --save-worker target/rfecv-before
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONNOUSERSITE=1 PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example rfecv_binding -- --extension target/release/lib_native.dylib --rows 32768 --threads 1 --repeats 3 --rounds 4 --baseline target/rfecv-before --output target/rfecv.json
+```
+
+Check for **different** executable and selector hashes and an identical
+shared-package hash. Step one and minimum width two keep the same 15
+candidates on both sides. Support, ranks and the prediction digest must
+agree. Steps that skip widths have a separate pinned correctness check.
+
+### Ordinal encoding
+
+The [array comparison](benchmarks/examples/ordinal_binding.rs) isolates
+two entry points into one Rust extension. Save the list worker at
+`7355703`. Build the extension and run the comparison at `e333894`.
+Use the same pinned environment for both builds. On Linux use `.so`.
+
+```sh
+# At 7355703, provision the pinned environment and freeze the baseline.
+cargo xtask reference preprocessing_reference
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example ordinal_binding -- --extension target/release/lib_native.dylib --save-worker target/ordinal-lists
+# At e333894, check parity and run both wrappers with this extension.
+cargo xtask reference ordinal_reference
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo build --release --locked -p sklearn-rust-python
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONNOUSERSITE=1 PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example ordinal_binding -- --extension target/release/lib_native.dylib --rows 262144 --threads 1 --repeats 5 --rounds 6 --baseline target/ordinal-lists --output target/ordinal-arrays.json
+```
+
+Both workers embed `preprocessing.py`.
+They check the remaining package and extension hash, independent training
+and query seeds, and each of the 65,537 × 8 codes against the generating
+rule. See [the measurements and inverse-code caveats](docs/ordinal.md).
+
+### Feature dictionaries
+
+The [paired dictionary workers](benchmarks/examples/dictionary_binding.rs)
+share a compiled Rust extension. One wrapper copies numeric dictionaries
+in Python and converts a dense table to SciPy CSR. The other passes
+numeric records straight to Rust and returns the three compressed arrays.
+Both request the same output format explicitly. The dense control has
+16 columns and the sparse case has 4,096.
+
+| Output | Fit, ms | Fit peak RSS, MiB | Transform, ms | Transform peak RSS, MiB |
+|---|---:|---:|---:|---:|
+| Dense | 25.39 → 12.50 | 108.86 → 96.41 | 5.95 → 3.38 | 94.70 → 91.38 |
+| CSR | 24.29 → 12.53 | 129.35 → 116.64 | 148.49 → 6.60 | 625.77 → 109.94 |
+
+The [24 workers](docs/profiles/dictionary-direct.json) used 65,536 training
+records and 16,385 independent queries (seeds 174 and 175). Each known
+row names one sensor in each of four disjoint ranges. Every 17th query
+has no known keys and every ninth includes an unknown key. The workers
+checked all 61,684 known values and their positions against the generating
+rule, including all row boundaries for CSR. The [reference check](benchmarks/tests/dictionary_reference.rs)
+also compares negative zeros bit for bit with scikit-learn.
+
+Fit and transform time and process peak RSS fell in all six alternating
+pairs per case, with five timed calls per worker and a separate memory
+pass. The wide transform avoided a 512 MiB dense allocation. Extra RSS
+over the transform's own starting point fell from 512.50 to 0.49 MiB for
+CSR but **rose from 2.33 to 2.50 MiB** for the dense control. The baseline
+already includes the input records, fitted vocabulary and allocator reuse.
+
+```sh
+# Freeze the wrapper at 0d3baa2. Use .so on Linux.
+cargo xtask reference preprocessing_reference
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example dictionary_binding -- --extension target/release/lib_native.dylib --save-worker target/dictionary-dense
+# At a3ae753, check the reference and run both wrappers with the same extension.
+cargo xtask reference dictionary_reference
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo build --release --locked -p sklearn-rust-python
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONNOUSERSITE=1 PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example dictionary_binding -- --extension target/release/lib_native.dylib --rows 65536 --threads 1 --repeats 5 --rounds 6 --baseline target/dictionary-dense --output target/dictionary-direct.json
+```
+
+### Can a binary sampler reuse a batch without changing the next draw?
+
+The [pixel worker](benchmarks/examples/rbm_pixels.rs) generates 32,771
+binary 16 × 16 images with a noisy vertical stripe. It fits 48 hidden
+units for one ordered epoch at rate 0.01, then transforms 4,097 new
+images. Seeds 158 and 159 separate training and queries. Both batch
+sizes leave three rows at the end, but the persistent chain retains
+the configured number of rows.
+
+The [first change](docs/profiles/rbm-borrowed.json) (`1731b35` → `9c841be`)
+borrowed each batch, reused the probabilities for samples and staged
+the next weights in the positive gradient. It saved memory but **slowed
+all 12 fits**: 152.148 → 159.337 ms with 16 rows, and 126.149 → 141.192 ms
+with 256. The [next change](docs/profiles/rbm-blocks.json) processes
+independent pairs of MT19937 words between twists, computes the sigmoid
+with one exponential of a nonpositive argument and fuses the weight update.
+
+| Batch | Fit ms | Extra fit MiB | Transform ms | Transform peak MiB |
+|---:|---:|---:|---:|---:|
+| 16 | 151.371 → 132.720 | 0.703 → 0.563 | 2.422 → 2.216 | 77.672 → 76.445 |
+| 256 | 125.882 → 113.746 | 2.828 → 1.813 | 2.310 → 2.251 | 79.078 → 76.945 |
+
+Each row compares `1731b35` with `37529eb` on an Apple M5 Pro, macOS
+arm64, Rust 1.100.1, 16 December 2026. Medians of six fresh workers
+per build and batch size, reversing both orders each round. Each worker
+profiles memory separately and times three calls per phase. Fit time
+fell in 12/12 pairs, peak fit RSS in 10/12 and transform time in 10/12.
+Across both experiments, all 48 workers agreed on the input, parameters,
+chain and held-out activation hashes for their batch size. The
+[generator test](src/mt19937.rs) also compares the next uniform draw
+after starting at odd offsets and crossing multiple twists.
+
+```sh
+# At 1731b35:
+cargo run --release --locked -p sklearn-bench --example rbm_pixels -- --save-worker target/rbm-original
+# At 37529eb (or 9c841be to reproduce the regression):
+cargo run --release --locked -p sklearn-bench --example rbm_pixels -- --baseline target/rbm-original --rows 32771 --rounds 6 --repeats 3 --threads 1 --output target/rbm-results.json
+```
+
+### Does a large vocabulary need a different update?
+
+Each [Rust worker](benchmarks/examples/discrete_batches.rs) learns from
+eight consecutive batches of 32,768 sparse documents. Each document has
+eight stored terms and one of twelve labels. The first term carries a
+noisy class signal. Seed 174 generates training data and 175 generates
+16,385 independent queries. Smoothing stays at 0.75.
+
+The first revision (`3fe7177`) reused likelihood buffers, cached logarithms
+of common smoothed counts and split work by class. It helped the wide
+tables with [four threads](docs/profiles/discrete-reuse.json) and
+[one thread](docs/profiles/discrete-reuse-serial.json), but **all 18
+[128-term pairs](docs/profiles/discrete-reuse-narrow.json) regressed**
+in both time and peak RSS. A minimum chunk size still starts the worker
+pool. The next revision (`2e2de20`) runs tables below 32,768 entries or
+with one class on the calling thread. Sorted labels `0..k` also index the
+counts directly; gapped labels still use binary search.
+
+| Terms · threads | Method | Eight batches, ms | Peak RSS, MiB | Faster pairs |
+|---|---|---:|---:|---:|
+| [128 · 1](docs/profiles/discrete-compact-narrow.json) | Multinomial | 2.035 → 1.855 | 38.406 → 38.375 | 5/6 |
+| 128 · 1 | Bernoulli | 1.813 → 1.536 | 38.430 → 38.391 | 6/6 |
+| 128 · 1 | Complement | 2.065 → 1.787 | 38.383 → 38.391 | 6/6 |
+| [65,536 · 1](docs/profiles/discrete-compact-serial.json) | Multinomial | 34.205 → 12.827 | 62.430 → 57.016 | 6/6 |
+| 65,536 · 1 | Bernoulli | 50.287 → 14.097 | 74.469 → 62.523 | 6/6 |
+| 65,536 · 1 | Complement | 28.445 → 22.203 | 62.945 → 57.508 | 6/6 |
+| [65,536 · 4](docs/profiles/discrete-compact.json) | Multinomial | 31.802 → 8.363 | 62.438 → 57.055 | 6/6 |
+| 65,536 · 4 | Bernoulli | 48.022 → 7.951 | 74.453 → 62.609 | 6/6 |
+| 65,536 · 4 | Complement | 25.245 → 13.671 | 62.930 → 57.578 | 6/6 |
+
+Measured 16 December 2026 on an Apple M5 Pro, macOS arm64, Rust 1.100.1.
+Each entry compares the original `a2fab09` with `2e2de20`. Take the median
+of six fresh workers per build and case, each with a separate memory pass
+and five timed fits. Reverse both build and method order each round. All
+36 wide pairs used less peak RSS. **Compact memory was mixed**: peak RSS
+rose slightly for Complement and median extra RSS above the starting
+point rose by 0.008–0.055 MiB across the three methods.
+
+For each case the input, fitted count and log tables, and held-out
+probability hashes agreed bit for bit across builds. Each worker also
+checked its streamed fit against a single fit on the same integer counts.
+The [independent reference](benchmarks/tests/continuation_reference.rs)
+changes settings between calls and includes fractional counts.
+
+```sh
+# Freeze these two builds with the same Cargo profile and target directory.
+# At a2fab09:
+cargo run --release --locked -p sklearn-bench --example discrete_batches -- --save-worker target/discrete-original
+# At 2e2de20:
+cargo run --release --locked -p sklearn-bench --example discrete_batches -- --save-worker target/discrete-compact
+target/discrete-compact --baseline target/discrete-original --batch-rows 32768 --width 128 --threads 1 --rounds 6 --repeats 5 --output target/discrete-compact-narrow.json
+target/discrete-compact --baseline target/discrete-original --batch-rows 32768 --width 65536 --threads 1 --rounds 6 --repeats 5 --output target/discrete-compact-serial.json
+target/discrete-compact --baseline target/discrete-original --batch-rows 32768 --width 65536 --threads 4 --rounds 6 --repeats 5 --output target/discrete-compact.json
+```
 
 ### Continuous learning
 
@@ -197,6 +398,22 @@ compares widths 1, 2 and 4 in fresh processes. The thread pool stays at
 four workers. Check both fit time and [peak memory by phase](docs/bounded-folds.md#does-fitting-more-members-at-once-help)
 before deciding how many fits to run together.
 
+For hard classification, [how many totals does a vote need?](docs/bounded-folds.md#how-many-totals-does-a-vote-need)
+compares two and 128 classes on the same number of queries. This isolates
+vote aggregation: each member reads one column of precomputed predictions.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example hard_votes -- \
+  --queries 262144 --threads 1 --rounds 6 --repeats 5 --output target/votes.json
+```
+
+To compare changes, first run the example on the earlier checkout with
+`--save-worker target/hard-votes-before` in place of the measurement flags.
+Give the second build its own Cargo target directory and pass `--baseline`
+with the absolute path to the saved worker. The driver reverses both case
+and worker order each round. It checks the executable hashes, a separate
+ordered-map tally on every row and the input and output digests.
+
 For stacking, use the [YearPredictionMSD](#opt-in-public-datasets) cache.
 `cargo xtask profile-stacking` verifies the archive, prepares the official
 split once, then checks every refitted feature and prediction across fresh
@@ -227,12 +444,47 @@ control that already rejects all-zero vectors before fitting.
 measures held-out prediction after a scalar-zero fit and after editing
 one or all coefficient rows. All three cases check the exact product.
 
+### Coordinate descent at two origins
+
+Does adding `10¹²` to every reading change a fitted slope? The
+[million-row study](docs/scaling.md#how-much-does-centering-cost)
+times Lasso and weighted ElasticNet on eight features, then checks
+32,769 independent predictions at both origins. The [paired workers](benchmarks/examples/coordinate_fit.rs)
+compare Rust builds. `cargo xtask reference coordinate_reference`
+checks the two estimators and their multi-task variants against scikit-learn.
+
 ### One-class sigmoid SVM
 
 `cargo run --release --locked -p sklearn-bench --example sigmoid -- --threads 1`
 times fitting and scoring 512 independent queries. Compare 8 and 32
 features, with and without a row cache. The [8,192-row experiment](docs/svm.md#how-much-should-we-cache)
 checks the support expansion and all held-out decisions across builds.
+
+### Gaussian process factors
+
+The [factor study](docs/gaussian-process.md) compares a fixed three-feature
+RBF fit with its previous implementation, then does the same for two
+normalized targets, per-row noise and two restarts. Exact fitting costs
+cubic time in the number of training rows. Freeze the older worker first:
+
+```sh
+cargo run --release --locked -p sklearn-bench --example gp_factors -- --save-worker target/gp-before
+```
+
+Build the candidate separately. Use its own target directory if using
+another checkout, and pass the path to the frozen worker:
+
+```sh
+cargo run --release --locked -p sklearn-bench --example gp_factors -- --baseline target/gp-before --rows 2048 --optimized-rows 384 --threads 1 --repeats 3 --rounds 4 --output target/gp-reuse.json
+cargo xtask reference gp_reference
+```
+
+Each worker times fit, 257 posterior means and standard deviations, then
+one new call for the first query. The coordinator checks exact digests
+across workers, including the joint covariance for the single-target fit.
+The reference suite checks scikit-learn separately. To see the raw
+balanced-label variances and inspect [the triangular-factor check](docs/gaussian-process.md#what-can-a-tie-teach-us),
+use `RUST_TEST_NOCAPTURE=1 cargo xtask reference gp_reference`.
 
 ### Target units
 
@@ -298,7 +550,7 @@ identical inputs; it does not independently validate the preprocessing.
 ```sh
 cargo xtask dataset fetch adult
 cargo xtask benchmark adult --repeats 3
-cargo xtask benchmark adult-hist --repeats 3
+cargo xtask benchmark adult-hist --seed 42 --threads 1 --repeats 3
 ```
 
 [Adult](https://doi.org/10.24432/C5XW20) by Barry Becker and Ronny Kohavi
@@ -315,7 +567,7 @@ describe a historical US census sample, not current or individual prospects.
 ```sh
 cargo xtask dataset fetch bike
 cargo xtask benchmark bike --repeats 3
-cargo xtask benchmark bike-hist --repeats 3
+cargo xtask benchmark bike-hist --seed 42 --threads 1 --repeats 3
 ```
 
 [Bike Sharing](https://doi.org/10.24432/C5W894) by Hadi Fanaee-T (UCI,
@@ -330,19 +582,105 @@ The `-hist` cases swap the linear estimator for a histogram gradient
 booster on the same dense inputs: 40 stages, learning rate 0.1, at most
 64 bins and 15 leaves, minimum leaf size 20, L2 penalty 1 and no early
 stopping. On one Apple M5 Pro thread (seed 42, three trials), both engines
-scored **86.50%** on Adult, with log losses 0.301848 and a largest probability
-difference of 0.00489. Bike RMSE was **156.14** in both, worse than Ridge
+scored **86.50%** on Adult, with log losses 0.301848. Correcting the
+[cut locations](docs/sample-weights.md#what-determines-the-cut) reduced
+the largest probability difference from [0.00489](docs/reliability/runs/adult-hist.json)
+to **5.23e-9**. Bike RMSE was **156.14** in both, worse than Ridge
 (149.36) but better than the constant baseline (227.81). The largest
 prediction difference was 1.15e-6 rentals.
 
 | Workload | Fit ms, Rust / scikit-learn | Prediction ms | Fit peak MiB | Extra fit MiB |
 |---|---:|---:|---:|---:|
-| Adult, 108 inputs | 3,412 / 481 | 18.39 / 27.18 | 40.73 / 164.00 | 6.72 / 11.81 |
-| Bike, 68 inputs | 852 / 74.7 | 13.88 / 13.43 | 13.08 / 130.77 | 1.89 / 2.09 |
+| [Adult, 108 inputs](docs/reliability/runs/adult-hist-blocks.json) | 828.63 / 465.00 | 13.65 / 22.86 | 39.28 / 161.75 | 5.22 / 10.31 |
+| [Bike, 68 inputs](docs/reliability/runs/bike-hist-blocks.json) | 223.96 / 67.71 | 12.41 / 11.45 | 12.92 / 130.69 | 1.66 / 1.86 |
 
-The lower process peaks include different runtime overheads. The Rust
-implementation scans the rows at each candidate node and is slower to fit.
-See [how missing values choose a branch](examples/histogram_boosting.rs).
+These are `b2ab6fd` results. Process peaks include different runtime
+overheads. Rust fits remain slower than scikit-learn. Compared with the
+corrected `a674098` controls on [Adult](docs/reliability/runs/adult-hist-cdf.json)
+and [Bike](docs/reliability/runs/bike-hist-cdf.json), Rust fit times fell
+from 2,696.19 and 787.86 ms. Prediction times **rose** from 12.01 and
+11.38 ms. These are separate runs with identical settings, scores and
+maximum gaps. They do not isolate a cause for the prediction difference.
+
+#### How much work can four histograms share?
+
+The [training worker](benchmarks/examples/histogram_fit.rs) uses 262,144
+rows × 8 columns with NaNs and a separate 32,769-row query set. Both cases
+use explicit weights. In the second, every fifth training row introduces
+a third label with zero mass. It still occupies a probability column.
+Fit eight stages with at most 12 leaves, without early stopping.
+
+```sh
+# Save the corrected a674098 build, then run the second command at b2ab6fd.
+cargo run --release --locked -p sklearn-bench --example histogram_fit -- --save-worker target/histogram-cdf
+cargo run --release --locked -p sklearn-bench --example histogram_fit -- --rows 262144 --threads 1 --rounds 6 --repeats 5 --baseline target/histogram-cdf --output target/histogram-blocks.json
+```
+
+| Labels | Fit ms, before → after | Fit peak MiB | Extra MiB | Correct / 32,769 |
+| --- | ---: | ---: | ---: | ---: |
+| Binary | 165.97 → 127.91 | 41.84 → 39.56 | 19.83 → 17.55 | 28,761 |
+| Three, middle label masked | 303.91 → 235.13 | 49.94 → 47.67 | 27.92 → 25.65 | 28,811 |
+
+The [24 fresh workers](docs/profiles/histogram-blocks.json) alternate
+build and case order. Times are medians of six worker medians, each
+from five calls after a separate memory pass. Fit time and peak RSS fell
+in all 12 pairs. The worker checks executable hashes and matches the
+inputs, cuts, tree nodes, losses, feature importances, labels and
+probabilities bit for bit within each case.
+
+The [split search](src/ensemble/histogram/tree.rs) reads a row’s
+derivatives once per four columns while preserving the order of additions
+to each bin. Independent left and right sums protect a light child from
+subtraction error. The first tree uses its derivatives directly. Later
+class trees share the same pre-stage scores. See [how missing values
+choose a branch](examples/histogram_boosting.rs).
+
+#### Can several trees share a prediction step?
+
+On Bike, many trees ask the same question about an hour or weekday.
+The [batch predictor](src/ensemble/histogram/batch.rs) answers each
+distinct question once for 64 rows, packing the answers into one word.
+The key includes the missing-value direction: two splits at 0.5 can
+agree everywhere except on NaN. A node sends its active bits left by
+intersecting with the answer word, and right by intersecting with the
+complement. Each row still gets one leaf value per tree in the original
+order. [Lean](proofs/Baselines.lean) checks that routing invariant given
+the split decisions, including the inactive bits in a short final batch.
+
+An [earlier trial](docs/profiles/histogram-tiled.json) changed only the
+order of traversal over tiles of rows. It improved Bike prediction from
+11.36 to 9.40 ms but slowed Adult from 10.74 to 17.91 ms. Both peak
+memory medians rose. We discarded it and tested the shared comparisons
+against the same baseline in a fresh set of pairs.
+
+The plan covers at most 64 trees at a time. Small requests (under 256
+rows or eight trees), strided inputs, models with a tree larger than
+32 leaves, and staged predictions use individual row walks.
+
+Use the verified Adult and Bike files above. Save the first worker at
+`a14faec`, then compare at `426c875` in the same checkout:
+
+```sh
+cargo xtask profile-histogram --save-worker target/hist-public-base
+cargo xtask profile-histogram --baseline target/hist-public-base --rounds 6 --repeats 5 --output target/hist-public-masks.json
+```
+
+| Holdout | Prediction ms, walks → masks | Speedup | Prediction peak MiB | Fit ms | Fit peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Adult, 16,281 people | 10.803 → 2.691 | 4.01× | 53.23 → 53.41 | 830.75 → 830.86 | 39.23 → 39.54 |
+| Bike, 8,734 hours | 11.043 → 0.626 | 17.64× | 17.74 → 17.80 | 223.24 → 224.14 | 12.88 → 12.88 |
+
+The [24-worker report](docs/profiles/histogram-masks.json) uses the
+same 40-stage settings as the reference runs. The [coordinator](benchmarks/src/real/profile_histogram.rs)
+hashes the prepared inputs and both executables before and after, reverses
+case and build order each round and checks all 32,562 probabilities
+and 8,734 forecasts bit for bit. Medians summarize six one-thread
+workers per build and case, each timing five calls after a separate
+memory pass. The masks reduced prediction time in all 12 pairs.
+Median extra prediction RSS rose by 0.016 MiB on each dataset. The
+0.5 ms RSS sampler can miss short-lived allocations. Fit medians rose
+by less than 0.5%. These timings compare Rust builds on this host;
+the earlier scikit-learn measurements came from a separate run.
 
 #### Poker Hand: evaluate a million predictions in small batches
 
@@ -602,6 +940,40 @@ worker peak bytes by the corresponding number of nonzeros. This includes
 runtime and model overhead as well as CSR storage. Conversion into each
 library's CSR layout occurs before the clock and sampling. [Lean verifies
 that skipping zero terms preserves the exact dot product](proofs/Coordinate.lean).
+
+#### Centered PCA on Reuters documents
+
+Use the same [Reuters research data](#rcv1-v2-one-document-can-have-several-topics),
+without topic labels as features. The native [PCA profiler](benchmarks/src/real/profile_pca.rs)
+verifies all six files, fits eight axes on the official training split and
+transforms every held-out document. Then it transforms the first 256 test
+documents individually, checking every score against the batch by its bits.
+
+```sh
+cargo xtask dataset verify rcv1
+cargo xtask profile-pca --threads 4 --rounds 1 --repeats 3
+```
+
+To compare two revisions, freeze the older worker with
+`cargo xtask profile-pca --save-worker target/pca-before`. Build the new
+revision with its own Cargo target directory. Pass the path to the frozen
+worker in place of `target/pca-before` if using separate checkouts.
+
+```sh
+cargo xtask profile-pca --baseline target/pca-before --threads 4 --rounds 4 --repeats 3 --output target/pca-pairs.json
+cargo xtask reference pca_reference
+cargo xtask reference geometry_reference
+```
+
+The coordinator rejects identical executables and checks their hashes
+again after the last round. It requires identical SHA-256 digests for
+the fitted values and the 6,250,120 scores. File preparation, query
+construction, result hashing, orthogonality and retained-energy checks
+run outside the timers. Each phase samples RSS separately on the first
+call. For sparse projection that first call also prepares the offset;
+the timing trials reuse it. The singleton phase includes 256 result
+allocations, with the full query and batch scores still in memory.
+[Read the measurements and the independent checks](docs/centered-pca.md).
 
 #### NYC yellow taxis: predicting March trip duration at pickup
 
@@ -952,12 +1324,23 @@ in the number of summaries. The example defers Ward until the stream ends.
 
 ```sh
 cargo run --release --locked --example sparse_tsne
+cargo run --release --locked --example sparse_tsne -- --check-layout
+cargo xtask reference geometry_reference
 ```
 
 The [Rust example](examples/sparse_tsne.rs) places 4,096 observations on
 eight separate rings. Each row has three stored values in a space of
 1,000,000 possible features. The CSR input holds 12,288 entries; a dense
 `f64` copy would take 30.5 GiB.
+
+The optional layout check drops the 999,990 columns that are identically
+zero, keeping the other ten in order. After the timed fit it runs the
+same seed on this dense control. A four-thread run matched all 8,192
+coordinates bit for bit, the iteration count and KL divergence. For
+[independent comparisons](docs/sparse-distances.md#why-compare-a-t-sne-map-before-drawing-it),
+the reference suite checks both kinds of affinity on 256 rows, scores
+two independently trained maps of 512 digits and checks average linkage
+with four Minkowski powers. It uses the pinned local digits dataset.
 
 One run on the machine above took **417.54 ms** for 500 Barnes–Hut iterations
 including initialization and neighbor search. Perplexity 25 retains 76

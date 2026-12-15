@@ -1,6 +1,7 @@
 """Shared estimator conventions and dense input conversion."""
 from __future__ import annotations
 
+import copy
 from numbers import Number
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -19,18 +20,45 @@ def _array(x: ArrayLike) -> NDArray[np.float64]:
     return np.asarray(x, dtype=np.float64)
 
 
-def _weight_vector(value: ArrayLike | None, rows: int) -> NDArray[np.float64] | None:
+def _responses(y: ArrayLike) -> tuple[NDArray[np.float64], bool]:
+    """Return a samples-by-targets matrix and whether the input was a vector."""
+    values = _array(y)
+    if values.ndim == 1:
+        return values[:, None], True
+    if values.ndim != 2 or not values.shape[1]:
+        raise ValueError("Expected a target vector or matrix")
+    return values, False
+
+
+def _weight_vector(value: ArrayLike | None, rows: int, *, preserve_unit: bool = False) -> NDArray[np.float64] | None:
     """Broadcast a number without allocating a second vector before Rust copies it."""
     if value is None:
         return None
     if isinstance(value, Number):
-        return None if value == 1 else np.broadcast_to(_array(value), (rows,))
+        return None if value == 1 and not preserve_unit else np.broadcast_to(_array(value), (rows,))
     weights = _array(value)
     if weights.ndim == 0:
         raise TypeError("Sample weight arrays must have at least one dimension")
     if weights.ndim != 1:
         raise ValueError("Sample weights must be a 1D array or scalar")
     return weights
+
+
+def _class_factors(classes: NDArray[Any], weights: dict[Any, float]) -> list[float]:
+    """Match a dictionary to original labels before indexing by class code."""
+    factors = []
+    missing = []
+    for label in classes:
+        if label in weights:
+            factors.append(weights[label])
+        else:
+            factors.append(1.)
+            missing.append(label)
+    # A subset defaults to unit weights; a superset covers every label.
+    # Missing labels *and* unused keys together indicate a mismatched mapping.
+    if missing and len(weights) > len(classes) - len(missing):
+        raise ValueError(f"The classes, {np.asarray(missing).tolist()}, are not in class_weight")
+    return factors
 
 
 def _require_full(name: str) -> None:
@@ -48,8 +76,10 @@ def _integer(value: Any, name: str, minimum: int) -> int:
 
 
 def _seed(value: Any) -> int:
-    if value is None:
-        return int(np.random.randint(2**32, dtype=np.int64))
+    """Draw one seed for native solvers from the caller's stream or NumPy's global stream."""
+    if value is None or isinstance(value, np.random.RandomState):
+        rng = np.random if value is None else value
+        return int(rng.randint(2**32, dtype=np.int64))
     seed = _integer(value, "random_state", 0)
     if seed >= 2**32:
         raise ValueError("Expected a 32-bit seed")
@@ -103,6 +133,43 @@ def _estimator_type_of(estimator: Any) -> str | None:
 def _tags_of(estimator: Any) -> Tags:
     from sklearn.utils import get_tags  # type: ignore[import-untyped]
     return get_tags(estimator)
+
+
+def _fresh_estimator(estimator: Any) -> Any:
+    """Clone configuration without trying to pickle fitted native state."""
+    # Pipeline steps and ensemble members are themselves estimator templates.
+    if type(estimator) in (tuple, list):
+        return type(estimator)(_fresh_estimator(item) for item in estimator)
+    if type(estimator) is dict:
+        return {key: _fresh_estimator(value) for key, value in estimator.items()}
+    if hasattr(estimator, "__sklearn_clone__"):
+        return estimator.__sklearn_clone__()
+    if isinstance(estimator, _Estimator):
+        return type(estimator)(**_fresh_estimator(estimator.get_params(deep=False)))
+    return copy.deepcopy(estimator)
+
+
+class _MissingFit(ValueError, AttributeError):
+    """Keep learned attributes absent under hasattr even without scikit-learn."""
+
+
+def _not_fitted() -> ValueError:
+    try:
+        from sklearn.exceptions import NotFittedError  # type: ignore[import-untyped]
+    except ImportError:
+        return _MissingFit("Call fit first")
+    return NotFittedError("Call fit first")
+
+
+def _wrapped_is_fitted(estimator: Any) -> bool:
+    """For scikit-learn's fitted-state hook, including third-party steps."""
+    from sklearn.exceptions import NotFittedError  # type: ignore[import-untyped]
+    from sklearn.utils.validation import check_is_fitted  # type: ignore[import-untyped]
+    try:
+        check_is_fitted(estimator)
+    except NotFittedError:
+        return False
+    return True
 
 
 class _Estimator:
@@ -216,7 +283,7 @@ class _Estimator:
 
     def _fitted(self) -> Any:
         if not hasattr(self, "_model"):
-            raise ValueError("Call fit first")
+            raise _not_fitted()
         return self._model
 
     def _store(self: _E, model: Any, x: Any) -> _E:

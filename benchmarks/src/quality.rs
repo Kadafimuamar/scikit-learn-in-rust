@@ -56,7 +56,7 @@ fn partition(a: &[f64], b: &[f64]) -> (f64, f64) {
 
 type Metric = (&'static str, bool, f64);
 
-fn score(job: &Job, truth: &Vector, pred: &[f64]) -> Result<Vec<Metric>> {
+pub(crate) fn score(job: &Job, truth: &Vector, pred: &[f64]) -> Result<Vec<Metric>> {
     let width = match job.case {
         Case::Scale => job.features,
         Case::Logistic

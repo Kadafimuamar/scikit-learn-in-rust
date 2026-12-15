@@ -16,8 +16,6 @@ use crate::{
 #[cfg(feature = "full")]
 pub use ferrolearn_core::pipeline as backend;
 #[cfg(feature = "full")]
-pub use ferrolearn_core::pipeline::*;
-#[cfg(feature = "full")]
 pub use ferrolearn_model_sel::{FeatureUnion as BackendFeatureUnion, make_pipeline, make_union};
 
 mod union;

@@ -2,8 +2,8 @@
 use crate::{
     Array2, Axis, Labels, Matrix, Result, Vector, argmax, check,
     csr::{CsrMatrix, Features},
-    metrics::pairwise::{Basis, Kernel, squared_distance},
-    neighbors::{Index, NearestNeighbors},
+    metrics::pairwise::{Basis, Kernel, euclidean_distance},
+    neighbors::{Index, NearestNeighbors, finish_neighbors, push_neighbor},
 };
 use rayon::prelude::*;
 
@@ -121,23 +121,22 @@ impl Neighborhood {
                     if let (Self::Dense(index), Features::Dense(q)) = (self, x) {
                         index.search(q.row(i), edges)?;
                     } else {
-                        // A sparse or mixed query scans rows, keeping at most 2k candidates.
-                        let order = |a: &(usize, f64), b: &(usize, f64)| {
-                            a.1.total_cmp(&b.1).then(a.0.cmp(&b.0))
-                        };
+                        // Ascending row IDs: a later tie cannot beat the
+                        // k rows that established the current bound.
                         edges.clear();
+                        let mut cutoff = f64::INFINITY;
                         for j in 0..train.shape().0 {
-                            let d = squared_distance(x, i, train, j);
+                            let d = euclidean_distance(x, i, train, j);
                             if !d.is_finite() {
                                 return Err("distance overflow; rescale features");
                             }
-                            edges.push((j, d));
-                            if edges.len() == 2 * k {
-                                edges.select_nth_unstable_by(k, order);
-                                edges.truncate(k);
+                            if d < cutoff
+                                && let Some(bound) = push_neighbor(edges, (j, d), k)
+                            {
+                                cutoff = bound;
                             }
                         }
-                        edges.sort_unstable_by(order);
+                        finish_neighbors(edges, k);
                     }
                     for (id, &(j, _)) in row.iter_mut().zip(edges.iter()) {
                         *id = j;

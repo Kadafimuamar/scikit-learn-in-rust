@@ -6,7 +6,7 @@ mod standard;
 pub use standard::StandardScaler;
 mod scaling;
 pub use scaling::{MaxAbsScaler, MinMaxScaler, RobustScaler};
-mod quantiles;
+pub(crate) mod quantiles;
 pub use quantiles::{QuantileMap, QuantileOutput, QuantileTransformer};
 mod power;
 pub use power::{PowerMap, PowerMethod, PowerTransformer};

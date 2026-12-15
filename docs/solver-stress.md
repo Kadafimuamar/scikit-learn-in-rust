@@ -2,7 +2,8 @@
 
 `Err` means the fit failed. Check the input dimensions, finite values,
 weights and solver settings first. Sample weights must be nonnegative with
-positive mass; logistic regression requires positive mass in every class.
+positive mass. Ordinary logistic regression retains classes with zero
+weight. Balancing by class frequency requires positive mass in every class.
 scikit-learn accepts negative weights in several of these estimators, but
 only `DBSCAN` accepts them here. See [which weights count](sample-weights.md)
 for signed neighborhoods and streaming batches with zero mass.

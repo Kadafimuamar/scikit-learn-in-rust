@@ -1,0 +1,11 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • SciPy 1.18.1 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference sample_weight_reference
+
+running 5 tests
+test dbscan_zero_inhibitory_and_cancelling_weights ... ok
+test kernel_ridge_zero_and_single_contributor ... ok
+test logistic_zero_mass_class_keeps_its_softmax_column ... ok
+test ransac_weight_is_checked_on_each_draw_and_on_the_final_consensus ... ok
+test weighted_losses_and_zero_mass_shard ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.86s

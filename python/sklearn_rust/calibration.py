@@ -2,17 +2,17 @@
 import copy
 import numpy as np
 
-from ._base import _array, _Classifier, _Estimator, _integer
+from ._base import _array, _Classifier, _Estimator
 from .isotonic import IsotonicRegression
 from .linear_model import LogisticRegression
-from .model_selection import _kfold_splits
+from .model_selection import _cv_splits
 
 
 class CalibratedClassifierCV(_Classifier, _Estimator):
     """Probability calibration with isotonic regression or logistic regression."""
     _params = ("estimator", "method", "cv")
 
-    def __init__(self, estimator=None, *, method="sigmoid", cv=5):
+    def __init__(self, estimator=None, *, method="sigmoid", cv=None):
         self.estimator = estimator
         self.method = method
         self.cv = cv
@@ -22,11 +22,7 @@ class CalibratedClassifierCV(_Classifier, _Estimator):
         y_arr = np.asarray(y)
         self.classes_, codes = self._labels(y_arr)
         base = LogisticRegression() if self.estimator is None else self.estimator
-        splits = (
-            list(self.cv.split(x, y_arr))
-            if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), _integer(self.cv, "cv", 2), y=y_arr, stratified=True)
-        )
+        splits = _cv_splits(self.cv, x, y_arr, classifier=True)
         self.calibrated_classifiers_ = []
         for train, test in splits:
             m = copy.deepcopy(base).fit(x[train], y_arr[train])

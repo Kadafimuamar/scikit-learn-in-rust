@@ -12,8 +12,6 @@ use split::Target;
 
 #[cfg(feature = "full")]
 pub use ferrolearn_tree as backend;
-#[cfg(feature = "full")]
-pub use ferrolearn_tree::*;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub enum ClassificationCriterion {

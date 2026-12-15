@@ -25,27 +25,61 @@ impl Mt19937 {
             spare: None,
         }
     }
-    fn next(&mut self) -> u32 {
-        if self.pos == SIZE {
-            for i in 0..SIZE {
-                let bits = (self.state[i] & 0x80000000) | (self.state[(i + 1) % SIZE] & 0x7fffffff);
-                self.state[i] = self.state[(i + 397) % SIZE]
-                    ^ (bits >> 1)
-                    ^ if bits & 1 == 0 { 0 } else { 0x9908b0df };
-            }
-            self.pos = 0;
+    fn twist(&mut self) {
+        for i in 0..SIZE {
+            let bits = (self.state[i] & 0x80000000) | (self.state[(i + 1) % SIZE] & 0x7fffffff);
+            self.state[i] = self.state[(i + 397) % SIZE]
+                ^ (bits >> 1)
+                ^ if bits & 1 == 0 { 0 } else { 0x9908b0df };
         }
-        let mut x = self.state[self.pos];
-        self.pos += 1;
+        self.pos = 0;
+    }
+    #[inline]
+    fn temper(mut x: u32) -> u32 {
         x ^= x >> 11;
         x ^= (x << 7) & 0x9d2c5680;
         x ^= (x << 15) & 0xefc60000;
         x ^ (x >> 18)
     }
-    pub fn uniform(&mut self) -> f64 {
-        let high = (self.next() >> 5) as u64;
-        let low = (self.next() >> 6) as u64;
+    fn next(&mut self) -> u32 {
+        if self.pos == SIZE {
+            self.twist();
+        }
+        let x = self.state[self.pos];
+        self.pos += 1;
+        Self::temper(x)
+    }
+    #[inline]
+    fn fraction(a: u32, b: u32) -> f64 {
+        let high = (a >> 5) as u64;
+        let low = (b >> 6) as u64;
         ((high << 26) | low) as f64 / (1_u64 << 53) as f64
+    }
+    pub fn uniform(&mut self) -> f64 {
+        Self::fraction(self.next(), self.next())
+    }
+    /// One NumPy-compatible uniform per probability. Between twists every
+    /// pair of words is independent, so the inner loop can be vectorized.
+    pub(crate) fn sample_bits(&mut self, mut probabilities: &mut [f64]) {
+        while !probabilities.is_empty() {
+            if self.pos == SIZE {
+                self.twist();
+            }
+            if self.pos == SIZE - 1 {
+                probabilities[0] = f64::from(self.uniform() < probabilities[0]);
+                probabilities = &mut probabilities[1..];
+                continue;
+            }
+            let count = probabilities.len().min((SIZE - self.pos) / 2);
+            let (chunk, rest) = probabilities.split_at_mut(count);
+            let words = &self.state[self.pos..self.pos + 2 * count];
+            for (p, &[a, b]) in chunk.iter_mut().zip(words.as_chunks::<2>().0) {
+                let draw = Self::fraction(Self::temper(a), Self::temper(b));
+                *p = f64::from(draw < *p);
+            }
+            self.pos += 2 * count;
+            probabilities = rest;
+        }
     }
     pub fn normal(&mut self) -> f64 {
         if let Some(v) = self.spare.take() {
@@ -121,6 +155,26 @@ impl<'de> serde::Deserialize<'de> for Mt19937 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bulk_bits_cross_twists_without_changing_the_next_draw() {
+        for offset in [0, 1, SIZE - 2, SIZE - 1, SIZE] {
+            let mut rng = Mt19937::new(158);
+            for _ in 0..offset {
+                rng.next();
+            }
+            let mut scalar = rng.clone();
+            let mut data: Vec<_> = (0..4097).map(|i| (i % 19) as f64 / 18.).collect();
+            let expected: Vec<_> = data
+                .iter()
+                .map(|&p| f64::from(scalar.uniform() < p))
+                .collect();
+            for batch in data.chunks_mut(311) {
+                rng.sample_bits(batch);
+            }
+            assert_eq!(data, expected);
+            assert_eq!(rng.uniform(), scalar.uniform());
+        }
+    }
     #[test]
     fn numpy_permutation_fixture() {
         assert_eq!(

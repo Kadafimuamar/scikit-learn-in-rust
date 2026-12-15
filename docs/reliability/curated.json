@@ -21,6 +21,69 @@
     },
     {
       "module": "cluster",
+      "name": "AgglomerativeClustering",
+      "tests": ["tests/hierarchy.rs", "tests/test_hierarchy.py", "benchmarks/tests/sparse_distance_reference.rs", "benchmarks/tests/geometry_reference.rs"],
+      "theorems": [
+        {
+          "name": "sparse_distance_fold",
+          "path": "proofs/Neighbors.lean",
+          "scope": "If a pair of zeros leaves the accumulator unchanged, skipping jointly absent coordinates preserves the full ordered reduction."
+        },
+        {
+          "name": "minkowski_units",
+          "path": "proofs/Neighbors.lean",
+          "scope": "A common scale on gap magnitudes factors out of an exact sum of integer powers. Fractional powers and rounding are checked numerically."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference sparse_distance_reference",
+          "date": "2026-12-16",
+          "options": "Euclidean single, complete, average and Ward linkage. Compare all merges, heights (relative tolerance 1e-11 after unit conversion) and 11-cluster labels. Rust uses CSR at scales 1, 1e200 and 1e-200; the dense reference uses scale 1.",
+          "report": "docs/reliability/runs/sparse-distances-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "sparse_merge_heights_in_safe_units",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference geometry_reference",
+          "date": "2026-12-16",
+          "options": "Average linkage with Minkowski powers 1, 1.5, 3 and 7. Compare 255 merges, heights within 1e-11 relative error after unit conversion and seven-cluster labels. Rust uses dense and CSR at scales 1, 1e-240 and 1e240; the reference precomputes distances at scale 1.",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "minkowski_average_linkage_in_safe_units",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "cluster",
+      "name": "Birch",
+      "tests": ["tests/hierarchy.rs", "tests/test_hierarchy.py", "benchmarks/tests/continuation_reference.rs", "benchmarks/tests/continuation_reference/unsupervised.rs"],
+      "theorems": [
+        {
+          "name": "birch_radius",
+          "path": "proofs/Streaming.lean",
+          "scope": "With an exact mean, centered scatter times the row count equals the second-moment expression for the squared radius after clearing denominators."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "Change threshold and branching factor after 4 and 128 rows. Align all 3D leaf centers within 1e-11 and compare the cluster of each of 1,025 independent queries at all three boundaries.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "birch_split_settings_follow_the_parent",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "cluster",
       "name": "DBSCAN",
       "tests": ["tests/cluster.rs", "benchmarks/tests/sample_weight_reference.rs"],
       "theorems": [
@@ -61,6 +124,16 @@
           "status": "passed",
           "test": "frozen_lloyd_centers_and_later_distances",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference seed_reference",
+          "date": "2026-12-16",
+          "options": "Five clusters, six CSR features and a single k-means++ start. Compare centers (rtol 1e-11, atol 1e-12) and all 257 held-out labels at seeds 0, 1 and 2³²−1. Reject 2³², 2³²+1 and 2⁶⁴−1.",
+          "report": "docs/reliability/runs/seeds-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "kmeans_seed_boundaries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "source": [
@@ -68,6 +141,7 @@
       ],
       "tests": [
         "tests/cluster.rs",
+        "benchmarks/tests/seed_reference.rs",
         "benchmarks/tests/sensor_reference.rs"
       ],
       "theorems": [
@@ -168,12 +242,70 @@
     },
     {
       "module": "decomposition",
+      "name": "PCA",
+      "source": ["src/decomposition/projection.rs", "src/decomposition/projection/sparse.rs", "src/krylov.rs"],
+      "tests": ["tests/decompose.rs", "tests/test_decomposition.py", "benchmarks/tests/pca_reference.rs"],
+      "theorems": [
+        {
+          "name": "split_projection_center",
+          "path": "proofs/Streaming.lean",
+          "scope": "In exact arithmetic, subtracting selected means before projection and the remaining projected means afterwards centers every coordinate, including implicit zeros."
+        },
+        {
+          "name": "sparse_centered_energy",
+          "path": "proofs/Streaming.lean",
+          "scope": "The squared length about the training mean equals the mean’s squared length plus a sum of corrections that vanish at zero entries."
+        },
+        {
+          "name": "blank_note_error",
+          "path": "proofs/Streaming.lean",
+          "scope": "For the notebook’s line through (4, 0) and (0, 3), the squared distance from the origin is at least 144/25, with equality at the perpendicular foot. The identity clears denominators."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference pca_reference",
+          "date": "2026-12-16",
+          "options": "CSR handwritten digits, eight whitened components, seed 183. Compare means, singular values, unit axes, variances, ratios and residual noise with ARPACK at atol and rtol 1e-9. Check scores and inverse projections for 397 dense and CSR queries at atol 1e-8 and rtol 1e-9.",
+          "report": "docs/reliability/runs/pca-2026-12-16.txt",
+          "samples": 1400,
+          "status": "passed",
+          "test": "pca_sparse_whitened_digits",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference pca_reference",
+          "date": "2026-12-16",
+          "options": "CSR signals with 1,024 features, a shared offset, five components and 73 independent queries. Check model statistics, loadings, scores and inverse projections against ARPACK with relative tolerance 1e-9 and absolute tolerance 1e-9 for the model, 1e-8 for the queries.",
+          "report": "docs/reliability/runs/pca-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "pca_wide_sparse_signals",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "decomposition",
       "name": "IncrementalPCA",
       "tests": [
         "tests/decompose.rs",
+        "tests/test_decomposition.py",
+        "benchmarks/tests/continuation_reference.rs",
+        "benchmarks/tests/continuation_reference/unsupervised.rs",
         "benchmarks/tests/moment_reference.rs"
       ],
       "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "Five of 17 components. Toggle whitening on and off across shifted batches. Check axes within 1e-10, variances and 1,025 independent scores and reconstructions within 1e-9, including readouts before each update.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "incremental_whitening_is_a_readout_choice",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
         {
           "command": "cargo xtask reference moment_reference",
           "date": "2026-12-15",
@@ -190,6 +322,59 @@
           "name": "corrected_scatter",
           "path": "proofs/Streaming.lean",
           "scope": "The corrected sum of squared deviations is independent of the center in exact arithmetic. This applies to the feature moments, not the SVD."
+        }
+      ]
+    },
+    {
+      "module": "decomposition",
+      "name": "LatentDirichletAllocation",
+      "tests": ["tests/topics.rs", "tests/test_topics.py", "benchmarks/tests/continuation_reference.rs", "benchmarks/tests/continuation_reference/unsupervised.rs"],
+      "theorems": [
+        {
+          "name": "assignment_mass",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "Topic assignment numerators sum to the token count times their shared normalizer in exact arithmetic."
+        },
+        {
+          "name": "online_prior",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "An online blend preserves the shared prior while discounting the old excess counts."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "Four topics, 64 terms, three CSR batches. Change prior settings, seed, total samples, document iterations, batch size and learning decay. Compare learned priors, clock, topic weights within 1e-8 and mixtures for 1,025 held-out documents within 1e-9.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "online_topics_keep_priors_and_change_schedule",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "decomposition",
+      "name": "MiniBatchNMF",
+      "tests": ["tests/mini_batch_nmf.rs", "tests/test_nmf.py", "benchmarks/tests/continuation_reference.rs", "benchmarks/tests/continuation_reference/unsupervised.rs"],
+      "theorems": [
+        {
+          "name": "nmf_discount",
+          "path": "proofs/Coordinate.lean",
+          "scope": "After clearing the denominator, the change of a discounted ratio equals the batch denominator times the displacement of the batch ratio."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "Four components, 64 terms, three CSR batches. Change penalties and fresh-code steps while retaining the initial discount, loss and transform limit. Compare steps, dictionary and 1,025 held-out encodings within 1e-9.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "nmf_retains_discount_when_penalties_change",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
     },
@@ -273,15 +458,55 @@
       "benchmarks": [
         {
           "case": "adult-hist",
+          "revision": "b2ab6fd",
+          "report": "docs/reliability/runs/adult-hist-blocks.json"
+        },
+        {
+          "case": "adult-hist",
+          "revision": "a674098",
+          "report": "docs/reliability/runs/adult-hist-cdf.json"
+        },
+        {
+          "case": "adult-hist",
           "report": "docs/reliability/runs/adult-hist.json"
         }
       ],
       "checks": [
         {
           "command": "cargo xtask reference histogram_reference",
-          "date": "2026-12-14",
+          "date": "2026-12-16",
+          "options": "One masked class in three label spaces, four stages, two leaves, 4,097 independent queries per fit. Exact labels and probability shapes; relative error ≤ 1e-7, even for the masked class.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "zero_weight_labels_still_select_the_loss_and_probability_width",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "Three equally frequent classes, one with zero mass. Compare exact training cuts after the automatic stratified holdout, including randomized quota ties.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 10005,
+          "status": "passed",
+          "test": "stopping_partitions_precede_weighting_and_bin_sampling",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "One observed label, two iterations, one NaN. Compare classes, predictions and both probability columns with relative tolerance 1e-12.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "single_observed_label_uses_the_binary_link",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
           "options": "Two bins, one tree, min leaf 2, L2 2, rate 0.75; three queries including NaN.",
-          "report": "docs/reliability/runs/reference-2026-12-14.txt",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
           "samples": 6,
           "status": "passed",
           "test": "missing_bin_on_both_sides_of_a_cut",
@@ -290,10 +515,24 @@
       ],
       "module": "ensemble",
       "name": "HistGradientBoostingClassifier",
-      "tests": [
-        "benchmarks/tests/histogram_reference.rs"
-      ],
+      "source": ["src/ensemble/histogram.rs", "bindings/src/histogram.rs", "python/sklearn_rust/_histogram.py"],
+      "tests": ["tests/histogram_boosting.rs", "tests/test_histogram.py", "benchmarks/tests/histogram_reference.rs"],
       "theorems": [
+        {
+          "name": "histogram_masked_rows",
+          "path": "proofs/Baselines.lean",
+          "scope": "Zero weights leave an integer weighted sum unchanged while contributing to the row count."
+        },
+        {
+          "name": "histogram_cut_rank",
+          "path": "proofs/Baselines.lean",
+          "scope": "For positive integer rank numerator r and bin count b, (r−1)/b locates the first zero-based order statistic reaching r/b."
+        },
+        {
+          "name": "histogram_mask_walk",
+          "path": "proofs/Baselines.lean",
+          "scope": "Given the split decisions for 64 queries, each active bit reaches exactly the leaf selected by a single-row walk. Inactive bits reach no leaf."
+        },
         {
           "name": "histogram_newton_bound",
           "path": "proofs/Baselines.lean",
@@ -310,15 +549,75 @@
       "benchmarks": [
         {
           "case": "bike-hist",
+          "revision": "b2ab6fd",
+          "report": "docs/reliability/runs/bike-hist-blocks.json"
+        },
+        {
+          "case": "bike-hist",
+          "revision": "a674098",
+          "report": "docs/reliability/runs/bike-hist-cdf.json"
+        },
+        {
+          "case": "bike-hist",
           "report": "docs/reliability/runs/bike-hist.json"
         }
       ],
       "checks": [
         {
           "command": "cargo xtask reference histogram_reference",
-          "date": "2026-12-14",
+          "date": "2026-12-16",
+          "options": "Eight bins, seed 196. Exact cuts for two features with omitted, unit or unequal weights at 200,001 rows; also 222,224 rows with a 10% validation split.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 200001,
+          "status": "passed",
+          "test": "capped_training_draw_uses_weights_once_and_shares_rows_across_columns",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "One zero-weight row makes a two-by-two split possible. Check four queries, including equality and a missing value, within 1e-12.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "zero_weight_rows_count_toward_min_samples_leaf_but_not_bin_cuts",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "Three bins on values 0–7, three weighting policies. Compare exact cut positions and five query predictions within 1e-6.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "three_bins_route_queries_between_distinct_training_values",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "Exact training cut positions after the automatic randomized regression holdout; seed 196, 64 bins, unequal and zero weights.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 10005,
+          "status": "passed",
+          "test": "stopping_partitions_precede_weighting_and_bin_sampling",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
+          "options": "Both infinities, 1e300 upper cut limit, NaNs and undefined interpolations. Compare usable cuts and 84 query predictions over 12 fits within 1e-12.",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "infinities_are_observed_and_only_missing_splits_use_positive_infinity",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference histogram_reference",
+          "date": "2026-12-16",
           "options": "Two bins, one tree, min leaf 2, L2 2, rate 0.75; three queries including NaN.",
-          "report": "docs/reliability/runs/reference-2026-12-14.txt",
+          "report": "docs/reliability/runs/histogram-2026-12-16.txt",
           "samples": 6,
           "status": "passed",
           "test": "missing_bin_on_both_sides_of_a_cut",
@@ -327,10 +626,24 @@
       ],
       "module": "ensemble",
       "name": "HistGradientBoostingRegressor",
-      "tests": [
-        "benchmarks/tests/histogram_reference.rs"
-      ],
+      "source": ["src/ensemble/histogram.rs", "bindings/src/histogram.rs", "python/sklearn_rust/_histogram.py"],
+      "tests": ["tests/histogram_boosting.rs", "tests/test_histogram.py", "benchmarks/tests/histogram_reference.rs"],
       "theorems": [
+        {
+          "name": "histogram_masked_rows",
+          "path": "proofs/Baselines.lean",
+          "scope": "Zero weights leave an integer weighted sum unchanged while contributing to the row count."
+        },
+        {
+          "name": "histogram_cut_rank",
+          "path": "proofs/Baselines.lean",
+          "scope": "For positive integer rank numerator r and bin count b, (r−1)/b locates the first zero-based order statistic reaching r/b."
+        },
+        {
+          "name": "histogram_mask_walk",
+          "path": "proofs/Baselines.lean",
+          "scope": "Given the split decisions for 64 queries, each active bit reaches exactly the leaf selected by a single-row walk. Inactive bits reach no leaf."
+        },
         {
           "name": "histogram_newton_bound",
           "path": "proofs/Baselines.lean",
@@ -505,12 +818,76 @@
           "status": "passed",
           "test": "voting_classifier_hard_tie_and_weighted_soft",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference ensemble_meta_reference",
+          "date": "2026-12-16",
+          "options": "Four classes, tree and prior, five signed or zero weight pairs on 4,097 queries. Check unweighted class indices and probability blocks, row-local hard winners and soft predictions or zero-total errors.",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "signed_voting_transforms_and_row_local_winners",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "ensemble",
       "name": "VotingClassifier",
-      "tests": [
-        "benchmarks/tests/ensemble_meta_reference.rs"
+      "tests": ["benchmarks/tests/ensemble_meta_reference.rs", "tests/test_voting.py"],
+      "theorems": [
+        {
+          "name": "signed_vote_winner",
+          "path": "proofs/Baselines.lean",
+          "scope": "For integer weight units, a winner among visited bins beats or ties every eligible bin if its score is positive, it is the first zero, or all bins were visited. Ties favor the lowest index."
+        }
+      ]
+    },
+    {
+      "module": "ensemble",
+      "name": "VotingRegressor",
+      "tests": ["benchmarks/tests/ensemble_meta_reference.rs", "tests/compose.rs", "tests/test_voting.py"],
+      "theorems": [
+        {
+          "name": "voting_shift",
+          "path": "proofs/Baselines.lean",
+          "scope": "Adding a constant to each prediction adds that constant times the signed weight sum to the numerator of the weighted average."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference ensemble_meta_reference",
+          "date": "2026-12-16",
+          "options": "Ridge and a training mean with weights 2 and −1. Both unweighted columns and the final prediction on 4,097 queries, absolute tolerance 1e-11.",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "signed_regression_columns_precede_weighting",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "feature_extraction",
+      "name": "DictVectorizer",
+      "source": ["src/feature_extraction.rs", "bindings/src/features.rs", "python/sklearn_rust/feature_extraction.py"],
+      "tests": ["tests/features.rs", "tests/test_text.py", "benchmarks/tests/dictionary_reference.rs"],
+      "theorems": [
+        {
+          "name": "dictionary_known_entries",
+          "path": "proofs/Baselines.lean",
+          "scope": "When column names invert the training index, decoding stored entries recovers exactly the known key-value pairs in order. Values can include zero."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference dictionary_reference",
+          "date": "2026-12-16",
+          "options": "Sorted numeric dictionaries, 32,769 names. Compare the vocabulary, 16,386 CSR offsets, 16,384 column indices and every stored value bit for bit across 16,385 queries, including negative zeros, empty records and unknown sensors.",
+          "report": "docs/reliability/runs/dictionary-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "dictionary_preserves_known_entries_including_signed_zero",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
       ]
     },
     {
@@ -580,12 +957,46 @@
           "status": "passed",
           "test": "rfecv_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-16",
+          "options": "Five stratified folds on two ordered classes. Check all logistic regression accuracies and the final ranking.",
+          "report": "docs/reliability/runs/selector-folds-2026-12-16.txt",
+          "samples": 20,
+          "status": "passed",
+          "test": "rfecv_ordered_classes",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-16",
+          "options": "Four day blocks, Ridge alpha 1. Check all scores and ranks at steps 1 and 2 for four sensor reversals including 2.31 and 2.32.",
+          "report": "docs/reliability/runs/selector-folds-2026-12-16.txt",
+          "samples": 32,
+          "status": "passed",
+          "test": "rfecv_step_paths",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
       "name": "RFECV",
       "tests": [
+        "tests/selectors.rs",
+        "tests/test_feature_selection.py",
         "benchmarks/tests/selectors_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "stratified_quota",
+          "path": "proofs/Baselines.lean",
+          "scope": "Adding a class at the previous round-robin offset gives each fold exactly its ordinary KFold capacity."
+        },
+        {
+          "name": "rfecv_skipped_width",
+          "path": "proofs/Baselines.lean",
+          "scope": "For the notebook's three specified residuals at alpha 1, the extra squared error from skipping width two is the smaller of the two omission penalties."
+        }
       ]
     },
     {
@@ -797,12 +1208,30 @@
           "status": "passed",
           "test": "sequential_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-16",
+          "options": "Five stratified folds on two ordered classes. Compare forward and backward logistic regression selection of one and two features.",
+          "report": "docs/reliability/runs/selector-folds-2026-12-16.txt",
+          "samples": 20,
+          "status": "passed",
+          "test": "sequential_ordered_classes",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
       "name": "SequentialFeatureSelector",
       "tests": [
+        "tests/selectors.rs",
         "benchmarks/tests/selectors_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "stratified_quota",
+          "path": "proofs/Baselines.lean",
+          "scope": "Adding a class at the previous round-robin offset gives each fold exactly its ordinary KFold capacity."
+        }
       ]
     },
     {
@@ -995,12 +1424,18 @@
     {
       "module": "gaussian_process",
       "name": "GaussianProcessClassifier",
-      "tests": ["benchmarks/tests/gp_reference.rs"],
+      "source": ["src/gaussian_process/classifier.rs", "bindings/src/gaussian_process.rs", "python/sklearn_rust/gaussian_process.py"],
+      "tests": ["tests/test_gaussian_process.py", "benchmarks/tests/gp_reference.rs"],
       "theorems": [
         {
           "name": "laplace_newton_row",
           "path": "proofs/Kernels.lean",
           "scope": "Given the scaled linear solve, the coefficient update satisfies one row of the Newton equation. This does not establish convergence."
+        },
+        {
+          "name": "laplace_balanced_variance",
+          "path": "proofs/Kernels.lean",
+          "scope": "Given the scaled solve at a balanced binary site with a unit prior, the Laplace variance is 4/(n+4)."
         }
       ],
       "checks": [
@@ -1023,14 +1458,35 @@
           "status": "passed",
           "test": "multiclass_one_vs_rest",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference gp_reference",
+          "date": "2026-12-16",
+          "options": "Balanced labels at one site, 24, 72 and 256 rows. Compare latent variance at two sites with the analytic answer. For non-triangular reference factors verify reconstruction and use SciPy's lower solve. The raw 72- and 256-row variances were negative on macOS arm64.",
+          "report": "docs/reliability/runs/gp-targets-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "balanced_repeats_check_the_laplace_factor",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · SciPy 1.18.1 · CPython 3.12.16"
         }
       ]
     },
     {
       "module": "gaussian_process",
       "name": "GaussianProcessRegressor",
-      "tests": ["tests/gaussian_process.rs", "benchmarks/tests/gp_reference.rs"],
+      "source": ["src/gaussian_process.rs", "bindings/src/gaussian_process.rs", "python/sklearn_rust/gaussian_process.py"],
+      "tests": ["tests/gaussian_process.rs", "tests/test_gaussian_process.py", "benchmarks/tests/gp_reference.rs"],
       "theorems": [
+        {
+          "name": "gp_factor_energy",
+          "path": "proofs/Kernels.lean",
+          "scope": "Given L v = y and Lᵀ a = v, the quadratic penalty aᵀ y equals the squared length of v in exact arithmetic."
+        },
+        {
+          "name": "gp_repeat_variance",
+          "path": "proofs/Kernels.lean",
+          "scope": "Given the solve for n readings at one site with unit noise, the variance correction is n k² / (1 + n), after clearing the denominator."
+        },
         {
           "name": "gp_variance_square",
           "path": "proofs/Kernels.lean",
@@ -1056,6 +1512,26 @@
           "samples": 8,
           "status": "passed",
           "test": "optimized_rbf_regression",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference gp_reference",
+          "date": "2026-12-16",
+          "options": "Fixed ARD with amplitude and white noise, per-row alpha, three normalized targets including a constant. Check dual weights, 257 posterior means and standard deviations per target and 198,147 covariance entries (absolute tolerance 1e-10), likelihood (1e-9) and gradient (1e-8).",
+          "report": "docs/reliability/runs/gp-targets-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "shared_factor_multi_target_posterior",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference gp_reference",
+          "date": "2026-12-16",
+          "options": "Implicit regression kernel, alpha 0.025. Compare two log parameters, means and standard deviations on five held-out rows with default optimization (1e-5) and disabled optimization (1e-11).",
+          "report": "docs/reliability/runs/gp-default-2026-12-16.txt",
+          "samples": 9,
+          "status": "passed",
+          "test": "implicit_kernel_matches_explicit_optimizer_choice",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
@@ -1111,6 +1587,89 @@
     },
     {
       "module": "linear_model",
+      "name": "ElasticNet",
+      "tests": ["tests/linear.rs", "tests/multitask.rs", "tests/test_linear_model.py", "benchmarks/tests/coordinate_reference.rs"],
+      "theorems": [
+        {
+          "name": "centered_coordinate",
+          "path": "proofs/Coordinate.lean",
+          "scope": "Moving the origin before calculating a weighted mean leaves the centered coordinate unchanged in exact arithmetic, with denominators cleared."
+        },
+        {
+          "name": "coordinate_minimum",
+          "path": "proofs/Coordinate.lean",
+          "scope": "The soft-threshold optimality conditions minimize the one-coordinate objective with nonnegative curvature in integer units."
+        },
+        {
+          "name": "sparse_residual_update",
+          "path": "proofs/Coordinate.lean",
+          "scope": "The sum after a coordinate update is the old residual sum plus the coefficient change times the column sum."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference coordinate_reference",
+          "date": "2026-12-16",
+          "options": "Dense, offset 1e9, alpha 0.01, L1 ratio 0.5. Slopes stable within 1e-12 after shifting. Check 4,097 queries against scikit-learn within 32 representable steps at the offset.",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt",
+          "samples": 20000,
+          "status": "passed",
+          "test": "elastic_net_at_one_billion",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference coordinate_reference",
+          "date": "2026-12-16",
+          "options": "Dense, offset 1e12, alpha 0.01, L1 ratio 0.5. Slopes stable within 1e-12 after shifting. Check 4,097 queries against scikit-learn within 32 representable steps at the offset.",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt",
+          "samples": 2000,
+          "status": "passed",
+          "test": "elastic_net_at_one_trillion",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "linear_model",
+      "name": "Lasso",
+      "tests": ["tests/linear.rs", "tests/multitask.rs", "tests/test_linear_model.py", "benchmarks/tests/coordinate_reference.rs"],
+      "theorems": [
+        {
+          "name": "centered_coordinate",
+          "path": "proofs/Coordinate.lean",
+          "scope": "Moving the origin before calculating a weighted mean leaves the centered coordinate unchanged in exact arithmetic, with denominators cleared."
+        },
+        {
+          "name": "zero_below_threshold",
+          "path": "proofs/Coordinate.lean",
+          "scope": "A coordinate with absolute partial correlation no larger than the L1 threshold is minimized at zero, in integer units."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference coordinate_reference",
+          "date": "2026-12-16",
+          "options": "Dense, offset 1e9, alpha 0.01. Slopes stable within 1e-12 after shifting. Check 4,097 queries against scikit-learn within 32 representable steps at the offset.",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt",
+          "samples": 20000,
+          "status": "passed",
+          "test": "lasso_at_one_billion",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference coordinate_reference",
+          "date": "2026-12-16",
+          "options": "Dense, offset 1e12, alpha 0.01. Slopes stable within 1e-12 after shifting. Check 4,097 queries against scikit-learn within 32 representable steps at the offset.",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt",
+          "samples": 2000,
+          "status": "passed",
+          "test": "lasso_at_one_trillion",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "linear_model",
       "name": "LinearRegression",
       "source": [
         "src/linear_model/least_squares.rs",
@@ -1154,6 +1713,16 @@
           "status": "passed",
           "test": "logistic_stationarity_and_extreme_multinomial_tails",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference sample_weight_reference",
+          "date": "2026-12-16",
+          "options": "Three classes, one with no positive weights. No intercept, alpha 1024. Compare dense and CSR fits to scikit-learn on 4,097 queries, all labels exact and probabilities within 1e-7. Check a three-way tie at the origin.",
+          "report": "docs/reliability/runs/zero-class-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "logistic_zero_mass_class_keeps_its_softmax_column",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "linear_model",
@@ -1163,7 +1732,104 @@
       ],
       "tests": [
         "tests/classify.rs",
-        "benchmarks/tests/solver_reference.rs"
+        "tests/sample_weight_edges.rs",
+        "tests/test_linear_model.py",
+        "benchmarks/tests/solver_reference.rs",
+        "benchmarks/tests/sample_weight_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "masked_class",
+          "path": "proofs/Coordinate.lean",
+          "scope": "With exact nonnegative integer weights and fixed class scores, removing the terms for a zero-mass class preserves the loss or any one gradient sum."
+        }
+      ]
+    },
+    {
+      "module": "linear_model",
+      "name": "MultiTaskElasticNet",
+      "tests": ["tests/multitask.rs", "tests/test_multitask.py", "benchmarks/tests/coordinate_reference.rs"],
+      "theorems": [
+        {
+          "name": "block_minimum",
+          "path": "proofs/Coordinate.lean",
+          "scope": "The supporting inequality for a group norm gives the minimum of one block objective with nonnegative curvature, in integer units."
+        },
+        {
+          "name": "centered_coordinate",
+          "path": "proofs/Coordinate.lean",
+          "scope": "For each feature or response, a change of origin cancels after weighted centering in exact arithmetic."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference coordinate_reference",
+          "date": "2026-12-16",
+          "options": "Three responses, offsets ±1e12, alpha 0.05, L1 ratio 0.5. Compare dense and CSR with scikit-learn in local units. All slopes within 1e-9 and 6,153 predictions per layout within 0.004.",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt",
+          "samples": 16385,
+          "status": "passed",
+          "test": "weighted_joint_fit_matches_local_units_with_masked_sensor_gaps",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "linear_model",
+      "name": "MultiTaskLasso",
+      "tests": ["tests/multitask.rs", "tests/test_multitask.py", "benchmarks/tests/coordinate_reference.rs"],
+      "theorems": [
+        {
+          "name": "block_minimum",
+          "path": "proofs/Coordinate.lean",
+          "scope": "The supporting inequality for a group norm gives the minimum of one block objective with nonnegative curvature, in integer units."
+        },
+        {
+          "name": "centered_coordinate",
+          "path": "proofs/Coordinate.lean",
+          "scope": "For each feature or response, a change of origin cancels after weighted centering in exact arithmetic."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference coordinate_reference",
+          "date": "2026-12-16",
+          "options": "Three responses, offsets ±1e12, alpha 0.05. Compare dense and CSR with scikit-learn in local units. All slopes within 1e-9 and 6,153 predictions per layout within 0.004.",
+          "report": "docs/reliability/runs/coordinate-2026-12-16.txt",
+          "samples": 16385,
+          "status": "passed",
+          "test": "weighted_joint_fit_matches_local_units_with_masked_sensor_gaps",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "linear_model",
+      "name": "RANSACRegressor",
+      "tests": ["tests/ransac.rs", "tests/sample_weight_edges.rs", "tests/test_robust.py", "benchmarks/tests/sample_weight_reference.rs"],
+      "theorems": [
+        {
+          "name": "zero_mass_iff",
+          "path": "proofs/Kernels.lean",
+          "scope": "A subset of nonnegative integer weights has zero total precisely when every sampled weight is zero."
+        },
+        {
+          "name": "consensus_pruning",
+          "path": "proofs/Coordinate.lean",
+          "scope": "When even accepting all remaining rows cannot tie the best inlier count, terminating this scan cannot change the winner."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference sample_weight_reference",
+          "date": "2026-12-16",
+          "options": "Seed zero, one trial, threshold 0.25. Reject a draw with zero mass, accept a full draw with a single contributor and reject a final consensus containing only zero-weight rows.",
+          "report": "docs/reliability/runs/zero-class-2026-12-16.txt",
+          "samples": 16384,
+          "status": "passed",
+          "test": "ransac_weight_is_checked_on_each_draw_and_on_the_final_consensus",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
       ]
     },
     {
@@ -1335,6 +2001,16 @@
       ],
       "checks": [
         {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "Binary log loss, dense and CSR, five shuffled batches and checkpoint reloads. Change L1 and ElasticNet, rates, seeds and intercept updates. Move, pause and resume averaging. Check clocks, slopes, intercepts and 2,049 held-out probabilities within 1e-10 using the reference conventions.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "averaged_steps_across_reconfigured_batches_and_restarts",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
           "command": "cargo xtask reference solver_reference",
           "date": "2026-12-14",
           "options": "Unpenalized log loss, no intercept, rate 2, one ordered epoch.",
@@ -1398,6 +2074,8 @@
       "module": "linear_model",
       "name": "SGDClassifier",
       "tests": [
+        "benchmarks/tests/continuation_reference.rs",
+        "tests/test_stochastic.py",
         "benchmarks/tests/solver_reference.rs",
         "benchmarks/tests/stream_reference.rs",
         "benchmarks/tests/stream_reference/changes.rs",
@@ -1410,6 +2088,11 @@
         "tests/online_classifier_restart.rs"
       ],
       "theorems": [
+        {
+          "name": "lazy_truncation_gap",
+          "path": "proofs/Coordinate.lean",
+          "scope": "The difference between the reference and arithmetic slope sums is the pending scale times the signed L1 change."
+        },
         {
           "name": "signed_bucket",
           "path": "proofs/Coordinate.lean",
@@ -1478,11 +2161,23 @@
           "status": "passed",
           "test": "sgd_mixed_singletons_and_shuffled_batches",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "After 1,024 dense rows change nu, disable offset updates and stop averaging for 3,072 CSR rows. Check the frozen offset, slopes and 1,025 independent decision scores within 1e-10.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "one_class_freezes_offset_then_promotes_average",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "linear_model",
       "name": "SGDOneClassSVM",
       "tests": [
+        "benchmarks/tests/continuation_reference.rs",
+        "tests/test_stochastic.py",
         "benchmarks/tests/solver_reference.rs"
       ]
     },
@@ -1494,6 +2189,16 @@
         }
       ],
       "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "Squared loss, dense and CSR, five shuffled batches. Reload between updates; vary rates, seeds and L1 fraction, freeze and resume the intercept, move and pause averaging. Compare clocks, coefficients and 2,049 independent predictions within 1e-10.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "averaged_steps_across_reconfigured_batches_and_restarts",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
         {
           "command": "cargo xtask reference solver_reference",
           "date": "2026-12-14",
@@ -1548,6 +2253,8 @@
       "module": "linear_model",
       "name": "SGDRegressor",
       "tests": [
+        "benchmarks/tests/continuation_reference.rs",
+        "tests/test_stochastic.py",
         "benchmarks/tests/alarm_replay.rs",
         "benchmarks/tests/solver_reference.rs",
         "benchmarks/tests/stream_reference.rs",
@@ -1561,6 +2268,11 @@
         "tests/stochastic.rs"
       ],
       "theorems": [
+        {
+          "name": "lazy_truncation_gap",
+          "path": "proofs/Coordinate.lean",
+          "scope": "Correcting the lazy sum for the gradient alone also charges the signed shrinkage to each pending scale."
+        },
         {
           "name": "rating_residual",
           "path": "proofs/Baselines.lean",
@@ -1740,6 +2452,78 @@
           "name": "row_step_at",
           "path": "proofs/Streaming.lean",
           "scope": "With a fixed step and unique column indices, updating coordinates in order gives the same values as reading each original coefficient."
+        }
+      ]
+    },
+    {
+      "module": "linear_model",
+      "name": "TheilSenRegressor",
+      "source": ["src/linear_model/robust.rs"],
+      "tests": ["tests/linear.rs", "tests/test_robust.py", "benchmarks/tests/seed_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference seed_reference",
+          "date": "2026-12-16",
+          "options": "Six features, outliers every eleventh row, 129 subsets of 12 rows sampled by NumPy-compatible permutations. Compare 257 held-out predictions at seeds 0, 1 and 2³²−1 (atol and rtol 1e-10). Reject 2³², 2³²+1 and 2⁶⁴−1.",
+          "report": "docs/reliability/runs/seeds-2026-12-16.txt",
+          "samples": 4096,
+          "status": "passed",
+          "test": "theil_sen_permutation_seed_boundaries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "manifold",
+      "name": "TSNE",
+      "tests": ["tests/tsne.rs", "tests/test_tsne.py", "benchmarks/tests/geometry_reference.rs"],
+      "theorems": [
+        {
+          "name": "sparse_distance_fold",
+          "path": "proofs/Neighbors.lean",
+          "scope": "Skipping jointly absent coordinates preserves the ordered distance fold when two zeros leave the accumulator unchanged."
+        },
+        {
+          "name": "tsne_pair_balance",
+          "path": "proofs/Kernels.lean",
+          "scope": "After symmetrization, one pair produces equal and opposite forces in exact arithmetic."
+        },
+        {
+          "name": "barnes_hut_center",
+          "path": "proofs/Kernels.lean",
+          "scope": "For a common interaction weight, the group force equals the force at its center times its size. This does not bound tree approximation error."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference geometry_reference",
+          "date": "2026-12-16",
+          "options": "Perplexity 12: exact and Barnes–Hut (37 neighbors). Identical dense and CSR probabilities; compare all pairs with the reference binary search at atol 2e-8 and rtol 1e-5.",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "tsne_sparse_and_exact_affinities",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference geometry_reference",
+          "date": "2026-12-16",
+          "options": "First 512 digits, CSR, Barnes–Hut, random start, seed 163, perplexity 20, 500 iteration limit. Check learning rate and reference-scored trustworthiness at ten neighbors above 0.95 and at most 0.03 below the independent fit.",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "tsne_sparse_digit_neighborhoods",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference geometry_reference",
+          "date": "2026-12-16",
+          "options": "First 512 digits in CSR, Barnes–Hut, centered PCA start, seed 163, perplexity 20, 500 iteration limit. Require the reference learning rate, trustworthiness at ten neighbors above 0.95 and at most 0.03 below the independent fit.",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "tsne_sparse_pca_start",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
     },
@@ -1944,11 +2728,22 @@
           "status": "passed",
           "test": "independent_class_spaces_and_probabilities",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference multi_reference",
+          "date": "2026-12-16",
+          "options": "Separate VarianceThreshold and RidgeClassifier fits per output. Compare two-, three- and four-class label spaces and all 12,291 held-out labels exactly.",
+          "report": "docs/reliability/runs/classifier-pipeline-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "classifier_pipeline_preserves_per_output_labels",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "multioutput",
       "name": "MultiOutputClassifier",
       "tests": [
+        "tests/classifier_pipeline.rs",
         "benchmarks/tests/multi_reference.rs"
       ]
     },
@@ -2000,6 +2795,118 @@
       "name": "RegressorChain",
       "tests": [
         "benchmarks/tests/multi_reference.rs"
+      ]
+    },
+    {
+      "module": "naive_bayes",
+      "name": "BernoulliNB",
+      "tests": ["benchmarks/tests/declared_classes_reference.rs", "benchmarks/tests/continuation_reference.rs", "tests/discrete.rs", "tests/test_text.py"],
+      "theorems": [
+        {
+          "name": "retained_hits",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "Raising a cutoff preserves exactly the early hits above the old cutoff and at or below the new one that a replay would lose."
+        },
+        {
+          "name": "declared_class_counts",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "Sorted permutations of the same declaration give identical class count vectors for two batches or their concatenation."
+        },
+        {
+          "name": "sparse_bernoulli",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "An absent-term baseline with corrections for present terms recovers the full Bernoulli likelihood after clearing denominators."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "Two CSR batches of 16,384 documents and 4,096 terms. Raise the cutoff to 1.5, set smoothing to 0.25 and use uniform priors. Compare counts exactly, log tables within 1e-12, and 4,097 labels and probabilities within 1e-10.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "sparse_counts_survive_new_cutoffs_and_smoothing",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference declared_classes_reference",
+          "date": "2026-12-16",
+          "options": "Declare 41, 7, 12 before two batches; only the second contains 12. Compare counts after each batch, check 4,097 predictions and probabilities within 1e-12, and reject duplicate class IDs.",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt",
+          "samples": 16384,
+          "status": "passed",
+          "test": "shuffled_declarations_keep_counts_and_probability_columns",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "naive_bayes",
+      "name": "CategoricalNB",
+      "tests": ["benchmarks/tests/declared_classes_reference.rs", "benchmarks/tests/continuation_reference.rs", "tests/discrete.rs", "tests/test_text.py"],
+      "theorems": [
+        {
+          "name": "declared_class_counts",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "Sorted declarations align per-class counts even when a category-bearing row belongs to a class first seen in the second batch."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "Five columns. Reduce the observed vocabulary from 24 codes to seven; set the minimum to ten and smoothing to 0.125. Check the latest widths separately from retained codes and compare 1,025 probability vectors within 1e-12.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 8192,
+          "status": "passed",
+          "test": "categorical_widths_keep_earlier_codes",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference declared_classes_reference",
+          "date": "2026-12-16",
+          "options": "Eight features with four codes each. Check the sorted order of three declared classes, counts after both batches, duplicate rejection, and labels and probabilities on 4,097 queries within 1e-12.",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt",
+          "samples": 16384,
+          "status": "passed",
+          "test": "shuffled_declarations_keep_counts_and_probability_columns",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "naive_bayes",
+      "name": "ComplementNB",
+      "tests": ["benchmarks/tests/declared_classes_reference.rs", "benchmarks/tests/continuation_reference.rs", "tests/discrete.rs", "tests/test_text.py"],
+      "theorems": [
+        {
+          "name": "declared_class_counts",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "Class counts add in sorted order independently of the order used to declare the classes."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "CSR fractional counts, 4,096 terms. Enable normalized complement weights and change smoothing to 0.25. Compare counts exactly, log tables within 1e-12, and 4,097 independent labels and probabilities within 1e-10.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "sparse_counts_survive_new_cutoffs_and_smoothing",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference declared_classes_reference",
+          "date": "2026-12-16",
+          "options": "Default complement weights, two batches of 8,192 count vectors. Compare classes and counts, reject duplicates and check 4,097 labels and all three probability columns within 1e-12.",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt",
+          "samples": 16384,
+          "status": "passed",
+          "test": "shuffled_declarations_keep_counts_and_probability_columns",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
       ]
     },
     {
@@ -2084,6 +2991,45 @@
           "samples": 977,
           "status": "passed",
           "test": "recorded_forecasts_and_delayed_updates",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "naive_bayes",
+      "name": "MultinomialNB",
+      "tests": ["benchmarks/tests/declared_classes_reference.rs", "benchmarks/tests/continuation_reference.rs", "tests/discrete.rs", "tests/test_text.py"],
+      "theorems": [
+        {
+          "name": "declared_class_counts",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "Two batches give the same counts as concatenated labels when the two class declarations are permutations."
+        },
+        {
+          "name": "smoothed_total",
+          "path": "proofs/NaiveBayes.lean",
+          "scope": "Adding the same pseudocount to each feature increases the denominator by the pseudocount times the vocabulary size."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference continuation_reference",
+          "date": "2026-12-16",
+          "options": "CSR fractional counts, 4,096 terms. Switch to uniform priors and smoothing 0.25 after the first half. Compare counts exactly, log tables within 1e-12, and 4,097 independent labels and probabilities within 1e-10.",
+          "report": "docs/reliability/runs/continuation-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "sparse_counts_survive_new_cutoffs_and_smoothing",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference declared_classes_reference",
+          "date": "2026-12-16",
+          "options": "Unsorted class declaration, one class absent from the first batch. Compare updated counts, reject duplicates, check 4,097 predictions and probabilities within 1e-12.",
+          "report": "docs/reliability/runs/class-order-2026-12-16.txt",
+          "samples": 16384,
+          "status": "passed",
+          "test": "shuffled_declarations_keep_counts_and_probability_columns",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
@@ -2187,11 +3133,30 @@
           "status": "passed",
           "test": "rbm_fit_and_partial_fit_match_upstream",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rbm_reference",
+          "date": "2026-12-16",
+          "options": "Two epochs of 64-row CSR batches ending in three rows, 127 visible bits and 17 hidden units. Compare parameters, persistent chain, 2,049 independent activation vectors and one-bit pseudo-likelihoods within 1e-10.",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt",
+          "samples": 8195,
+          "status": "passed",
+          "test": "sparse_rbm_matches_chain_and_one_bit_scores",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "neural_network",
       "name": "BernoulliRBM",
+      "source": ["src/neural_network.rs", "src/neural_network/rbm.rs", "bindings/src/rbm.rs"],
+      "theorems": [
+        {
+          "name": "rbm_flip_logit",
+          "path": "proofs/Streaming.lean",
+          "scope": "Flipping a single visible bit changes each hidden logit by the corresponding weight times one minus twice the old bit. Exact arithmetic only."
+        }
+      ],
       "tests": [
+        "tests/test_neural_network.py",
         "benchmarks/tests/rbm_reference.rs"
       ]
     },
@@ -2278,14 +3243,26 @@
           "status": "passed",
           "test": "mlp_stops_after_n_iter_no_change_is_exceeded",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rbm_reference",
+          "date": "2026-12-16",
+          "options": "Weighted CSR, two tanh layers, one binary logit, Adam and a stratified 20% holdout. Check training clock, five losses and validation scores and 1,025 independent probability vectors after restoring the best layers within 1e-10.",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt",
+          "samples": 4099,
+          "status": "passed",
+          "test": "mlp_weighted_adam_and_nesterov_with_held_out_queries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "neural_network",
       "name": "MLPClassifier",
       "source": [
+        "bindings/src/mlp.rs",
         "src/neural_network.rs"
       ],
       "tests": [
+        "tests/test_neural_network.py",
         "tests/mlp.rs",
         "benchmarks/tests/rbm_reference.rs"
       ],
@@ -2358,18 +3335,35 @@
           "status": "passed",
           "test": "mlp_flat_loss_at_zero_tolerance_runs_every_epoch",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rbm_reference",
+          "date": "2026-12-16",
+          "options": "Weighted CSR with 23 features, 11 and 5 tanh units, Nesterov momentum 0.8, rate 0.008. Compare all five losses and 1,025 independent predictions within 1e-10.",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt",
+          "samples": 4099,
+          "status": "passed",
+          "test": "mlp_weighted_adam_and_nesterov_with_held_out_queries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "neural_network",
       "name": "MLPRegressor",
       "source": [
+        "bindings/src/mlp.rs",
         "src/neural_network.rs"
       ],
       "tests": [
+        "tests/test_neural_network.py",
         "tests/mlp.rs",
         "benchmarks/tests/rbm_reference.rs"
       ],
       "theorems": [
+        {
+          "name": "mlp_nesterov_restart",
+          "path": "proofs/Streaming.lean",
+          "scope": "For equal starting weights and gradients, retained velocity contributes momentum squared times the old velocity to the next Nesterov step, after clearing denominators."
+        },
         {
           "name": "mlp_epoch_weighting",
           "path": "proofs/Streaming.lean",
@@ -2427,14 +3421,51 @@
           "status": "passed",
           "test": "target_scaled_pipeline_keeps_training_units_per_output",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference multi_reference",
+          "date": "2026-12-16",
+          "options": "Dense classifier pipeline nested inside MultiOutputClassifier. Check each learned mask and all three label columns on 4,097 new rows where a previously constant sensor varies.",
+          "report": "docs/reliability/runs/classifier-pipeline-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "classifier_pipeline_preserves_per_output_labels",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "pipeline",
       "name": "Pipeline",
+      "source": ["src/pipeline.rs", "src/pipeline/classification.rs"],
       "tests": [
+        "tests/classifier_pipeline.rs",
         "tests/composition.rs",
         "benchmarks/tests/multi_reference.rs",
         "benchmarks/tests/selection_reference.rs"
+      ]
+    },
+    {
+      "module": "preprocessing",
+      "name": "OrdinalEncoder",
+      "source": ["src/preprocessing/categorical.rs", "bindings/src/encoders.rs"],
+      "tests": ["tests/encoding.rs", "tests/test_ordinal.py", "benchmarks/tests/ordinal_reference.rs"],
+      "theorems": [
+        {
+          "name": "ordinal_roundtrip",
+          "path": "proofs/Baselines.lean",
+          "scope": "For a learned missing position and reserved exact integer or NaN tokens, ordinary indices survive. Missing and unknown both round-trip exactly when the unknown token differs from the missing token and the restored position."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference ordinal_reference",
+          "date": "2026-12-16",
+          "options": "Eight features, one entirely missing. Six missing/unknown code pairs including shared codes and a restored-index collision. Compare vocabularies, 4,097 held-out rows and their inverse values exactly, including NaNs and unknowns. Reject unseen NaN by default.",
+          "report": "docs/reliability/runs/ordinal-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "observed_missing_and_unknown_are_feature_local",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
       ]
     },
     {
@@ -2594,6 +3625,64 @@
           "name": "corrected_scatter",
           "path": "proofs/Streaming.lean",
           "scope": "For an arbitrary finite list of integers, subtracting the residual correction yields a scatter independent of the chosen center, after clearing the denominator."
+        }
+      ]
+    },
+    {
+      "module": "semi_supervised",
+      "name": "LabelPropagation",
+      "tests": ["tests/semi_supervised.rs", "tests/test_semi_supervised.py", "benchmarks/tests/sparse_distance_reference.rs"],
+      "theorems": [
+        {
+          "name": "cutoff_safe",
+          "path": "proofs/Neighbors.lean",
+          "scope": "With k earlier neighbors at or below the cutoff, a later row at or above that distance cannot enter the first k."
+        },
+        {
+          "name": "normalized_vote",
+          "path": "proofs/Neighbors.lean",
+          "scope": "The same positive divisor on every class vote cancels after normalization, with nonzero total mass."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference sparse_distance_reference",
+          "date": "2026-12-16",
+          "options": "11 neighbors, 128 known labels, three classes. Compare iterations, transduction and 257 query labels exactly; probabilities within 1e-11. Rust uses dense and CSR at scales 1, 1e200 and 1e-200; the dense reference uses scale 1.",
+          "report": "docs/reliability/runs/sparse-distances-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "sparse_label_propagation_in_safe_units",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "semi_supervised",
+      "name": "LabelSpreading",
+      "tests": ["tests/semi_supervised.rs", "tests/test_semi_supervised.py", "benchmarks/tests/sparse_distance_reference.rs"],
+      "theorems": [
+        {
+          "name": "sparse_distance_fold",
+          "path": "proofs/Neighbors.lean",
+          "scope": "Skipping only jointly absent coordinates preserves the left fold when two zeros are neutral."
+        },
+        {
+          "name": "soft_clamp_delta",
+          "path": "proofs/Neighbors.lean",
+          "scope": "With a common seed contribution, only the propagated difference survives a soft-clamping step in exact arithmetic."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference sparse_distance_reference",
+          "date": "2026-12-16",
+          "options": "11 neighbors, alpha 0.2, 128 known labels, three classes. Compare iterations, transduction and 257 query labels exactly; probabilities within 1e-11. Rust uses dense and CSR at scales 1, 1e200 and 1e-200; the dense reference uses scale 1.",
+          "report": "docs/reliability/runs/sparse-distances-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "sparse_label_spreading_in_safe_units",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
     },

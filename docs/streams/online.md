@@ -298,6 +298,71 @@ JSON round trip use `serde_json` with `float_roundtrip`. Preserve the
 future update and merge order. For a complete example with an unanswered
 prediction, see the [CSV exercise](README.md#will-the-next-reading-change).
 
+### What survives a change of settings?
+
+Imagine a rain gauge that sends one number per day. On the first wet
+day it sends 1, and on the first dry day 0. Count signals strictly above
+zero. The station has saved **one wet hit and no dry hits**. Can you
+tell whether the wet signal was 1 or 10 from those counts alone?
+
+Raise the cutoff to 2. The next wet and dry signals, 1 and 2, both miss.
+With half a hit and half a miss added per class, the chance of a hit is
+1.5/3 on wet days and 0.5/3 on dry days. Wet and dry days are equally
+common. A hit now gives a rain probability of **1.5/(1.5 + 0.5) = 75%**.
+If you still have the raw readings, you can instead replay all four at
+cutoff 2. Both classes then have zero hits and the forecast is **50%**.
+
+[Scrub the two forecasts](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/rain-rule.html) ·
+[Vary smoothing](https://dmoliveira.github.io/scikit-learn-in-rust/#models/rain-rule) ·
+[Lean: `retained_hits`](../../proofs/NaiveBayes.lean)
+
+In Python, change settings with `set_params` before the next `partial_fit`.
+In Rust, pass the new configuration to the fitted model's
+`partial_fit_with_config`. Which part of the calculation changes?
+
+| Model | What changes | What the model keeps |
+|---|---|---|
+| Discrete naive Bayes | The new smoothing value adds a pseudocount to each accumulated count when computing probabilities. A Bernoulli cutoff applies to new rows and queries. | The class and feature counts. `CategoricalNB` can report a smaller latest-batch `n_categories_` while still recognizing older codes. |
+| Birch | New root splits take the current radius and capacity. Children of other splits inherit their parent’s settings. | Existing nodes keep their own limits. |
+| IncrementalPCA | Choose whitening at readout with `transform_with_whitening` and `inverse_with_whitening`. | The learned axes and rank. Changing the rank requires a new fit. |
+| LatentDirichletAllocation | Batch size, estimated corpus size, learning schedule and document iteration limits. | The original priors, learned topics and random stream. |
+| MiniBatchNMF | Penalties, stopping tolerance and iterations for fresh codes. | The dictionary, rank, loss, initial discount and transform iteration limit. |
+| SGD | Penalty, rate, shuffle settings and whether to update the intercept. | The learning clock. Turning off intercept updates freezes the bias used by the solver; a running average can still move. |
+
+#### Which SGD average?
+
+Try two rows with `x = 1`, targets 4 and 3, no intercept, unit step size
+and L1 penalty 1. The first step goes to 4 and shrinks to 3. The second
+prediction is already 3, so its gradient is zero, but shrinkage still
+takes the slope to 2.
+
+* **Arithmetic mean:** Rust's `SgdPenalty::L1` gives (3 + 2)/2 = **2.5**.
+* **Lazy sum:** scikit-learn 1.10 corrects the pending sum for the gradient
+  but doesn't undo shrinkage on earlier pending terms. The last −1 also
+  affects the first term, giving (2 + 2)/2 = **2**. The Python bindings
+  and `SgdPenalty::ReferenceElasticNet(1.)` use this rule.
+
+The [Lean identity](../../proofs/Coordinate.lean) `lazy_truncation_gap`
+computes the difference in sums as pending scale × signed shrinkage.
+A separate binary classifier rule matters even with no penalty. With an
+all-zero row, squared loss, positive label and rate 0.5, two singleton
+updates move the native intercept to 0.5 and 0.75. The mean is **0.625**.
+Once an average is visible, the reference starts the next call with the
+previous call's *starting* intercept, yielding **0.5** instead. For that
+behavior in Rust, use `fit_with_reference_intercept` from the first call.
+
+Moving the one-based averaging start changes the divisor at the current
+sample clock. It cannot recover earlier individual steps. If averaging
+was initialized, pausing it updates the visible slopes. Resuming uses
+the saved standard and average intercepts, which did not move during the
+pause. A model initialized without averaging needs a new fit to enable it.
+PA-I skips zero-norm rows, so its averaging clock cannot be switched
+or restarted this way. The [checkpoint tests](../../tests/checkpoints.rs)
+exercise both sides of the start and rejected updates.
+
+Run `cargo xtask reference continuation_reference` for the
+[held-out comparisons](../../benchmarks/tests/continuation_reference.rs).
+
 ## 8. Reuse the probability output
 
 Suppose class 1 means the next observation will change. Keep the

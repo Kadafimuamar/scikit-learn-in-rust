@@ -1,5 +1,5 @@
 import {trees,corrections,mean,rate,mse} from "./forest-data.js";
-import {anchors,ridgeWeights,rings,axes,moons,diffusion,sigmoidFits,sigmoidChecks} from "./kernel-data.js";
+import {anchors,ridgeWeights,rings,axes,moons,diffusion,sigmoidFits,sigmoidChecks,sensorFits,sensorChecks} from "./kernel-data.js";
 import {sensors,probes} from "./imputation-data.js";
 import {checks,locations,posteriors} from "./uncertainty-data.js";
 import {rateChecks,rates} from "./rate-data.js";
@@ -13,9 +13,9 @@ import {atoms,pursuitFits,angleFits,readings,huberFits,stations,consensusFits} f
 import {planes,deletedFits,marginFits,logitFits,durationFits} from "./validation-data.js";
 import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits,batchChecks,batchFits} from "./online-data.js";
 import {noteFits,pickupFits,topicFits} from "./nonnegative-data.js";
-import {brushMarks,brushFits,thermalFits} from "./sparse-data.js";
+import {brushMarks,brushFits,thermalFits,noteChecks,centeredFits} from "./sparse-data.js";
 import {parcelFits,rainScale} from "./marginal-data.js";
-import {contourFits,gateCounts,reviews,cityMean,fdrFits,varianceChecks,varianceFits} from "./feature-data.js";
+import {contourFits,gateCounts,reviews,cityMean,fdrFits,varianceChecks,varianceFits,rfecvChecks} from "./feature-data.js";
 
 // Two-feature examples for the model lab. Surface coordinates are in [0,1]².
 const sq = (x,z,[a,b]) => (x-a)**2 + (z-b)**2;
@@ -807,6 +807,90 @@ function batchLoss(rate) {
   };
 }
 
+function rfecvStep(alpha) {
+  // The 24 training rows have orthogonal columns. The slope on C in
+  // training is −1/3 of its held-out slope before Ridge shrinkage.
+  const t=24/(24+alpha);
+  function probe(x,z) {
+    const b=1.2+1.6*x, d=3*z;
+    const dropB=(1-(1-t)**2)*b*b, keepC=((1+t/3)**2-1)*d*d;
+    return Math.min(dropB,keepC)/(9+b*b+d*d);
+  }
+  const dots=rfecvChecks.slice(0,2);
+  return {
+    probe,height:(x,z)=>probe(x,z)/.29,pitch:.68,dots,
+    pins:dots.map(([x,z])=>[x,z,`d=${3*z} · ${probe(x,z).toFixed(3)}`]),
+    readout:`R² lost at B = 2 · mild reversal: ${probe(.5,1/3).toFixed(3)} · strong: ${probe(.5,1).toFixed(3)}`
+  };
+}
+
+function blankNote(extra) {
+  const [[a,b],[u,v],score]=centeredFits[extra];
+  // The discarded direction is perpendicular to the retained unit axis.
+  const probe=(x,z)=>((4*x-a)*v-(3*z-b)*u)**2;
+  const dots=noteChecks.slice(0,4);
+  return {
+    probe,height:(x,z)=>probe(x,z)/12,pitch:.68,dots,
+    pins:dots.slice(0,2).map(([x,z],i)=>[x,z,`${i?"BOTH":"BLANK"} · ${fmt(probe(x,z))}`]),
+    readout:`Blank score ${score.toFixed(3)} · squared error ${fmt(probe(0,0))} · training mean (${fmt(a)}, ${fmt(b)})`
+  };
+}
+
+function repeatSensor(n) {
+  const [mean]=sensorFits[n-1];
+  // At a repeated site the weights sum to n/(1+n). The variance
+  // correction multiplies that sum by the squared RBF similarity.
+  const probe=(x,z)=>Math.sqrt(1-mean*Math.exp(-16*((x-.5)**2+(z-.5)**2)));
+  const dots=sensorChecks.slice(0,2);
+  return {
+    probe,height:probe,pitch:.77,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"AWAY":"HERE"} · ${probe(x,z).toFixed(3)}`]),
+    readout:`Signal at the sensor: ${mean.toFixed(3)} ± ${probe(.5,.5).toFixed(3)} · std two units away: ${probe(1,.5).toFixed(3)}`
+  };
+}
+
+function signedVotes(middle) {
+  const scores=(x,z)=>[4*x-2,middle,4*z-2];
+  const probe=(x,z)=>Math.max(...scores(x,z));
+  const winner=(x,z)=>scores(x,z).indexOf(probe(x,z));
+  const bin=(x,z)=>[7,12,41][winner(x,z)];
+  const dots=[[.25,0],[.125,.875]];
+  return {
+    probe,winner,height:(x,z)=>(probe(x,z)+2)/4,pitch:.71,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"Q":"P"} · BIN ${bin(x,z)}`]),
+    readout:`P (−1, −2) → bin ${bin(.25,0)} · Q (−1.5, +1.5) → bin ${bin(.125,.875)}`
+  };
+}
+
+function fourthRow(rate) {
+  // A row on the cut goes left. Only the two-by-two partition may split.
+  const probe=(query,position)=>position<=.5 ? 3 : 3+rate*(query<=.5 ? -3 : 6);
+  const dots=[[.25,.75],[.75,.75]];
+  return {
+    probe,height:(x,z)=>probe(x,z)/9,pitch:.66,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"RIGHT":"LEFT"} · ${fmt(probe(x,z))}`]),
+    readout:`No split: 3.00 · Two rows per leaf: ${fmt(probe(.25,.75))} and ${fmt(probe(.75,.75))}`
+  };
+}
+
+function rainRule(alpha) {
+  // Both classes have two observations and the same prior. The first
+  // wet day always contributes one hit, even when the cutoff moves.
+  const probe=(x,z)=>{
+    const cut=2.5*x, hit=3*z>cut;
+    const wet=1+Number(1>cut), dry=Number(2>cut);
+    const score=count=>(hit ? count : 2-count)+alpha;
+    return score(wet)/(score(wet)+score(dry));
+  };
+  const dots=[[.8,.92],[.8,.25]];
+  const pct=(x,z)=>(100*probe(x,z)).toFixed(1)+"%";
+  return {
+    probe,height:probe,pitch:.72,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"MISS":"HIT"} · ${pct(x,z)}`]),
+    readout:`At cutoff 2 · Rain after a hit: ${pct(...dots[0])} · after a miss: ${pct(...dots[1])}`
+  };
+}
+
 function varianceLayout(thousands) {
   const [center,variance,kept]=varianceFits[thousands/5-1];
   const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
@@ -1319,5 +1403,41 @@ export const models = [
     title:"Does the last reading matter more?",
     text:"A network learns one number from three readings. The axes vary the first and last readings from 1 to 5. The middle one stays at 3. Height is the second epoch’s loss. The first two readings share an update. The last gets its own. At a learning rate of 1, why do the two marked orders give equal losses?",
     label:"Learning rate",range:[.05,1,.05,.6]
+  },
+  {
+    id:"rfecv-step",name:"RFECV step size",build:rfecvStep,
+    title:"What does dropping two sensors at once cost?",
+    text:"Sensor A has strength 3. The axes vary B’s strength from 1.2 to 2.8 and C’s daily reversal from 0 to 3. Height is the validation R² lost when we drop two sensors at once and skip testing A with B. At the crest, keeping all three ties with keeping A alone. Change the ridge penalty to move that boundary.",
+    label:"Ridge penalty α",range:[1,24,1,1]
+  },
+  {
+    id:"blank-note",name:"PCA on sparse rows",build:blankNote,
+    title:"What does PCA put in a blank note?",
+    text:"One note says “sun” four times. Another says “rain” three times. The axes count those words in a new note. Height is the squared error after compressing it to one number and back. The trough follows the fitted line. Add training notes with neither word. Which corner gets closer to the trough?",
+    label:"Blank notes",range:[0,18,1,2]
+  },
+  {
+    id:"repeat-sensor",name:"Gaussian process uncertainty",build:repeatSensor,
+    title:"Where does a second reading help?",
+    text:"A sensor sits at the center. Each new measurement reads +1 with independent noise of variance one. Height is the standard deviation of the underlying signal. Both axes run from −2 to 2 in units of the RBF length scale. Find the number of readings that halves the height at the center. What happens near the edge?",
+    label:"Readings",range:[1,15,1,7]
+  },
+  {
+    id:"signed-votes",name:"Signed hard votes",build:signedVotes,
+    title:"Can a class win without a vote?",
+    text:"Two models pick bins 7 and 41. The axes vary their weights from −2 to +2. The flat region shows where bin 12 wins with a score of zero, even though neither chose it. Height is the highest score. Give 12 a vote of its own with the slider. At a tie, the smaller bin number wins.",
+    label:"Weight on bin 12",range:[-2,2,.25,0]
+  },
+  {
+    id:"fourth-row",name:"Histogram leaf counts",build:fourthRow,
+    title:"Can a row with zero weight unlock a split?",
+    text:"Two readings at 0 give 0, one at 1 gives 9. A fourth has weight zero. One axis moves that row from 0 to 1; the other moves the query. Height is the prediction after one tree. The flat half stays at 3. On the other half the fourth row is past 0.5, so each leaf has two rows. How does the learning rate change the step?",
+    label:"Learning rate",range:[.1,1,.1,.8]
+  },
+  {
+    id:"rain-rule",name:"Bernoulli naive Bayes",build:rainRule,
+    title:"Does a new cutoff rewrite yesterday?",
+    text:"A rain sensor reports 1 on a wet day and 0 on a dry day. Count signals above zero as hits. The next pair reads 1 and 2. One axis sets a new cutoff from 0 to 2.5 for that pair and the other gives a test signal from 0 to 3. Height is the probability of rain. Raise smoothing to pull both forecasts toward 50%.",
+    label:"Smoothing α",range:[.1,2,.1,.5]
   }
 ];

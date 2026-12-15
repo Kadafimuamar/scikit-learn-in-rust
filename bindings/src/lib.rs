@@ -27,10 +27,10 @@ mod features;
 #[cfg(feature = "full")]
 mod ferro_tree;
 mod forest;
-#[cfg(feature = "full")]
 mod gaussian_process;
 mod glm;
 mod hierarchy;
+mod histogram;
 mod isotonic;
 mod kernels;
 mod latent;
@@ -39,6 +39,7 @@ mod manifold;
 mod metrics;
 #[cfg(feature = "full")]
 mod mixture;
+mod mlp;
 mod modes;
 mod naive_bayes;
 mod neighbors;
@@ -46,6 +47,7 @@ mod neighbors;
 mod neural;
 mod nonnegative;
 mod random_projection;
+mod rbm;
 mod reachability;
 mod ridge;
 mod robust;
@@ -259,8 +261,25 @@ impl Density {
     }
 }
 
+/// The Python wrapper trains arbitrary members. Aggregate their integer
+/// predictions with the same signed, row-local vote as the Rust ensemble.
+#[pyfunction]
+fn hard_vote_indices<'py>(
+    py: Python<'py>,
+    predictions: PyReadonlyArray2<'_, usize>,
+    classes: usize,
+    weights: Vec<f64>,
+) -> PyResult<Bound<'py, PyArray1<usize>>> {
+    let votes = predictions.as_array().to_owned();
+    let indices = py
+        .detach(|| sklearn_rust::ensemble::hard_vote_indices(&votes, classes, &weights))
+        .map_err(invalid)?;
+    Ok(indices.into_pyarray(py))
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(hard_vote_indices, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::classification_score, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::regression_score, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::tweedie, m)?)?;
@@ -357,12 +376,18 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<tree::Branches>()?;
     m.add_class::<forest::Grove>()?;
     m.add_class::<boosting::Boost>()?;
+    m.add_class::<histogram::HistBoost>()?;
     m.add_function(wrap_pyfunction!(dbscan, m)?)?;
     m.add_class::<neighbors::NeighborIndex>()?;
     m.add_class::<neighbors::Nca>()?;
     m.add_class::<neighbors::ClassMeans>()?;
     m.add_class::<semi_supervised::Diffusion>()?;
     m.add_function(wrap_pyfunction!(semi_supervised::self_train, m)?)?;
+    m.add_class::<gaussian_process::GpKernel>()?;
+    m.add_class::<gaussian_process::GpRegression>()?;
+    m.add_class::<gaussian_process::GpClassification>()?;
+    m.add_class::<rbm::Rbm>()?;
+    m.add_class::<mlp::Mlp>()?;
     #[cfg(feature = "full")]
     {
         m.add_class::<svm::FerroSvc>()?;
@@ -374,13 +399,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_class::<svm::FerroOneClassSvm>()?;
         m.add_class::<mixture::FerroGmm>()?;
         m.add_class::<mixture::FerroBayesianGmm>()?;
-        m.add_class::<gaussian_process::FerroGpr>()?;
-        m.add_class::<gaussian_process::FerroGpc>()?;
         m.add_class::<neural::FerroMlpClassifier>()?;
         m.add_class::<neural::FerroMlpRegressor>()?;
         m.add_class::<neural::FerroRbm>()?;
-        m.add_class::<ferro_tree::FerroHistGbClassifier>()?;
-        m.add_class::<ferro_tree::FerroHistGbRegressor>()?;
         m.add_class::<ferro_tree::FerroIsolationForest>()?;
         m.add_class::<ferro_tree::FerroRandomTreesEmbedding>()?;
         m.add_class::<ferro_tree::FerroAdaBoostClassifier>()?;

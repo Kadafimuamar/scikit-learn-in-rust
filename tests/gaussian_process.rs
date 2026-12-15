@@ -410,6 +410,51 @@ fn two_targets_share_one_kernel() -> Result<()> {
 }
 
 #[test]
+fn each_covariance_uses_its_targets_original_units() -> Result<()> {
+    let x = array![[0.], [0.5], [1.], [1.5]];
+    let q = array![[-1.], [0.], [0.75]];
+    let y = array![[1., 2., 3.], [-1., 8., 3.], [1., 2., 3.], [-1., 8., 3.]];
+    let noise = array![0.4, 0.3, 0.2, 0.1];
+    let kernel = Kernel::rbf(0.5) + Kernel::white(0.125);
+    let config = GaussianProcessRegressor {
+        kernel: Some(kernel.clone()),
+        normalize_y: true,
+        optimize: false,
+        ..Default::default()
+    };
+    let fit = config.fit_targets(&x, &y, Some(&noise))?;
+    let mut gram = kernel.covariance(&x)?;
+    assert_eq!(gram.diag(), kernel.prior_variance(&x)?);
+    assert_eq!(kernel.matrix(&x, &x)?.diag(), Vector::ones(x.nrows()));
+    gram.diag_mut().scaled_add(1., &noise);
+    let l = fit.cholesky_factor();
+    assert!(l[[0, 1]] == 0. && l[[1, 0]] > 0.);
+    assert!((l.dot(&l.t()) - &gram).iter().all(|e| e.abs() < 1e-12));
+    assert_eq!(fit.training_inputs(), &x);
+    assert!(
+        (gram.dot(&fit.alpha) - fit.training_targets())
+            .iter()
+            .all(|e| e.abs() < 1e-12)
+    );
+    let (mean, cov) = fit.predict_cov_targets(&q)?;
+    let (same, std) = fit.predict_std_targets(&q)?;
+    assert_eq!(mean, same);
+    assert_eq!(cov.dim(), (3, 3, 3));
+    for ((i, j, t), &v) in cov.indexed_iter() {
+        assert!((v - cov[[i, j, 0]] * [1., 9., 1.][t]).abs() < 1e-12);
+        if i == j {
+            assert!((v - std[[i, t]].powi(2)).abs() < 1e-12);
+        }
+    }
+    let theta = [0., -1.];
+    assert_eq!(
+        fit.log_marginal_likelihood_value_at(&theta)?,
+        fit.log_marginal_likelihood_at(&theta)?.0
+    );
+    Ok(())
+}
+
+#[test]
 fn invalid_kernels_and_inputs_are_rejected() -> Result<()> {
     let x = array![[0.], [0.], [1.]];
     let y = array![1., 1., 0.];
@@ -430,9 +475,32 @@ fn invalid_kernels_and_inputs_are_rejected() -> Result<()> {
             .is_err()
     );
     assert!(model.fit(&x, &array![1., f64::NAN, 0.]).is_err());
-    // The default kernel is a fixed constant(1) * rbf(1), as in scikit-learn.
-    let fit = GaussianProcessRegressor::default().fit(&array![[0.], [1.]], &array![0., 1.])?;
-    assert_eq!(fit.kernel, (Kernel::constant(1.) * Kernel::rbf(1.)).fixed());
+    Ok(())
+}
+
+#[test]
+fn default_regression_optimizes_both_parameters_unless_disabled() -> Result<()> {
+    let (x, y) = sine();
+    let mut cfg = GaussianProcessRegressor {
+        alpha: 0.025,
+        optimize: false,
+        ..Default::default()
+    };
+    let initial = cfg.fit(&x, &y)?;
+    let unit = Kernel::constant(1.) * Kernel::rbf(1.);
+    assert_eq!(initial.kernel, unit);
+    cfg.optimize = true;
+    let learned = cfg.fit(&x, &y)?;
+    assert!(learned.log_marginal_likelihood > initial.log_marginal_likelihood);
+    assert!(learned.kernel.theta().iter().all(|p| p.abs() > 0.01));
+    cfg.kernel = Some(unit.fixed());
+    let fixed = cfg.fit(&x, &y)?;
+    assert_eq!(fixed.alpha, initial.alpha);
+    assert_eq!(
+        fixed.log_marginal_likelihood,
+        initial.log_marginal_likelihood
+    );
+    assert!(fixed.kernel.theta().is_empty());
     Ok(())
 }
 
@@ -509,6 +577,14 @@ fn seeded_restarts_reach_the_higher_of_two_likelihood_maxima() -> Result<()> {
     // Four restarts drawn as NumPy's RandomState(0) find the oscillation.
     model.n_restarts = 4;
     let best = model.fit(&x, &y)?;
+    // Replay just the winner with a fixed kernel. Selection must keep that
+    // start's factor, dual weights and evidence together.
+    model.kernel = Some(best.kernel.clone());
+    model.optimize = false;
+    let replay = model.fit(&x, &y)?;
+    assert_eq!(best.log_marginal_likelihood, replay.log_marginal_likelihood);
+    assert_eq!(best.alpha, replay.alpha);
+    assert_eq!(best.predict_cov(&q)?, replay.predict_cov(&q)?);
     close(
         best.kernel.theta(),
         &[

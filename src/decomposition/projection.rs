@@ -1,12 +1,17 @@
 use crate::{Axis, Matrix, Result, Vector, check, csr::Features};
 use nalgebra::DMatrix;
+use std::sync::OnceLock;
 
 mod incremental;
+mod sparse;
 mod truncated;
 pub use incremental::{IncrementalPCA, StreamingPCA};
 pub use truncated::TruncatedSVD;
 
-/// Dense principal component analysis using a full, centered SVD.
+/// Centered principal component analysis. Dense fitting uses a full SVD.
+/// CSR fitting applies the centered operator implicitly and computes only
+/// the leading axes. Its count must be strictly below both dimensions;
+/// `auto()` keeps one fewer than the smaller dimension on sparse input.
 ///
 /// ```
 /// use sklearn_rust::{array, decomposition::PCA};
@@ -20,6 +25,7 @@ pub use truncated::TruncatedSVD;
 pub struct PCA {
     rank: Rank,
     whiten: bool,
+    seed: u32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -39,7 +45,9 @@ pub struct Projection {
     explained_variance_ratio: Vector,
     noise_variance: f64,
     whiten: bool,
-    centered: bool,
+    // Uncentered SVD needs no shift. Dense-only callers never construct
+    // the sparse centering plan. An incremental refit replaces this state.
+    centering: Option<OnceLock<sparse::Centering>>,
 }
 
 // Request right vectors only. No n_samples × n_samples covariance matrix.
@@ -60,6 +68,11 @@ pub(crate) fn decompose(a: DMatrix<f64>) -> Result<(Vector, DMatrix<f64>)> {
 
 fn axes(vt: &DMatrix<f64>, k: usize) -> Matrix {
     let mut axes = Matrix::from_shape_fn((k, vt.ncols()), |(i, j)| vt[(i, j)]);
+    orient(&mut axes);
+    axes
+}
+
+fn orient(axes: &mut Matrix) {
     // Resolve sign ambiguity by making the first largest-magnitude loading positive.
     for mut row in axes.rows_mut() {
         let pivot = row
@@ -70,14 +83,13 @@ fn axes(vt: &DMatrix<f64>, k: usize) -> Matrix {
             row *= -1.;
         }
     }
-    axes
 }
 
 impl PCA {
     pub fn new(n_components: usize) -> Self {
         Self {
             rank: Rank::Count(n_components),
-            whiten: false,
+            ..Self::default()
         }
     }
     pub fn auto() -> Self {
@@ -87,7 +99,7 @@ impl PCA {
     pub fn with_variance_ratio(fraction: f64) -> Self {
         Self {
             rank: Rank::Fraction(fraction),
-            whiten: false,
+            ..Self::default()
         }
     }
     pub fn with_whiten(mut self, whiten: bool) -> Self {
@@ -95,12 +107,22 @@ impl PCA {
         self
     }
 
+    /// Seed the initial subspace in the iterative CSR solver.
+    pub fn with_seed(mut self, seed: u32) -> Self {
+        self.seed = seed;
+        self
+    }
+
     /// Accept a unit target for compatibility with the full catalog's unsupervised interface.
-    pub fn fit(&self, x: &Matrix, _: &()) -> Result<Projection> {
+    pub fn fit<'a>(&self, x: impl Into<Features<'a>>, _: &()) -> Result<Projection> {
         self.fit_matrix(x)
     }
 
-    pub fn fit_matrix(&self, x: &Matrix) -> Result<Projection> {
+    pub fn fit_matrix<'a>(&self, x: impl Into<Features<'a>>) -> Result<Projection> {
+        let x = match x.into() {
+            Features::Dense(x) => x,
+            Features::Sparse(x) => return self.fit_sparse(x),
+        };
         let (n, p) = x.dim();
         check(x, p)?;
         if n < 2 {
@@ -168,7 +190,7 @@ impl PCA {
             explained_variance,
             noise_variance,
             whiten: self.whiten,
-            centered: true,
+            centering: Some(OnceLock::new()),
         })
     }
 }
@@ -194,9 +216,18 @@ impl Projection {
         self.noise_variance
     }
 
-    /// Apply the projection to dense or compressed rows. Sparse inputs are
-    /// centered in the projected space to avoid materializing dense features.
+    /// Apply the projection to dense or compressed rows. Sparse centering
+    /// handles large offsets before projection without expanding input rows.
     pub fn transform<'a>(&self, x: impl Into<Features<'a>>) -> Result<Matrix> {
+        self.transform_with_whitening(x, self.whiten)
+    }
+
+    /// Choose the scale at readout time, without changing the learned basis.
+    pub fn transform_with_whitening<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        whiten: bool,
+    ) -> Result<Matrix> {
         let x = x.into();
         if x.shape().1 != self.components.ncols() {
             return Err("feature count mismatch");
@@ -204,34 +235,33 @@ impl Projection {
         let mut z = match x {
             Features::Dense(x) => {
                 check(x, self.components.ncols())?;
-                if self.centered {
+                if self.centering.is_some() {
                     (x - &self.mean).dot(&self.components.t())
                 } else {
                     x.dot(&self.components.t())
                 }
             }
-            Features::Sparse(x) => {
-                let mut z = x.dot_transposed(&self.components);
-                if self.centered {
-                    z -= &self.components.dot(&self.mean);
-                }
-                z
-            }
+            Features::Sparse(x) => sparse::project(self, x),
         };
-        if self.whiten {
+        if whiten {
             z /= &self.explained_variance.mapv(|v| v.sqrt().max(f64::EPSILON));
         }
         check(&z, self.components.nrows())?;
         Ok(z)
     }
     pub fn inverse_transform(&self, z: &Matrix) -> Result<Matrix> {
+        self.inverse_with_whitening(z, self.whiten)
+    }
+
+    /// Reconstruct scores produced by [`Self::transform_with_whitening`].
+    pub fn inverse_with_whitening(&self, z: &Matrix, whiten: bool) -> Result<Matrix> {
         check(z, self.components.nrows())?;
-        let mut x = if self.whiten {
+        let mut x = if whiten {
             (z * &self.explained_variance.mapv(f64::sqrt)).dot(&self.components)
         } else {
             z.dot(&self.components)
         };
-        if self.centered {
+        if self.centering.is_some() {
             x += &self.mean;
         }
         check(&x, self.components.ncols())?;

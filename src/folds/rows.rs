@@ -1,6 +1,6 @@
 //! Keep one dense split in flight for estimators taking owned-array references.
 use super::{Folds, validation_range};
-use crate::{Array1, Axis, Matrix, Result};
+use crate::{Array1, Axis, Labels, Matrix, Result};
 use ndarray::{Zip, concatenate, s};
 use std::ops::Range;
 
@@ -13,6 +13,37 @@ pub(crate) struct Fold<T> {
 }
 
 impl<T: Clone> Fold<T> {
+    // Stratification assigns one fold ID per row. Append directly to the two
+    // output buffers: selecting via ndarray would allocate a view per row.
+    fn stratified(x: &Matrix, y: &Array1<T>, ids: &Labels, fold: usize, held: usize) -> Self {
+        let width = x.ncols();
+        let keep = x.nrows() - held;
+        let mut train = Vec::with_capacity(keep * width);
+        let mut targets = Vec::with_capacity(keep);
+        let mut test = Vec::with_capacity(held * width);
+        let mut indices = Vec::with_capacity(held);
+        for (i, (row, &id)) in x.outer_iter().zip(ids).enumerate() {
+            let dst = if id == fold {
+                indices.push(i);
+                &mut test
+            } else {
+                targets.push(y[i].clone());
+                &mut train
+            };
+            if let Some(values) = row.as_slice() {
+                dst.extend_from_slice(values);
+            } else {
+                dst.extend(row.iter().copied());
+            }
+        }
+        Self {
+            train: Matrix::from_shape_vec((keep, width), train).expect("training row count"),
+            targets: Array1::from_vec(targets),
+            test: Matrix::from_shape_vec((held, width), test).expect("validation row count"),
+            indices,
+        }
+    }
+
     fn block(x: &Matrix, y: &Array1<T>, test: Range<usize>) -> Self {
         let Range { start, end } = test;
         // Both slices have the input width and their combined length is
@@ -60,14 +91,10 @@ impl Folds {
         debug_assert_eq!(self.rows, y.len());
         if let Some(ids) = &self.ids {
             for f in 0..self.count {
-                let (train, test): (Vec<_>, Vec<_>) = (0..self.rows).partition(|&i| ids[i] != f);
-                let split = Fold {
-                    train: x.select(Axis(0), &train),
-                    targets: y.select(Axis(0), &train),
-                    test: x.select(Axis(0), &test),
-                    indices: test,
-                };
-                visit(&split)?;
+                // Round-robin class allocation continues across class
+                // boundaries, so the fold sizes match ordinary KFold.
+                let held = validation_range(self.rows, self.count, f).len();
+                visit(&Fold::stratified(x, y, ids, f, held))?;
             }
         } else {
             let range = |f| validation_range(self.rows, self.count, f);

@@ -2,6 +2,23 @@ import Std
 
 namespace Baselines
 
+-- Encoding consults the training vocabulary, not the numeric value.
+-- Looking up names again recovers precisely the known entries, including
+-- an explicit zero (or any other value), in the original record order.
+theorem dictionary_known_entries {Key Value : Type} (row : List (Key × Value))
+    (index : Key → Option Nat) (name : Nat → Key)
+    (trained : ∀ k j, index k = some j → name j = k) :
+    let packed := row.filterMap (fun e => (index e.1).map (fun j => (j, e.2)))
+    packed.map (fun e => (name e.1, e.2)) =
+      row.filter (fun e => (index e.1).isSome) := by
+  dsimp only
+  induction row with
+  | nil => rfl
+  | cons e rest ih =>
+    cases h : index e.1 with
+    | none => simp [h, ih]
+    | some j => simp [h, trained e.1 j h, ih]
+
 -- The one-based nearest rank for a nonempty P95 sample covers at least
 -- 19/20 of the data, and a rank one smaller would miss that threshold.
 theorem p95_rank (n : Nat) (positive : n > 0) :
@@ -125,6 +142,52 @@ theorem histogram_split_gain (a b l r penalty : Int) :
     (a+b-penalty)*(b*l*l + a*r*r) - a*b*(l+r)*(l+r) =
       (b*l-a*r)*(b*l-a*r) - penalty*(b*l*l + a*r*r) := by
   grind
+
+-- A row may count for leaf eligibility without changing any weighted
+-- sum. Apply this equality separately to gradients and curvatures.
+theorem histogram_masked_rows (rows : List (Int × Int)) :
+    (rows.map (fun p => p.1 * p.2)).sum =
+      ((rows.filter (fun p => p.1 != 0)).map (fun p => p.1 * p.2)).sum ∧
+    rows.length = (rows.filter (fun p => p.1 != 0)).length +
+      (rows.filter (fun p => p.1 == 0)).length := by
+  induction rows with
+  | nil => simp
+  | cons p rows ih =>
+    by_cases h : p.1 = 0 <;> simp [h, ih.1, ih.2] <;> omega
+
+-- For a positive rank numerator r = n*j and b bins, the first
+-- zero-based index whose cumulative count reaches r/b is (r-1)/b.
+-- Equality on the right is the case that averages adjacent values.
+theorem histogram_cut_rank (r b : Nat) (hr : 0 < r) (hb : 0 < b) :
+    b * ((r-1) / b) < r ∧ r ≤ b * (((r-1) / b) + 1) := by
+  have := Nat.mod_add_div (r-1) b
+  have := Nat.mod_lt (r-1) hb
+  rw [Nat.mul_add, Nat.mul_one]
+  omega
+
+-- A split mask records the outcome of the comparison for 64 queries,
+-- including the learned direction for missing features. Compare following
+-- one path with propagating all active rows down both branches.
+inductive MaskTree where
+  | leaf (id : Nat)
+  | split (mask : BitVec 64) (left right : MaskTree)
+
+def MaskTree.walk (row : Nat) : MaskTree → Nat
+  | .leaf id => id
+  | .split mask l r => if mask.getLsbD row then l.walk row else r.walk row
+
+def MaskTree.visits (row : Nat) (active : BitVec 64) : MaskTree → List Nat
+  | .leaf id => if active.getLsbD row then [id] else []
+  | .split mask l r =>
+      l.visits row (active &&& mask) ++ r.visits row (active &&& ~~~mask)
+
+theorem histogram_mask_walk (t : MaskTree) (active : BitVec 64) (row : Nat) (h : row < 64) :
+    t.visits row active = if active.getLsbD row then [t.walk row] else [] := by
+  induction t generalizing active with
+  | leaf => rfl
+  | split mask l r hl hr =>
+    simp only [MaskTree.visits, MaskTree.walk, hl, hr, BitVec.getLsbD_and, BitVec.getLsbD_not]
+    cases active.getLsbD row <;> cases mask.getLsbD row <;> simp [h]
 
 -- A pair of rows has one active column per tree, in disjoint blocks.
 -- Reading the second row at the first row's active indices counts
@@ -260,6 +323,80 @@ theorem majority_errors (ys : List Nat) (mode other : Nat)
   have ho := complement other ys
   omega
 
+-- In a column with n ordinary levels and a learned NaN at index n,
+-- restore the missing index before checking for an unknown. The input
+-- uses none for the NaN token; the output uses none for an unknown.
+def ordinalIndex (n : Nat) (missing unknown code : Option Int) : Option Int :=
+  let idx := if code = missing then some (n : Int) else code
+  if idx = unknown then none else idx
+
+-- Reserving codes outside 0..n-1 protects every ordinary index. For the
+-- two exceptional events to *both* round-trip, the unknown token must
+-- also differ from the restored index n, not just from the missing code.
+theorem ordinal_roundtrip (n : Nat) (missing unknown : Option Int)
+    (reserved : ∀ k : Nat, k < n → some (k : Int) ≠ missing ∧ some (k : Int) ≠ unknown) :
+    (∀ k : Nat, k < n → ordinalIndex n missing unknown (some k) = some k) ∧
+    ((ordinalIndex n missing unknown missing = some n ∧
+      ordinalIndex n missing unknown unknown = none) ↔
+      unknown ≠ missing ∧ some (n : Int) ≠ unknown) := by
+  constructor
+  · intro k hk
+    obtain ⟨hm, hu⟩ := reserved k hk
+    simp [ordinalIndex, hm, hu]
+  · by_cases clash : some (n : Int) = unknown
+    · subst unknown
+      simp [ordinalIndex]
+    · by_cases shared : unknown = missing <;> simp [ordinalIndex, shared, clash] at *
+
+-- A signed hard vote is a class code and an integer number of weight units.
+-- A code with no votes scores zero, including gaps between observed codes.
+def voteScore (votes : List (Nat × Int)) (code : Nat) :=
+  (votes.map (fun (k, w) => if k = code then w else 0)).sum
+
+theorem unvoted_score (votes : List (Nat × Int)) (code : Nat)
+    (missing : code ∉ votes.map Prod.fst) : voteScore votes code = 0 := by
+  induction votes with
+  | nil => simp [voteScore]
+  | cons pair tail ih =>
+    rcases pair with ⟨k,w⟩
+    simp only [List.map_cons, List.mem_cons, not_or] at missing
+    simpa [voteScore, Ne.symm missing.1] using ih missing.2
+
+-- If the best visited bin is positive, checking the visited bins suffices.
+-- Otherwise the first zero wins, if one exists within this row's range.
+-- If every eligible bin was visited, there are no missing bins to check.
+theorem signed_vote_winner (votes : List (Nat × Int)) (best last : Nat)
+    (visited : ∀ k ∈ votes.map Prod.fst, voteScore votes k ≤ voteScore votes best ∧
+      (voteScore votes k = voteScore votes best → best ≤ k))
+    (choice : 0 < voteScore votes best ∨
+      (voteScore votes best = 0 ∧ ∀ j < best, voteScore votes j ≠ 0) ∨
+      (∀ j ≤ last, j ∈ votes.map Prod.fst)) :
+    ∀ k ≤ last, voteScore votes k ≤ voteScore votes best ∧
+      (voteScore votes k = voteScore votes best → best ≤ k) := by
+  intro k hk
+  by_cases seen : k ∈ votes.map Prod.fst
+  · exact visited k seen
+  have zero := unvoted_score votes k seen
+  rcases choice with positive | ⟨wins, first⟩ | full
+  · omega
+  · by_cases earlier : k < best
+    · exact False.elim (first k earlier zero)
+    · omega
+  · exact False.elim (seen (full k hk))
+
+-- Clear the denominator of a weighted average. Shifting every member by
+-- the same amount shifts the prediction by that amount for any nonzero
+-- total, including when some members have negative weights.
+theorem voting_shift (members : List (Int × Int)) (shift : Int) :
+    (members.map (fun (w, y) => w * (y + shift))).sum =
+      (members.map (fun (w, y) => w * y)).sum + (members.map Prod.fst).sum * shift := by
+  induction members with
+  | nil => simp
+  | cons pair tail ih =>
+    rcases pair with ⟨w, y⟩
+    simp only [List.map_cons, List.sum_cons, ih]
+    grind
+
 -- For one class the denominator of F1 is actual + predicted. The three
 -- sufficient counts (actual, predicted and correct) add across batches.
 def classCounts (rows : List (Nat × Nat)) (k : Nat) : Nat × Nat × Nat :=
@@ -360,5 +497,52 @@ theorem fold_partition (n k row : Nat) (ids : Nat → Nat)
   refine ⟨valid row hr, ?_⟩
   intro f
   simp [hr]
+
+-- Capacity of fold f when n rows have been dealt round-robin from fold 0.
+def foldQuota (n k f : Nat) := n / k + if f < n % k then 1 else 0
+
+-- A class of size m starts where the previous n rows left off. Its first
+-- m % k folds get an extra row, even if those folds wrap around zero.
+-- The resulting total is exactly the ordinary KFold allocation.
+theorem stratified_quota (n m k f : Nat) (hf : f < k) :
+    foldQuota n k f + foldQuota m k ((f + k - n % k) % k) =
+      foldQuota (n + m) k f := by
+  have hk : 0 < k := by omega
+  have hn := Nat.mod_lt n hk
+  have hm := Nat.mod_lt m hk
+  have wrap (x : Nat) (hx : x < k + k) :
+      x % k = if x < k then x else x - k := by
+    split
+    · exact Nat.mod_eq_of_lt (by omega)
+    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+  unfold foldQuota
+  rw [Nat.add_div hk, Nat.add_mod n m k,
+      wrap (n % k + m % k) (by omega), wrap (f + k - n % k) (by omega)]
+  grind
+
+-- On the eight sign triples, opposite corners have the same squared
+-- residual. Four representatives therefore suffice to compare models.
+def cornerErrors (a b c : Int) :=
+  (a+b+c)^2 + (a+b-c)^2 + (a-b+c)^2 + (a-b-c)^2
+
+-- RFECV notebook, alpha = 1. Express the slopes in integer units and
+-- multiply residuals by 25. Ridge shrinks A and B by 24/25; C's slope
+-- on the training days has the opposite sign and a third of the size.
+-- Relative to keeping A and B, skipping that width costs the smaller
+-- of two penalties: dropping B or keeping the reversed C.
+theorem rfecv_skipped_width (a b d : Int) :
+    let one := cornerErrors a (25*b) (25*d)
+    let two := cornerErrors a b (25*d)
+    let three := cornerErrors a b (33*d)
+    min one three - two = 4 * min (624 * b^2) (464 * d^2) := by
+  dsimp [cornerErrors]
+  have hb : cornerErrors a (25*b) (25*d) - cornerErrors a b (25*d) = 4 * (624 * b^2) := by
+    unfold cornerErrors
+    grind
+  have hd : cornerErrors a b (33*d) - cornerErrors a b (25*d) = 4 * (464 * d^2) := by
+    unfold cornerErrors
+    grind
+  unfold cornerErrors at hb hd
+  omega
 
 end Baselines

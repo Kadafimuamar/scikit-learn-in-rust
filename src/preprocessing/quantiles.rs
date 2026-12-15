@@ -3,6 +3,7 @@ use crate::{
     Axis, Matrix, Result, Vector,
     csr::{CsrMatrix, Features},
     mt19937::Mt19937,
+    reduction::column_sums,
     sample_weight::{self, Rules},
 };
 use ndarray::ArrayView1;
@@ -65,7 +66,7 @@ fn dense(x: &Matrix, p: usize) -> Result<()> {
 // Type 2 sample quantile: take the first order statistic whose cumulative
 // mass reaches the requested rank. Average neighbors at a jump boundary.
 // `zeros` counts unmaterialized values preceding all the sorted entries.
-pub(super) fn landmark(values: &[f64], zeros: usize, f: f64) -> f64 {
+pub(crate) fn landmark(values: &[f64], zeros: usize, f: f64) -> f64 {
     let n = zeros + values.len();
     if n == 0 {
         return f64::NAN;
@@ -87,16 +88,20 @@ pub(super) fn weighted_cdf(col: ArrayView1<'_, f64>, w: &Vector) -> Vec<(f64, f6
         .zip(w.iter().copied())
         .filter(|(v, m)| !v.is_nan() && *m > 0.)
         .collect();
-    pairs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-    let mut mass = 0.;
-    for (_, v) in &mut pairs {
-        mass += *v;
-        *v = mass;
-    }
+    sort_cdf(&mut pairs);
     pairs
 }
 
-pub(super) fn weighted(values: &[(f64, f64)], f: f64, average: bool) -> f64 {
+pub(crate) fn sort_cdf(pairs: &mut [(f64, f64)]) {
+    pairs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut mass = 0.;
+    for (_, v) in pairs {
+        mass += *v;
+        *v = mass;
+    }
+}
+
+pub(crate) fn weighted(values: &[(f64, f64)], f: f64, average: bool) -> f64 {
     let Some(&(_, mass)) = values.last() else {
         return f64::NAN;
     };
@@ -127,23 +132,39 @@ pub(super) fn sample(
     if m == 0 {
         return Err("subsample size must be positive");
     }
-    let Some(weights) = weights else {
-        return Ok(Some((0..m).map(|_| rng.interval(n - 1)).collect()));
+    resample(n, m, weights.map(|w| w.to_vec()), rng).map(Some)
+}
+
+// Draw from a validated training partition with replacement. As in
+// RandomState.choice, omitted weights draw bounded integers; explicit
+// weights (even all ones) draw uniforms against a normalized CDF.
+pub(crate) fn resample(
+    n: usize,
+    m: usize,
+    weights: Option<Vec<f64>>,
+    rng: &mut Mt19937,
+) -> Result<Vec<usize>> {
+    let Some(mut cdf) = weights else {
+        return Ok((0..m).map(|_| rng.interval(n - 1)).collect());
     };
-    let mut cdf = weights.to_vec();
+    let [total] = column_sums((&cdf[..]).into(), |v| [v]);
+    if !total.is_finite() || total <= 0. {
+        return Err("expected positive finite resampling mass");
+    }
     let mut mass = 0.;
     for v in &mut cdf {
-        mass += *v;
+        mass += *v / total;
         *v = mass;
     }
-    Ok(Some(
-        (0..m)
-            .map(|_| {
-                let t = (rng.uniform() * mass).min(mass.next_down());
-                cdf.partition_point(|&v| v <= t)
-            })
-            .collect(),
-    ))
+    for v in &mut cdf {
+        *v /= mass;
+    }
+    Ok((0..m)
+        .map(|_| {
+            let t = rng.uniform();
+            cdf.partition_point(|&v| v <= t)
+        })
+        .collect())
 }
 
 impl QuantileTransformer {

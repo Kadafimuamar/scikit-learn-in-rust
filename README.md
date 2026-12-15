@@ -57,8 +57,17 @@ Each notebook has three steps, two saved figures and a short experiment.
 Move one sensor reading and compare two fitted lines in the
 [leave-one-out notebook](notebooks/ridge-cv.ipynb).
 
+[Can a class win without a vote?](https://dmoliveira.github.io/scikit-learn-in-rust/#models/signed-votes)
+Try giving two models negative weights in the [parcel sorting notebook](notebooks/signed-votes.ipynb).
+
+[Can a row with zero weight unlock a split?](https://dmoliveira.github.io/scikit-learn-in-rust/#models/fourth-row)
+Move a faulty sensor reading in the [histogram boosting notebook](notebooks/fourth-row.ipynb).
+
+[Does a new cutoff rewrite yesterday?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/rain-rule.html)
+Compare a running count with a full replay in the [rain sensor notebook](notebooks/rain-rule.ipynb).
+
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all eight charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all fourteen charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 
@@ -253,12 +262,16 @@ include resumed predictions and rejection of inconsistent shapes and counts.
 From the clone, run `uv pip install .` inside a virtual environment.
 This builds the Rust extension locally without OpenBLAS. NumPy is the only
 required runtime dependency. Install `uv pip install '.[sparse]'` for SciPy
-sparse arrays (used by `FeatureHasher`, `HashingVectorizer`, and sparse
-transformers).
+sparse arrays (used by `DictVectorizer`, `FeatureHasher`, `HashingVectorizer`,
+and sparse transformers).
 
-To enable the optional 22 FerroLearn-backed estimators (SVMs, Gaussian
-mixtures, Gaussian processes, MLPs, `HistGradientBoosting*`, `IsolationForest`,
-`AdaBoost*`, `Bagging*`), install OpenBLAS (`brew install openblas` on macOS or
+The default build includes [native neural networks](docs/mlp.md):
+`MLPClassifier`, `MLPRegressor` and `BernoulliRBM`. All three accept
+dense and CSR inputs and support `partial_fit`.
+
+To enable the optional 15 FerroLearn-backed estimators (SVMs, Gaussian
+mixtures, `IsolationForest`,
+`RandomTreesEmbedding`, `AdaBoost*`, `Bagging*`), install OpenBLAS (`brew install openblas` on macOS or
 `sudo apt install libopenblas-dev` on Debian/Ubuntu) and build with
 `maturin develop --release --features full`.
 
@@ -277,6 +290,8 @@ Dense arrays are copied before releasing the GIL. Use `partial_fit` on `Ridge`, 
 classifiers to bound batch size.
 
 `Lasso` and `ElasticNet` fit dense and CSR data with cyclic coordinate descent.
+Try [moving a sensor's zero](docs/scaling.md#should-moving-the-zero-change-a-slope)
+to see why centering matters.
 Both require `alpha > 0` and report `n_iter_`, `dual_gap_` and `converged_`.
 For `ElasticNet(l1_ratio=0)`, the equivalent ridge penalty is `alpha * n_samples`
 because the two estimators scale the squared error differently.
@@ -327,13 +342,17 @@ of visiting every column. CSR intercept updates use 1% of the dense step,
 matching scikit-learn. The one-class model returns +1 for a nonnegative
 `score_samples − offset` and −1 for an outlier.
 
-With `average` enabled, Rust keeps the last and averaged intercepts
-separate across classifier batches. This can differ from scikit-learn
-1.10 when a subsequent `partial_fit` reuses a stale binary intercept or
-overwrites a multiclass average. The [binary example](tests/stochastic.rs)
-checks the intercept against eight explicit logistic updates.
-The [reference tests](tests/test_stochastic.py) also check the mean of
-the individual unaveraged updates.
+Use `partial_fit_with_config` to change the learning rate, freeze the
+intercept or move the averaging start between batches. The sample clock
+keeps advancing. [What survives a change of settings?](docs/streams/online.md#what-survives-a-change-of-settings)
+
+By default Rust averages the updated slopes and carries the last intercept
+forward. The Python bindings match scikit-learn 1.10's lazy L1 and
+ElasticNet averages and binary intercept handling. Rust can request these
+conventions with `SgdPenalty::ReferenceElasticNet` and
+`SGDClassifier::fit_with_reference_intercept`. For multiclass intercepts,
+both Rust and the bindings keep the [arithmetic average](tests/test_stochastic.py);
+the reference can overwrite it on a later batch.
 
 `DBSCAN` finds clusters in dense Euclidean data without choosing a cluster
 count. It queries neighborhoods on demand, so auxiliary storage is linear
@@ -450,10 +469,21 @@ responses share an inlier mask. [Weighted consensus checks →](tests/ransac.rs)
 `TheilSenRegressor` takes the spatial median of many small least-squares
 fits. `TheilSenOptions` controls subset size, intercept and stopping
 tolerance. The native sampler draws small subsets directly; the optional
-`permutation` mode reproduces NumPy's seeded shuffles. Only a bounded
-batch of row indices is held at once.
+`permutation` mode reproduces NumPy's seeded shuffles. Direct sampling
+uses a 64-bit seed, shuffling requires a 32-bit seed, and exhaustive
+enumeration ignores the seed. Only a bounded batch of row indices is
+held at once.
 
 ## 📉 Regression with uncertainty
+
+`GaussianProcessRegressor` predicts a mean and a standard deviation at
+each query. The [repeated sensor notebook](notebooks/repeat-sensor.ipynb)
+shows why taking a second reading narrows the uncertainty band most at the
+sensor. [Explore the same predictions in 3D →](https://dmoliveira.github.io/scikit-learn-in-rust/#models/repeat-sensor)
+
+The default Python package uses the same Rust regression and classification
+solvers. [Compare prior and posterior uncertainty](docs/gaussian-process.md#predicting-in-python)
+for one or several targets.
 
 `BayesianRidge` learns the noise precision α and one coefficient precision
 λ. The fitted mean matches ridge with penalty λ/α. `ARDRegression` learns
@@ -644,7 +674,8 @@ updates each center with the weighted mean of the rows assigned to it,
 including the weight accumulated in earlier batches. Both accept dense
 and CSR matrices, explicit starting centers, random rows or greedy
 k-means++ initialization. `transform` returns distances to all centers;
-`score` returns negative inertia.
+`score` returns negative inertia. `KMeans` accepts seeds from 0 through
+4,294,967,295, the same range as NumPy's `RandomState`.
 
 ```rust
 use sklearn_rust::{array, cluster::MiniBatchKMeans};
@@ -792,10 +823,17 @@ print(model.predict(words.transform(["rose bloom", "goal kick"])))
 by default. With `sparse_output=True` they return SciPy CSR matrices.
 `TfidfTransformer`, `BernoulliNB`, `MultinomialNB` and `ComplementNB` accept
 sparse inputs directly. Discrete Bayes models use positive scalar smoothing.
-`CategoricalNB` accepts dense nonnegative integer codes.
+`CategoricalNB` accepts dense nonnegative integer codes. A new smoothing
+value applies to accumulated counts. A new `BernoulliNB` cutoff changes
+which **incoming** signals count as hits. [Try the two rules in 3D →](https://dmoliveira.github.io/scikit-learn-in-rust/#models/rain-rule)
 
 The [Rust example](examples/sparse_text.rs) turns documents into sparse
 TF-IDF rows and classifies new text with multinomial naive Bayes.
+
+For named measurements, Python's `DictVectorizer` returns CSR by default.
+Use `sparse=False` for a NumPy array. Rust's `DictVectorizer::transform_sparse`
+keeps explicit zeros and skips unseen names. Try [lesson 105](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook)
+to tell a zero reading from an absent gauge.
 
 ### Discover topics without labels
 
@@ -816,9 +854,9 @@ topic-by-term arrays and the random stream between calls.
 
 | Estimator | Training method | When to use it |
 |---|---|---|
-| `PCA` | Full centered SVD; optional whitening and variance-fraction selection | Dense data that fits in memory |
+| `PCA` | Full centered SVD on dense data, implicit centering on CSR; optional whitening | Keep directions of variation around the training mean |
 | `IncrementalPCA` | Update a truncated basis with `partial_fit` | Dense batches; batch boundaries can affect the result |
-| `TruncatedSVD` | Full uncentered SVD on dense data, seeded randomized SVD on CSR | Sparse text where centering would fill in zeros |
+| `TruncatedSVD` | Full uncentered SVD on dense data, seeded randomized SVD on CSR | Measure from zero, for example in a document-term matrix |
 | `FastICA` | Whiten, then rotate to separate statistically independent signals | Recover sources mixed across several sensors |
 | `FactorAnalysis` | Estimate common factors and a separate noise variance for each feature | Compare latent dimensions by held-out log likelihood |
 | `NMF` | Alternate nonnegative updates of sample weights and dictionary rows | Explain counts as sums of parts |
@@ -832,6 +870,8 @@ These models support `transform` and `inverse_transform`. Python `IncrementalPCA
 also accepts sparse input and densifies one batch at a time. The
 [projection lab](https://dmoliveira.github.io/scikit-learn-in-rust/#projection)
 shows how centering changes the axis that gets retained.
+In the [blank note notebook](notebooks/blank-note.ipynb), see why a
+sparse row without a single stored entry can have a nonzero PCA score.
 
 `FastICA::new(2)` looks for two independent signals. The parallel algorithm
 updates both directions together; deflation extracts one at a time. Both
@@ -905,8 +945,9 @@ eigensolve. New rows reuse the training coordinates through local interpolation.
 `TSNE` fits a visualization rather than a reusable projection. Select
 `TsneMethod::Exact` for all pairs or `TsneMethod::BarnesHut { angle: 0.5 }`
 for sparse attractions and approximate repulsion in up to three dimensions.
-For CSR input or precomputed distances use `TsneInit::Random` or supply
-starting coordinates. Use `manifold::trustworthiness` to check how well
+Dense and CSR features support the default centered PCA start. For
+precomputed distances use `TsneInit::Random` or supply starting coordinates.
+Use `manifold::trustworthiness` to check how well
 neighbors survived the embedding. Compare neighborhoods across runs:
 t-SNE coordinates can rotate, reflect and settle at different local minima.
 The [sparse t-SNE example](examples/sparse_tsne.rs) maps points on separate
@@ -1099,8 +1140,8 @@ the same Rust summaries.
 The default Rust build compiles imports for **all 207 paths** in scikit-learn
 1.10.0's [`all_estimators()` snapshot](docs/estimators.json). This includes
 transformers, selectors and meta-estimators. Options and numerical results
-can differ. Python bindings export all **207 paths** (185 core and
-pure-Python estimators out of the box, plus 22 optional FerroLearn-backed
+can differ. Python bindings export all **207 paths** (192 core and
+pure-Python estimators out of the box, plus 15 optional FerroLearn-backed
 estimators when built with `--features full` and OpenBLAS).
 
 Start with [mixed columns and cross-validation](docs/model_selection.md),
@@ -1117,7 +1158,9 @@ backends install OpenBLAS (`brew install openblas` on macOS or
 cargo run --locked --features full --example workflow
 ```
 
-For integrated models, import `Fit`, `Predict` or `Transform`. See the
+For a FerroLearn model, import `Fit`, `Predict` or `Transform` from the crate
+root. Use the [explicit `::backend` paths](docs/coverage.md#migrating-a-full-import)
+for older `full` imports. See the
 [Iris workflow](examples/workflow.rs) for a training-only scaler and held-out test set.
 The core k-nearest neighbors estimators use exact Euclidean search, keeping at
 most `2k` candidates per active query. With `full`, the original generic and tree-based

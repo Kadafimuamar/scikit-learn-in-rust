@@ -2,7 +2,7 @@
 import copy
 import numpy as np
 
-from ._base import _Estimator, _estimator_type_of, _tags_of, _Transformer
+from ._base import _Estimator, _estimator_type_of, _tags_of, _Transformer, _wrapped_is_fitted
 
 
 def _clone(est):
@@ -27,10 +27,37 @@ class Pipeline(_Estimator):
         final = self.steps[-1][1] if self.steps else None
         if final is not None and final != "passthrough":
             last = _tags_of(final)
+            tags.target_tags.multi_output = last.target_tags.multi_output
             tags.transformer_tags = copy.deepcopy(last.transformer_tags)
             tags.classifier_tags = copy.deepcopy(last.classifier_tags)
             tags.regressor_tags = copy.deepcopy(last.regressor_tags)
         return tags
+
+    def __sklearn_is_fitted__(self) -> bool:
+        for _, step in reversed(self.steps):
+            if step != "passthrough":
+                return step is None or _wrapped_is_fitted(step)
+        return True
+
+    @property
+    def classes_(self):
+        """Labels in the final classifier's probability-column order."""
+        if not self.steps:
+            raise AttributeError("Empty pipeline has no classes_")
+        return self.steps[-1][1].classes_
+
+    @property
+    def n_features_in_(self) -> int:
+        """Input width before the first transformation."""
+        if not self.steps:
+            raise AttributeError("Empty pipeline has no n_features_in_")
+        return self.steps[0][1].n_features_in_
+
+    @property
+    def feature_names_in_(self):
+        if not self.steps:
+            raise AttributeError("Empty pipeline has no feature_names_in_")
+        return self.steps[0][1].feature_names_in_
 
     @property
     def named_steps(self):
@@ -62,11 +89,22 @@ class Pipeline(_Estimator):
     def predict(self, X):
         return self.steps[-1][1].predict(self._transform_prefix(X))
 
-    def predict_proba(self, X):
-        return self.steps[-1][1].predict_proba(self._transform_prefix(X))
+    def _response(self, name):
+        if not self.steps or not hasattr(self.steps[-1][1], name):
+            raise AttributeError(f"The final estimator has no {name}")
+        return lambda X: getattr(self.steps[-1][1], name)(self._transform_prefix(X))
 
-    def decision_function(self, X):
-        return self.steps[-1][1].decision_function(self._transform_prefix(X))
+    @property
+    def predict_proba(self):
+        return self._response("predict_proba")
+
+    @property
+    def predict_log_proba(self):
+        return self._response("predict_log_proba")
+
+    @property
+    def decision_function(self):
+        return self._response("decision_function")
 
     def transform(self, X):
         Xt = self._transform_prefix(X)

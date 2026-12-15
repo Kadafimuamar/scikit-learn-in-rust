@@ -214,7 +214,20 @@ theorem block_minimum (a ww vv vw corrW corrV lambda normW normV : Int)
   have := Int.mul_nonneg curvature distance
   grind
 
--- CSR centering is implicit. The new weighted residual sum after a
+-- Each observation is (weight, reading). Changing the origin before
+-- accumulating deviations leaves the centered coordinate unchanged.
+-- Multiply through by the total mass to avoid rounding a fractional mean.
+theorem centered_coordinate (rows : List (Int × Int)) (x origin : Int) :
+    (rows.map Prod.fst).sum * (x-origin) -
+        (rows.map (fun r => r.1*(r.2-origin))).sum =
+      (rows.map Prod.fst).sum * x - (rows.map (fun r => r.1*r.2)).sum := by
+  induction rows with
+  | nil => simp
+  | cons head tail ih =>
+    simp only [List.map_cons, List.sum_cons]
+    grind
+
+-- CSR centering can be implicit. The new weighted residual sum after a
 -- coefficient change delta uses just the old sum and the column mean.
 theorem sparse_residual_update (rows : List (Int × Int)) (delta mean mass : Int)
     (column : (rows.map Prod.snd).sum = mass*mean) :
@@ -345,6 +358,22 @@ theorem masked_fold (left right : List (Int × Int)) (loss : Int) :
     ((left ++ right).map (fun x => x.1*x.2)).sum := by
   simp
 
+-- A row carries its class, nonnegative weight, and loss (or one gradient
+-- coordinate) at fixed logits. Zero mass permits skipping these rows in
+-- the sum. It does not permit changing the number of logits.
+theorem masked_class (rows : List (Nat × Nat × Int)) (label : Nat)
+    (zero : ((rows.filter (fun r => r.1 == label)).map (fun r => r.2.1)).sum = 0) :
+    (rows.map (fun r => (r.2.1 : Int) * r.2.2)).sum =
+      ((rows.filter (fun r => r.1 != label)).map (fun r => (r.2.1 : Int) * r.2.2)).sum := by
+  induction rows with
+  | nil => simp
+  | cons r rows ih =>
+    by_cases h : r.1 = label
+    · simp [h] at zero
+      simp [h, zero.1, ih zero.2]
+    · simp [h] at zero
+      simp [h, ih zero]
+
 -- With denominators cleared, averaging parameter vectors before
 -- computing a logit gives the same value as averaging the fold logits.
 theorem mean_logit (models : List (Int × Int)) (x : Int) :
@@ -382,6 +411,13 @@ theorem quantile_bound (lo hi u r t g b : Int)
 theorem sparse_average_update (sum pending raw delta scale : Int) :
     (sum - pending * delta) + (pending + scale) * (raw + delta) =
     (sum + pending * raw) + scale * (raw + delta) := by grind
+
+-- Correcting only the gradient, as in scikit-learn 1.10, also charges
+-- the signed L1 change to every scale still pending since the last flush.
+theorem lazy_truncation_gap (sum pending raw gradient shrink scale : Int) :
+    (sum - pending * gradient) + (pending + scale) * (raw + gradient + shrink) -
+      ((sum + pending * raw) + scale * (raw + gradient + shrink)) =
+    pending * shrink := by grind
 
 -- Squared-error SGD without an intercept, clipping or decay truncation.
 -- On the same row, m = sample weight * squared row norm. Clear the

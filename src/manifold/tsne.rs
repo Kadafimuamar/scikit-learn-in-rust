@@ -192,10 +192,10 @@ impl TSNE {
                 if self.metric == DistanceMetric::Precomputed {
                     return Err("use random or explicit initialization with precomputed distances");
                 }
-                let Features::Dense(a) = x else {
-                    return Err("use random or explicit initialization with sparse t-SNE inputs");
-                };
-                let mut z = PCA::new(k).fit_matrix(a)?.transform(a)?;
+                let mut z = PCA::new(k)
+                    .with_seed(self.seed)
+                    .fit_matrix(x)?
+                    .transform(x)?;
                 let scale = z.column(0).std(0.);
                 if scale >= 1e-12 {
                     z *= 1e-4 / scale;

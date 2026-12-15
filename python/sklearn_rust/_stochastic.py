@@ -2,7 +2,7 @@
 import numpy as np
 
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _features, _integer, _Regressor, _seed
+from ._base import _array, _class_factors, _Classifier, _Estimator, _features, _integer, _Regressor, _seed
 
 
 class _Online(_Estimator):
@@ -17,15 +17,12 @@ class _Online(_Estimator):
         if w is not None and w.shape != (x.shape[0],):
             raise ValueError("Expected one weight per row")
         previous = getattr(self, "_model", None) if partial else None
-        params = self.get_params()
-        if isinstance(params.get("class_weight"), dict):
-            params["class_weight"] = dict(params["class_weight"])
         labels = spec = None
         if classes is not None:
             labels, y = y, None
             factors = None
             if isinstance(self.class_weight, dict):
-                factors = [self.class_weight.get(c, 1.) for c in classes]
+                factors = _class_factors(classes, self.class_weight)
             elif self.class_weight not in (None, "balanced"):
                 raise ValueError("class_weight must be None, 'balanced' or a dictionary")
             spec = (len(classes), self.class_weight == "balanced", factors)
@@ -35,26 +32,25 @@ class _Online(_Estimator):
                 y = y[:, 0]
             if y.ndim != 1:
                 raise ValueError("Expected a target vector")
-        if previous is not None:
-            if self._trained != params:
-                raise ValueError("Refit after changing model parameters")
-            previous.update(x, y, labels, w)
-            model = previous
+        avg = self.average
+        if isinstance(avg, (bool, np.bool_)):
+            avg = 1 if avg else None
         else:
-            avg = self.average
-            if isinstance(avg, (bool, np.bool_)):
-                avg = 1 if avg else None
-            else:
-                avg = _integer(avg, "average", 1)
-            schedule = (self.fit_intercept, self.shuffle, _seed(self.random_state), avg,
-                        _integer(self.max_iter, "max_iter", 1), self.tol,
-                        _integer(self.n_iter_no_change, "n_iter_no_change", 1))
-            rate = (self.learning_rate, self.eta0, self.power_t)
-            if self._offset:
-                objective = ("one_class", 0., "l2", self.nu, 0.)
-            else:
-                objective = (self.loss, self.epsilon, self.penalty, self.alpha, self.l1_ratio)
-            model = _native.Online(x, (objective, rate, schedule, spec, partial), y, labels, w)
+            avg = _integer(avg, "average", 1)
+        schedule = (self.fit_intercept, self.shuffle, _seed(self.random_state), avg,
+                    _integer(self.max_iter, "max_iter", 1), self.tol,
+                    _integer(self.n_iter_no_change, "n_iter_no_change", 1))
+        rate = (self.learning_rate, self.eta0, self.power_t)
+        if self._offset:
+            objective = ("one_class", 0., "l2", self.nu, 0.)
+        else:
+            objective = (self.loss, self.epsilon, self.penalty, self.alpha, self.l1_ratio)
+        config = (objective, rate, schedule, spec)
+        if previous is None:
+            model = _native.Online(x, config, partial, y, labels, w)
+        else:
+            previous.update(x, config, y, labels, w)
+            model = previous
         self.coef_, bias, self.n_iter_, seen = model.parameters()
         if self._offset:
             self.offset_ = bias
@@ -62,7 +58,7 @@ class _Online(_Estimator):
             self.intercept_ = bias
         if classes is not None:
             self.classes_ = classes
-        self.t_, self._trained = float(seen + 1), params
+        self.t_ = float(seen + 1)
         return self._store(model, x)
 
     def predict(self, X):
@@ -129,12 +125,24 @@ class SGDClassifier(_Online, _Classifier):
         scores = self._fitted().scores(_features(X), False)
         return scores[:, 0] if scores.shape[1] == 1 else scores
 
-    def predict_proba(self, X):
+    def _predict_proba(self, X):
         return self._fitted().scores(_features(X), True)
 
-    def predict_log_proba(self, X):
+    @property
+    def predict_proba(self):
+        if self.loss not in ("log_loss", "modified_huber"):
+            raise AttributeError(f"Probability estimates are not available for loss={self.loss!r}")
+        return self._predict_proba
+
+    def _predict_log_proba(self, X):
         with np.errstate(divide="ignore"):
             return np.log(self.predict_proba(X))
+
+    @property
+    def predict_log_proba(self):
+        if not hasattr(self, "predict_proba"):
+            raise AttributeError(f"Log probabilities are not available for loss={self.loss!r}")
+        return self._predict_log_proba
 
 
 class Perceptron(SGDClassifier):

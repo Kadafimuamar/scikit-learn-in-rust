@@ -1,5 +1,8 @@
 use super::{RFE, RFECV, SelectFromModel, SequentialFeatureSelector};
-use crate::{Axis, Matrix, Result, Vector, folds::Folds, kfold, supervised};
+use crate::{
+    Array1, Axis, Labels, Matrix, Result, Vector, check, folds::Folds, kfold, stratified_kfold,
+    supervised,
+};
 
 /// A fitted selection. Indices are in original column order; rank 1 is selected.
 pub struct FeatureSelection {
@@ -35,12 +38,12 @@ fn target(n: Option<usize>, p: usize) -> Result<usize> {
     }
 }
 
-fn eliminate<M>(
+fn eliminate<T, M>(
     x: &Matrix,
-    y: &Vector,
+    y: &Array1<T>,
     n: usize,
     step: usize,
-    fit: &impl Fn(&Matrix, &Vector) -> Result<M>,
+    fit: &impl Fn(&Matrix, &Array1<T>) -> Result<M>,
     importance: &impl Fn(&M) -> Result<Vector>,
 ) -> Result<FeatureSelection> {
     if step == 0 {
@@ -145,23 +148,31 @@ impl SelectFromModel {
     }
 }
 
-fn cv_score<M>(
+fn classification_folds(x: &Matrix, y: &Labels, folds: usize) -> Result<Folds> {
+    check(x, x.ncols())?;
+    if y.len() != x.nrows() {
+        return Err("expected one label per sample");
+    }
+    stratified_kfold(y, folds)
+}
+
+fn cv_score<T: Clone, M>(
     x: &Matrix,
-    y: &Vector,
+    y: &Array1<T>,
     columns: &[usize],
     splits: &Folds,
-    fit: &impl Fn(&Matrix, &Vector) -> Result<M>,
-    score: &impl Fn(&M, &Matrix, &Vector) -> Result<f64>,
+    fit: &impl Fn(&Matrix, &Array1<T>) -> Result<M>,
+    score: &impl Fn(&M, &Matrix, &Array1<T>) -> Result<f64>,
 ) -> Result<f64> {
     let subset = x.select(Axis(1), columns);
     let mut sum = 0.;
     splits.visit(&subset, y, |fold| {
         let model = fit(&fold.train, &fold.targets)?;
         let value = score(&model, &fold.test, &y.select(Axis(0), &fold.indices))?;
-        if !value.is_finite() {
+        sum += value;
+        if !sum.is_finite() {
             return Err("validation score must be finite");
         }
-        sum += value;
         Ok(())
     })?;
     Ok(sum / splits.len() as f64)
@@ -178,8 +189,8 @@ impl Default for RFECV {
 }
 
 impl RFECV {
-    /// Fit separately within each training fold. Equal scores prefer fewer
-    /// features. Callbacks must not capture or use held-out samples.
+    /// Fit separately within each contiguous training split. Equal scores
+    /// prefer fewer features. Fitting must not use held-out samples.
     pub fn fit<M>(
         &self,
         x: &Matrix,
@@ -189,11 +200,37 @@ impl RFECV {
         score: impl Fn(&M, &Matrix, &Vector) -> Result<f64>,
     ) -> Result<FeatureSelection> {
         supervised(x, y)?;
+        self.fit_folds(x, y, kfold(x.nrows(), self.folds)?, fit, importance, score)
+    }
+
+    /// Eliminate features independently inside each unshuffled stratified
+    /// split. Labels keep their original values. At least one class must have
+    /// `folds` samples; a rarer class can be missing from a split.
+    pub fn fit_classification<M>(
+        &self,
+        x: &Matrix,
+        y: &Labels,
+        fit: impl Fn(&Matrix, &Labels) -> Result<M>,
+        importance: impl Fn(&M) -> Result<Vector>,
+        score: impl Fn(&M, &Matrix, &Labels) -> Result<f64>,
+    ) -> Result<FeatureSelection> {
+        let splits = classification_folds(x, y, self.folds)?;
+        self.fit_folds(x, y, splits, fit, importance, score)
+    }
+
+    fn fit_folds<T: Clone, M>(
+        &self,
+        x: &Matrix,
+        y: &Array1<T>,
+        splits: Folds,
+        fit: impl Fn(&Matrix, &Array1<T>) -> Result<M>,
+        importance: impl Fn(&M) -> Result<Vector>,
+        score: impl Fn(&M, &Matrix, &Array1<T>) -> Result<f64>,
+    ) -> Result<FeatureSelection> {
         let min = target(Some(self.min_features), x.ncols())?;
         if self.step == 0 {
             return Err("step must be positive");
         }
-        let splits = kfold(x.nrows(), self.folds)?;
         let mut counts = vec![x.ncols()];
         while *counts.last().unwrap() > min {
             counts.push(counts.last().unwrap().saturating_sub(self.step).max(min));
@@ -207,10 +244,10 @@ impl RFECV {
             for i in (0..counts.len()).rev() {
                 let model = fit(&fold.train.select(Axis(1), &indices), &fold.targets)?;
                 let value = score(&model, &fold.test.select(Axis(1), &indices), &yv)?;
-                if !value.is_finite() {
+                scores[i] += value;
+                if !scores[i].is_finite() {
                     return Err("validation score must be finite");
                 }
-                scores[i] += value / splits.len() as f64;
                 if i > 0 {
                     let weights = importance(&model)?;
                     let remove = indices.len() - counts[i - 1];
@@ -219,11 +256,16 @@ impl RFECV {
             }
             Ok(())
         })?;
+        // Compare totals before division, as in RFECV. Rounding each
+        // fold's contribution separately can break an exact accuracy tie.
         let mut best = 0;
         for i in 1..scores.len() {
             if scores[i] > scores[best] {
                 best = i;
             }
+        }
+        for value in &mut scores {
+            *value /= splits.len() as f64;
         }
         let mut result = eliminate(x, y, counts[best], self.step, &fit, &importance)?;
         result.cv_scores = scores;
@@ -242,8 +284,8 @@ impl Default for SequentialFeatureSelector {
 }
 
 impl SequentialFeatureSelector {
-    /// Refit each candidate on training folds; equal scores choose the lowest
-    /// original candidate index. Callbacks must not use held-out samples.
+    /// Refit each candidate on contiguous splits; equal scores choose the
+    /// lowest original candidate index. Fitting must not use held-out samples.
     pub fn fit<M>(
         &self,
         x: &Matrix,
@@ -252,9 +294,33 @@ impl SequentialFeatureSelector {
         score: impl Fn(&M, &Matrix, &Vector) -> Result<f64>,
     ) -> Result<FeatureSelection> {
         supervised(x, y)?;
+        self.fit_folds(x, y, kfold(x.nrows(), self.folds)?, fit, score)
+    }
+
+    /// Reuse the same unshuffled stratified splits for every candidate in
+    /// both directions. Labels are passed through unchanged. At least one
+    /// class must have `folds` samples.
+    pub fn fit_classification<M>(
+        &self,
+        x: &Matrix,
+        y: &Labels,
+        fit: impl Fn(&Matrix, &Labels) -> Result<M>,
+        score: impl Fn(&M, &Matrix, &Labels) -> Result<f64>,
+    ) -> Result<FeatureSelection> {
+        let splits = classification_folds(x, y, self.folds)?;
+        self.fit_folds(x, y, splits, fit, score)
+    }
+
+    fn fit_folds<T: Clone, M>(
+        &self,
+        x: &Matrix,
+        y: &Array1<T>,
+        splits: Folds,
+        fit: impl Fn(&Matrix, &Array1<T>) -> Result<M>,
+        score: impl Fn(&M, &Matrix, &Array1<T>) -> Result<f64>,
+    ) -> Result<FeatureSelection> {
         let p = x.ncols();
         let n = target(self.n_features, p)?;
-        let splits = kfold(x.nrows(), self.folds)?;
         let mut mask = vec![self.backward; p];
         let mut count = if self.backward { p } else { 0 };
         let mut cv_scores = Vec::new();

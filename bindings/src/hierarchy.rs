@@ -161,11 +161,19 @@ impl SummaryTree {
         &mut self,
         py: Python<'_>,
         x: Option<&Input>,
+        threshold: f64,
+        branching_factor: usize,
         k: Option<usize>,
         labels: bool,
     ) -> PyResult<()> {
+        let cfg = Birch {
+            threshold,
+            branching_factor,
+            n_clusters: k,
+            compute_labels: labels,
+        };
         py.detach(|| match x {
-            Some(x) => self.0.update(x.view(), k, labels),
+            Some(x) => self.0.partial_fit_with_config(x.view(), cfg),
             None => self.0.finalize(k),
         })
         .map_err(invalid)

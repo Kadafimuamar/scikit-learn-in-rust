@@ -44,6 +44,36 @@ Record a fresh dated log and update the associated mappings to publish
 new outcomes. See [coverage](../coverage.md) for option boundaries and
 [scaling](../scaling.md) for how to read the memory measurements.
 
+`cargo xtask reference continuation_reference` checks
+[eleven estimators in eight comparisons](runs/continuation-2026-12-16.txt).
+Each receives a batch under different settings. The tests compare learned
+state and fresh predictions or transforms with the same sequence of calls
+in scikit-learn 1.10.0. The [rain gauge example](../streams/online.md#what-survives-a-change-of-settings)
+explains why replaying every row with the final settings would answer a
+different question.
+
+For `DictVectorizer`, `cargo xtask reference dictionary_reference`
+checks [stored values and row boundaries](runs/dictionary-2026-12-16.txt)
+on 16,385 new records. A dense comparison alone cannot distinguish an
+absent key from a stored zero.
+
+For coordinate descent, `cargo xtask reference coordinate_reference`
+checks [five change-of-origin cases](runs/coordinate-2026-12-16.txt)
+across four estimators. See [the three-reading example](../scaling.md#should-moving-the-zero-change-a-slope)
+for the arithmetic and [the measured slope changes](../scaling.md#how-much-does-centering-cost).
+
+For histogram boosting, reproduce the [eight comparisons](runs/histogram-2026-12-16.txt)
+with `cargo xtask reference histogram_reference`. The [fourth row](../sample-weights.md#can-a-row-with-zero-weight-unlock-a-split)
+explains why a masked reading can change the predictions. Lean checks the
+weighted sum, the integer rank calculation and the routing of 64 queries
+given the decisions at each split. The reference tests exercise floating-point
+cuts, seeded draws and missing-value routing.
+For Adult and Bike, `a674098` is the corrected binning control and
+`b2ab6fd` changes the training loop. The earlier reports are retained
+to show the effect of the cut correction on held-out predictions.
+The [paired prediction study](../../BENCHMARKS.md#can-several-trees-share-a-prediction-step)
+compares two Rust executables against each other on those holdouts.
+
 For the streaming experiments, start with the [one-row checks](runs/online-2026-12-15.txt)
 and the [benchmark notes](../streams/online.md). Some checks cover metrics
 or order statistics rather than an estimator, so they appear in the log

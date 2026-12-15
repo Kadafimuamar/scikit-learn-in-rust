@@ -11,6 +11,26 @@ import sklearn_rust as rust
 
 
 @pytest.mark.parametrize("name", ["LabelPropagation", "LabelSpreading"])
+@pytest.mark.parametrize("unit", [1e-200, 1e200])
+def test_sparse_knn_matches_reference_in_safe_units(name, unit):
+    rng = np.random.default_rng(169)
+    x = rng.normal(size=(128, 6))
+    x[np.abs(x) < .4] = 0.
+    q = rng.normal(size=(31, 6))
+    y = np.full(len(x), -1)
+    y[::4] = np.resize([2, 7, 9], len(y[::4]))
+    options = dict(kernel="knn", n_neighbors=9, tol=1e-8, max_iter=1000)
+    expected = getattr(ref, name)(**options).fit(x, y)
+    for train in (csr_matrix(unit * x), unit * x):
+        actual = getattr(rust, name)(**options).fit(train, y)
+        assert_array_equal(actual.transduction_, expected.transduction_)
+        assert_allclose(actual.label_distributions_, expected.label_distributions_, atol=1e-11)
+        for query in (unit * q, csr_matrix(unit * q)):
+            assert_allclose(actual.predict_proba(query), expected.predict_proba(q), atol=1e-11)
+            assert_array_equal(actual.predict(query), expected.predict(q))
+
+
+@pytest.mark.parametrize("name", ["LabelPropagation", "LabelSpreading"])
 @pytest.mark.parametrize("kernel", ["knn", "rbf"])
 @pytest.mark.parametrize("sparse", [False, True])
 def test_graph_fit_and_mixed_queries(name, kernel, sparse):

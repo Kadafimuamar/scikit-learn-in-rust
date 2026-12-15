@@ -281,6 +281,41 @@ theorem center_after_projection (xs : List (Int × Int × Int)) :
     rw [Int.sub_mul]
     omega
 
+-- Split centering between the row and its projected offset. A large
+-- training mean may be removed immediately, even when the new reading
+-- is an implicit zero. Smaller means share one offset per component.
+theorem split_projection_center (xs : List (Int × Int × Int × Bool)) :
+    (xs.map (fun (x, m, w, _) => (x - m) * w)).sum =
+    (xs.map (fun (x, m, w, early) => (if early then x - m else x) * w)).sum -
+    (xs.map (fun (_, m, w, early) => if early then 0 else m * w)).sum := by
+  induction xs with
+  | nil => simp
+  | cons entry xs ih =>
+    rcases entry with ⟨x, m, w, early⟩
+    cases early <;> simp only [List.map_cons, List.sum_cons, ih] <;> simp <;> grind
+
+-- The Reuters check never expands a sparse query. Start with the energy
+-- of the training mean, then add x(x-2m) at each stored coordinate.
+-- The second summand vanishes for every implicit zero.
+theorem sparse_centered_energy (xs : List (Int × Int)) :
+    (xs.map (fun (x, m) => (x - m)^2)).sum =
+      (xs.map (fun (_, m) => m^2)).sum +
+      (xs.map (fun (x, m) => x * (x - 2*m))).sum := by
+  induction xs with
+  | nil => simp
+  | cons entry xs ih =>
+    rcases entry with ⟨x, m⟩
+    simp only [List.map_cons, List.sum_cons, ih]
+    grind
+
+-- The blank query lies 12/5 units from the line through (4,0) and
+-- (0,3). For any point on 3x + 4y = 12, the excess squared distance
+-- above 144/25 is the squared displacement along the line.
+theorem blank_note_error (x y scale : Int) (line : 3*x + 4*y = 12*scale) :
+    25 * (x^2 + y^2) = 144 * scale^2 + (4*x - 3*y)^2 := by
+  have h := congrArg (fun v : Int => v^2) line
+  grind
+
 -- The projection lab uses rows (a,−2), (a,0), (a,2). For direction (u,v),
 -- the sum of squared scores is bounded by the larger column energy times
 -- the squared direction length. The two coordinate axes attain the bound
@@ -580,6 +615,18 @@ theorem mlp_shuffle_resume {α : Type} (rows : List α)
   | cons f fs ih =>
     have rest := ih (f rows) (fun g hg => valid g (by simp [hg]))
     exact rest.trans (valid f (by simp) rows)
+
+-- Corrupting one visible bit changes each hidden logit by one scaled
+-- column entry. All other visible terms and the hidden bias cancel.
+theorem rbm_flip_logit (rest bias x w : Int) :
+    rest + (1-x)*w + bias = (rest + x*w + bias) + (1-2*x)*w := by
+  grind
+
+-- With momentum a/b the extra displacement in a Nesterov step due
+-- to retaining the previous velocity v is (a/b)^2 v. Multiply by b².
+theorem mlp_nesterov_restart (a b v step : Int) :
+    (a*(a*v-b*step)-b*b*step) - (a*(-b*step)-b*b*step) = a*a*v := by
+  grind
 
 -- A sorted class list has exactly one slot for the observed label.
 -- Read its score directly and subtract one unit only at that slot.

@@ -1,0 +1,651 @@
+{
+  "builds": [
+    {
+      "build": "baseline",
+      "sha256": "44fa03e78b9a8e0b4eede6eb98012b0b405c966bf0fa4b63eba38f4bc5362c42"
+    },
+    {
+      "build": "current",
+      "sha256": "99562f8b36c8f1f8fdc786845366a93e351afa87421c7bfcb799d4b40ed091b9"
+    }
+  ],
+  "runs": [
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 6.03125,
+          "median_ms": 2.0088749999999997,
+          "peak_mib": 19.84375,
+          "rows_per_second": 130492937.58944684,
+          "trials_ms": [
+            1.9954590000000003,
+            2.0088749999999997,
+            2.6462920000000003,
+            2.4076660000000003,
+            1.899709
+          ]
+        }
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.828125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.973541,
+          "peak_mib": 19.859375,
+          "rows_per_second": 132829264.75811751,
+          "trials_ms": [
+            1.970458,
+            1.973541,
+            1.908292,
+            2.1069169999999997,
+            2.569084
+          ]
+        }
+      },
+      "round": 1
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 258.03125,
+          "median_ms": 108.653833,
+          "peak_mib": 271.84375,
+          "rows_per_second": 2412653.0354433055,
+          "trials_ms": [
+            111.20604200000001,
+            107.799208,
+            108.653833,
+            114.893375,
+            106.5295
+          ]
+        }
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 12.03125,
+          "median_ms": 8.209624999999999,
+          "peak_mib": 25.84375,
+          "rows_per_second": 31931300.150737707,
+          "trials_ms": [
+            8.213,
+            8.597083,
+            8.121,
+            7.999041999999999,
+            8.209624999999999
+          ]
+        }
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 12.03125,
+          "median_ms": 8.717333,
+          "peak_mib": 25.84375,
+          "rows_per_second": 30071582.673278626,
+          "trials_ms": [
+            8.717333,
+            8.579709,
+            8.755625,
+            8.539292,
+            9.053792
+          ]
+        }
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.828125,
+          "extra_mib": 258.03125,
+          "median_ms": 99.41087499999999,
+          "peak_mib": 271.859375,
+          "rows_per_second": 2636975.079436732,
+          "trials_ms": [
+            109.445083,
+            106.320708,
+            99.41087499999999,
+            97.094042,
+            96.42279099999999
+          ]
+        }
+      },
+      "round": 2
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.828125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.7947499999999998,
+          "peak_mib": 19.859375,
+          "rows_per_second": 146061568.46357432,
+          "trials_ms": [
+            1.8071249999999999,
+            1.7947499999999998,
+            1.796916,
+            1.790625,
+            1.77275
+          ]
+        }
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.78375,
+          "peak_mib": 19.84375,
+          "rows_per_second": 146962298.52838123,
+          "trials_ms": [
+            1.795542,
+            1.7727089999999999,
+            1.784333,
+            1.773416,
+            1.78375
+          ]
+        }
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.779709,
+          "peak_mib": 19.84375,
+          "rows_per_second": 147295990.52429357,
+          "trials_ms": [
+            1.8015839999999999,
+            1.788125,
+            1.775417,
+            1.774,
+            1.779709
+          ]
+        }
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.778,
+          "peak_mib": 19.84375,
+          "rows_per_second": 147437570.30371204,
+          "trials_ms": [
+            1.797666,
+            1.778,
+            1.777833,
+            1.765333,
+            1.781625
+          ]
+        }
+      },
+      "round": 3
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 258.03125,
+          "median_ms": 96.849709,
+          "peak_mib": 271.84375,
+          "rows_per_second": 2706709.2168547455,
+          "trials_ms": [
+            96.08520800000001,
+            97.64825,
+            98.69533299999999,
+            96.54391700000001,
+            96.849709
+          ]
+        }
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 12.03125,
+          "median_ms": 7.502541,
+          "peak_mib": 25.84375,
+          "rows_per_second": 34940695.4257231,
+          "trials_ms": [
+            7.456792,
+            7.56675,
+            7.502541,
+            7.5080420000000005,
+            7.487167
+          ]
+        }
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 12.03125,
+          "median_ms": 7.557167,
+          "peak_mib": 25.84375,
+          "rows_per_second": 34688131.14755834,
+          "trials_ms": [
+            7.4570419999999995,
+            7.467582999999999,
+            7.557167,
+            7.5945,
+            7.631541
+          ]
+        }
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 258.03125,
+          "median_ms": 97.83324999999999,
+          "peak_mib": 271.84375,
+          "rows_per_second": 2679498.0234225076,
+          "trials_ms": [
+            96.089833,
+            96.7225,
+            97.83324999999999,
+            98.282875,
+            98.069334
+          ]
+        }
+      },
+      "round": 4
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.828125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.775083,
+          "peak_mib": 19.859375,
+          "rows_per_second": 147679854.97016197,
+          "trials_ms": [
+            1.8066250000000001,
+            1.80525,
+            1.773834,
+            1.774458,
+            1.775083
+          ]
+        }
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.781833,
+          "peak_mib": 19.84375,
+          "rows_per_second": 147120409.1516994,
+          "trials_ms": [
+            1.788041,
+            1.781541,
+            1.781833,
+            1.78325,
+            1.780083
+          ]
+        }
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.798916,
+          "peak_mib": 19.84375,
+          "rows_per_second": 145723313.37316474,
+          "trials_ms": [
+            1.815625,
+            1.802125,
+            1.798916,
+            1.7890409999999999,
+            1.7922909999999999
+          ]
+        }
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.786292,
+          "peak_mib": 19.84375,
+          "rows_per_second": 146753162.41689488,
+          "trials_ms": [
+            1.795667,
+            1.786292,
+            1.79525,
+            1.780584,
+            1.778167
+          ]
+        }
+      },
+      "round": 5
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.796875,
+          "extra_mib": 258.03125,
+          "median_ms": 97.271834,
+          "peak_mib": 271.828125,
+          "rows_per_second": 2694963.0660813903,
+          "trials_ms": [
+            96.971667,
+            97.271834,
+            98.37887500000001,
+            97.275958,
+            96.63
+          ]
+        }
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.828125,
+          "extra_mib": 12.03125,
+          "median_ms": 7.573583,
+          "peak_mib": 25.859375,
+          "rows_per_second": 34612943.43773614,
+          "trials_ms": [
+            7.602917,
+            7.573583,
+            7.546416000000001,
+            7.615791000000001,
+            7.5375
+          ]
+        }
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 12.03125,
+          "median_ms": 7.514042,
+          "peak_mib": 25.84375,
+          "rows_per_second": 34887215.16329028,
+          "trials_ms": [
+            7.555667000000001,
+            7.495500000000001,
+            7.514042,
+            7.470375,
+            7.6075
+          ]
+        }
+      },
+      "round": 6
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 128,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "2b9bcf7c4b9841b6d792a8bb3fd8487aa3d6cece4dd87cc8bd98866e0e924c15",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 258.03125,
+          "median_ms": 96.424833,
+          "peak_mib": 271.84375,
+          "rows_per_second": 2718635.7688584225,
+          "trials_ms": [
+            96.193375,
+            96.831291,
+            96.739,
+            96.424833,
+            96.3115
+          ]
+        }
+      },
+      "round": 6
+    },
+    {
+      "build": "current",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.828125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.80175,
+          "peak_mib": 19.859375,
+          "rows_per_second": 145494102.95545998,
+          "trials_ms": [
+            1.80175,
+            1.7830000000000001,
+            1.789,
+            1.854292,
+            1.806375
+          ]
+        }
+      },
+      "round": 6
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "classes": 2,
+        "queries": 262144,
+        "repeats": 5
+      },
+      "result": {
+        "inputs_predictions_sha256": "f071aeddcb49bcccff78a00bf654935a690896ed6488b129621af2ca79800659",
+        "predict": {
+          "baseline_mib": 13.8125,
+          "extra_mib": 6.03125,
+          "median_ms": 1.7971249999999999,
+          "peak_mib": 19.84375,
+          "rows_per_second": 145868540.02921334,
+          "trials_ms": [
+            1.817667,
+            1.7802499999999999,
+            1.7789590000000002,
+            1.7971249999999999,
+            1.7974160000000001
+          ]
+        }
+      },
+      "round": 6
+    }
+  ],
+  "seeds": [
+    173,
+    174
+  ],
+  "threads": 1,
+  "train": 32768,
+  "weights": [
+    2.0,
+    1.0,
+    2.0,
+    1.0,
+    1.0
+  ]
+}

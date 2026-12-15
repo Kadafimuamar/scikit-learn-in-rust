@@ -38,12 +38,40 @@ class _KernelSvm(_Estimator):
         return 0 if self.max_iter < 0 else _integer(self.max_iter, "max_iter", 0)
 
 
-class SVC(_Classifier, _KernelSvm):
+class _ClassificationSvm(_Classifier, _KernelSvm):
+    def _probability_enabled(self):
+        if self.probability == "deprecated":
+            return False
+        if not isinstance(self.probability, (bool, np.bool_)):
+            raise ValueError("Expected probability to be a boolean")
+        return bool(self.probability)
+
+    def _predict_proba(self, X):
+        return self._fitted().predict_proba(_array(X))
+
+    @property
+    def predict_proba(self):
+        if not self._probability_enabled():
+            raise AttributeError("predict_proba is not available when probability=False")
+        return self._predict_proba
+
+    def decision_function(self, X):
+        return self._fitted().decision_function(_array(X))
+
+    @property
+    def coef_(self):
+        if self.kernel != "linear":
+            raise AttributeError("coef_ is only available when using a linear kernel")
+        self._fitted()
+        return _one_vs_one_coef(self.dual_coef_, self.n_support_, self.support_vectors_)
+
+
+class SVC(_ClassificationSvm):
     """C-Support Vector Classification."""
     _params = _KernelSvm._params + ("probability", "decision_function_shape", "break_ties")
 
     def __init__(self, *, C=1.0, kernel="rbf", degree=3, gamma="scale", coef0=0.0,
-                 shrinking=True, probability=False, tol=1e-3, max_iter=-1,
+                 shrinking=True, probability="deprecated", tol=1e-3, max_iter=-1,
                  decision_function_shape="ovr", break_ties=False):
         self.C, self.kernel, self.degree, self.gamma, self.coef0 = C, kernel, degree, gamma, coef0
         self.shrinking, self.probability, self.tol, self.max_iter = shrinking, probability, tol, max_iter
@@ -61,7 +89,7 @@ class SVC(_Classifier, _KernelSvm):
         g_val, g_mode = _gamma_args(self.gamma)
         model = _native.FerroSvc(
             x, codes, self.kernel, float(self.C), _integer(self.degree, "degree", 1),
-            g_val, g_mode, float(self.coef0), bool(self.shrinking), bool(self.probability),
+            g_val, g_mode, float(self.coef0), bool(self.shrinking), self._probability_enabled(),
             float(self.tol), self._max_iter(), self.decision_function_shape, bool(self.break_ties),
         )
         self.classes_ = classes
@@ -71,25 +99,6 @@ class SVC(_Classifier, _KernelSvm):
         self.intercept_ = model.intercept()
         self.n_support_ = model.n_support()
         return self._store(model, x)
-
-    @property
-    def coef_(self):
-        if self.kernel != "linear":
-            raise AttributeError("coef_ is only available when using a linear kernel")
-        self._fitted()
-        return _one_vs_one_coef(self.dual_coef_, self.n_support_, self.support_vectors_)
-
-    def _predict_proba(self, X):
-        return self._fitted().predict_proba(_array(X))
-
-    @property
-    def predict_proba(self):
-        if not self.probability:
-            raise AttributeError("predict_proba is not available when probability=False")
-        return self._predict_proba
-
-    def decision_function(self, X):
-        return self._fitted().decision_function(_array(X))
 
 
 class SVR(_Regressor, _KernelSvm):
@@ -167,12 +176,12 @@ class LinearSVR(_Regressor, _Estimator):
         return self._store(model, x)
 
 
-class NuSVC(_Classifier, _KernelSvm):
+class NuSVC(_ClassificationSvm):
     """Nu-Support Vector Classification."""
     _params = ("nu", "kernel", "degree", "gamma", "coef0", "probability", "tol", "max_iter")
 
     def __init__(self, *, nu=0.5, kernel="rbf", degree=3, gamma="scale", coef0=0.0,
-                 probability=False, tol=1e-3, max_iter=-1):
+                 probability="deprecated", tol=1e-3, max_iter=-1):
         self.nu, self.kernel, self.degree, self.gamma, self.coef0 = nu, kernel, degree, gamma, coef0
         self.probability, self.tol, self.max_iter = probability, tol, max_iter
 
@@ -183,7 +192,7 @@ class NuSVC(_Classifier, _KernelSvm):
         g_val, g_mode = _gamma_args(self.gamma)
         model = _native.FerroNuSvc(
             x, codes, self.kernel, float(self.nu), _integer(self.degree, "degree", 1),
-            g_val, g_mode, float(self.coef0), bool(self.probability),
+            g_val, g_mode, float(self.coef0), self._probability_enabled(),
             float(self.tol), self._max_iter(),
         )
         self.classes_ = classes
@@ -193,25 +202,6 @@ class NuSVC(_Classifier, _KernelSvm):
         self.intercept_ = model.intercept()
         self.n_support_ = model.n_support()
         return self._store(model, x)
-
-    @property
-    def coef_(self):
-        if self.kernel != "linear":
-            raise AttributeError("coef_ is only available when using a linear kernel")
-        self._fitted()
-        return _one_vs_one_coef(self.dual_coef_, self.n_support_, self.support_vectors_)
-
-    def _predict_proba(self, X):
-        return self._fitted().predict_proba(_array(X))
-
-    @property
-    def predict_proba(self):
-        if not self.probability:
-            raise AttributeError("predict_proba is not available when probability=False")
-        return self._predict_proba
-
-    def decision_function(self, X):
-        return self._fitted().decision_function(_array(X))
 
 
 class NuSVR(_Regressor, _KernelSvm):

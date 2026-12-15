@@ -10,6 +10,34 @@ from sklearn.base import clone
 import sklearn_rust as rust
 
 
+@pytest.mark.parametrize("values", [
+    np.array([True, False, False, True]),
+    np.array([1., -1., 1., 0.], dtype=np.float32),
+    np.array([2**64 - 1, 2**63, 2**64 - 2, 2**63 + 1, 2**63 - 1, 1, 2**64 - 1], dtype=np.uint64),
+])
+def test_label_encoder_keeps_exact_vocabulary_and_dtype(values):
+    ours = rust.LabelEncoder().fit(values[::-1])
+    ref = preprocessing.LabelEncoder().fit(values[::-1])
+    assert_array_equal(ours.classes_, ref.classes_, strict=True)
+    codes = ref.transform(values)
+    assert_array_equal(ours.transform(values), codes, strict=True)
+    assert_array_equal(ours.inverse_transform(codes), values, strict=True)
+    assert_array_equal(ours.fit_transform(values), codes, strict=True)
+    if values.dtype.kind == "u":
+        with pytest.raises(ValueError):
+            ours.transform(np.array([2**63 + 2], dtype=np.uint64))
+
+
+def test_upper_unsigned_categories_compare_exactly_with_floats():
+    # The first two integers would tie in f64. The final float lies just
+    # beyond the full u64 range, not at its largest valid integer.
+    rows = [[2**63 + 1], [float(2**63)], [2**63], [2**64 - 1], [float(2**64)], [-1]]
+    codes = [2, 1, 1, 3, 4, 0]
+    assert_array_equal(rust.OrdinalEncoder().fit_transform(rows)[:, 0], codes)
+    hot = rust.OneHotEncoder(sparse_output=False).fit_transform(rows)
+    assert_array_equal(hot, np.eye(5)[codes])
+
+
 @pytest.mark.parametrize("name", ["r2_score", "mean_absolute_error", "mean_squared_error", "root_mean_squared_error"])
 def test_regression_scores(name, data):
     _, y, _ = data

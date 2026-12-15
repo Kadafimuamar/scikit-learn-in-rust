@@ -3,7 +3,7 @@ import warnings
 import numpy as np
 
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _integer, _Regressor, _Transformer
+from ._base import _array, _Classifier, _Estimator, _integer, _Regressor, _seed, _Transformer
 
 
 def _rows(values, ptr):
@@ -244,7 +244,7 @@ class NeighborhoodComponentsAnalysis(_Transformer):
     _params = ("n_components", "init", "warm_start", "max_iter", "tol", "random_state")
 
     def __init__(self, n_components=None, *, init="auto", warm_start=False,
-                 max_iter=50, tol=1e-5, random_state=0):
+                 max_iter=50, tol=1e-5, random_state=None):
         self.n_components = n_components
         self.init = init
         self.warm_start = warm_start
@@ -261,6 +261,11 @@ class NeighborhoodComponentsAnalysis(_Transformer):
         k = p if self.n_components is None else _integer(self.n_components, "n_components", 1)
         if k > p:
             raise ValueError("n_components exceeds the number of features")
+        # Validate even on deterministic starts. Only random initialization
+        # draws from the caller's stream, directly in the requested shape.
+        rng = np.random if self.random_state is None else self.random_state
+        if rng is not np.random and not isinstance(rng, np.random.RandomState):
+            rng = np.random.RandomState(_seed(rng))
         init = self.components_ if self.warm_start and hasattr(self, "components_") else self.init
         if isinstance(init, str):
             if init == "auto":
@@ -277,7 +282,7 @@ class NeighborhoodComponentsAnalysis(_Transformer):
                 from .decomposition import PCA
                 init = PCA(k).fit(x).components_
             elif init == "random":
-                init = np.random.RandomState(self.random_state).standard_normal((k, p))
+                init = rng.standard_normal((k, p))
             else:
                 raise ValueError("Expected init='auto', 'lda', 'identity', 'pca', 'random' or a matrix")
         else:

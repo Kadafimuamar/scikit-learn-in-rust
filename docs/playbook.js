@@ -1997,6 +1997,401 @@ during = mean_squared_error(y, seen) / 2
 rescored = mean_squared_error(y, [bias] * len(y)) / 2
 print(f"Epoch 2: {during:.3f}, rescored: {rescored:.3f}")
 # Epoch 2: 4.833, rescored: 3.333`
+  },
+  {
+    title: "Can a classifier learn from half the rows?",
+    text: "The first four samples are dry, the next four wet. Splitting the table in half leaves just one class for training. Instead, hold out two dry and two wet samples at a time. Sensor 0 separates the classes. Sensor 1 alternates within each class. One sensor scores as well as two, so recursive elimination keeps just one.",
+    try: "Replace sensor 0 with zeros. What accuracy can you reach? If both sensors have zero weight, which one is removed first?",
+    imports: "feature_selection::RFECV, linear_model::LogisticRegression, metrics::native::accuracy_score",
+    rust: `let x = array![
+    [-1., -1.], [-1., 1.], [-1., -1.], [-1., 1.],
+    [ 1., -1.], [ 1., 1.], [ 1., -1.], [ 1., 1.],
+];
+let y = array![0, 0, 0, 0, 1, 1, 1, 1];
+let selector = RFECV { folds: 2, ..Default::default() };
+let fit = selector.fit_classification(
+    &x, &y,
+    |x, y| LogisticRegression::new().fit(x, y),
+    |m| Ok(m.weight_matrix().row(0).to_owned()),
+    |m, x, y| accuracy_score(y, &m.predict(x)?),
+)?;
+println!("{:?} → keep {:?}", fit.cv_scores, fit.indices);
+// [1.0, 1.0] → keep [0]`,
+    python: `from sklearn_rust import LogisticRegression, RFECV
+
+x = [[-1., -1.], [-1., 1.]] * 2 + [[1., -1.], [1., 1.]] * 2
+y = [0] * 4 + [1] * 4
+fit = RFECV(LogisticRegression(), cv=2).fit(x, y)
+scores = fit.cv_results_["mean_test_score"]
+print(scores.tolist(), "→ keep", fit.get_support(True).tolist())
+# [1.0, 1.0] → keep [0]`
+  },
+  {
+    title: "Can you drop two sensors at once?",
+    text: "Four days contain the same eight switch settings. The third switch reverses every day. Train on three days and score on the fourth. Two sensors work best, but dropping two at once jumps straight from three to one. The shortcut ends up keeping all three.",
+    try: "Triple the reversing signal. Does the shortcut now keep one sensor or three? Compare the validation scores with the sensor notebook.",
+    imports: "Matrix, Vector, feature_selection::RFECV, linear_model::Ridge, metrics::native::r2_score",
+    rust: `let x = Matrix::from_shape_fn((32, 3), |(i, j)| {
+    if i & (4 >> j) == 0 { -1. } else { 1. }
+});
+let y = Vector::from_shape_fn(32, |i| {
+    let sign = if i / 8 % 2 == 0 { -1. } else { 1. };
+    3. * x[[i, 0]] + 2. * x[[i, 1]] + sign * x[[i, 2]]
+});
+for step in [1, 2] {
+    let fit = RFECV { folds: 4, min_features: 1, step }.fit(
+        &x, &y, |x, y| Ridge::new(1.).fit(x, y),
+        |m| Ok(m.coef.clone()),
+        |m, x, y| r2_score(y, &m.predict(x)?),
+    )?;
+    println!("Step {step}: {:.3?}", fit.cv_scores);
+}
+// Step 1: [0.642, 0.927, 0.874]
+// Step 2: [0.642, 0.874]`,
+    python: `from itertools import product
+import numpy as np
+from sklearn_rust import RFECV, Ridge
+
+x = np.array(list(product([-1., 1.], repeat=3)) * 4)
+sign = np.repeat([-1., 1., -1., 1.], 8)
+y = 3 * x[:, 0] + 2 * x[:, 1] + sign * x[:, 2]
+for step in [1, 2]:
+    fit = RFECV(Ridge(), step=step, cv=4).fit(x, y)
+    scores = fit.cv_results_["mean_test_score"]
+    print(f"Step {step}:", scores.round(3).tolist())
+# Step 1: [0.642, 0.927, 0.874]
+# Step 2: [0.642, 0.874]`
+  },
+  {
+    title: "Can changing units move the nearest pair?",
+    text: "Three marks sit at 0, 3 and 4. Single linkage joins the two closest marks first. If a unit is tiny enough, squaring a gap gives zero. If it is huge, the square overflows. Rust retries those lengths with hypot. Even with an empty first row in sparse storage, the marks at 3 and 4 stay together.",
+    try: "Change the middle mark from 3 to 1. Predict the first pair before you run. Why must you divide the merge heights by the unit to compare them?",
+    imports: "cluster::{AgglomerativeClustering, Linkage}, csr::Features",
+    rust: `let model = AgglomerativeClustering {
+    linkage: Linkage::Single, ..Default::default()
+};
+for unit in [1e-200, 1., 1e200] {
+    let marks = array![[0.], [3. * unit], [4. * unit]];
+    let rows = Features::from(&marks).to_csr()?;
+    let fit = model.fit(&rows)?;
+    let first = fit.tree.children().row(0);
+    let gap = fit.tree.distances()[0] / unit;
+    println!("Rows {first}, gap {gap:.2}");
+}
+// Rows [1, 2], gap 1.00 at every scale`,
+    python: `from scipy.sparse import csr_matrix
+from sklearn_rust import AgglomerativeClustering
+
+model = AgglomerativeClustering(linkage="single", compute_distances=True)
+for unit in [1e-200, 1., 1e200]:
+    rows = csr_matrix([[0.], [3 * unit], [4 * unit]])
+    fit = model.fit(rows)
+    first = fit.children_[0].tolist()
+    gap = fit.distances_[0] / unit
+    print(f"Rows {first}, gap {gap:.2f}")
+# Rows [1, 2], gap 1.00 at every scale`
+  },
+  {
+    title: "Did the neighbors change, or just the drawing?",
+    text: "Give each of 48 observations a value in one of three columns. CSR storage skips the other two zeros. Check the probabilities that pull observations together, then compare the two maps from a common start. Both comparisons should give true.",
+    try: "Change the seed for the second map only. Which comparison changes? Use trustworthiness from lesson 47 to check both maps even if the coordinates disagree.",
+    imports: "Matrix, csr::Features, manifold::{TSNE, TsneInit}",
+    rust: `let x = Matrix::from_shape_fn((48, 3), |(i, j)|
+    if i % 3 == j { 1. + i as f64 / 48. } else { 0. });
+let csr = Features::from(&x).to_csr()?;
+let a = TSNE { init: TsneInit::Random, seed: 5,
+    perplexity: 4., max_iter: 300, ..TSNE::new(2) };
+let b = TSNE { seed: 5, ..a.clone() };
+let p = a.joint_probabilities(&x)?.to_dense();
+let q = b.joint_probabilities(&csr)?.to_dense();
+println!("Same probabilities? {}", p == q);
+let z = a.fit_transform(&x)?;
+println!("Same map? {}", z == b.fit_transform(&csr)?);`,
+    python: `import numpy as np
+from scipy.sparse import csr_matrix
+from sklearn_rust import TSNE
+
+i = np.arange(48)
+x = np.eye(3)[i % 3] * (1 + i[:, None] / 48)
+csr = csr_matrix(x)
+opts = dict(init="random", perplexity=4, max_iter=300)
+a = TSNE(random_state=5, **opts)
+b = TSNE(random_state=5, **opts)
+p = a.joint_probabilities(x).toarray()
+q = b.joint_probabilities(csr).toarray()
+print("Same probabilities?", np.array_equal(p, q))
+print("Same map?", np.array_equal(a.fit_transform(x), b.fit_transform(csr)))`
+  },
+  {
+    title: "Why does a note with zero counts score −0.70?",
+    text: "Count two words: sun and rain. One training note says sun four times, another says rain three times. A new note says wind. Its sparse row stores nothing, but PCA measures from the training mean (2, 1.5). Projecting (−2, −1.5) onto (0.8, −0.6) gives −0.70.",
+    try: "Add two [0, 0] rows to training. Predict the new mean, then check how closely one number can reconstruct a blank note. Compare it with a note containing four suns and three rains.",
+    imports: "csr::Features, decomposition::PCA",
+    rust: `let train = array![[4., 0.], [0., 3.]];
+let rows = Features::from(&train).to_csr()?;
+let blank = Features::from(&array![[0., 0.]]).to_csr()?;
+let fit = PCA::new(1).fit_matrix(&rows)?;
+let score = fit.transform(&blank)?;
+let counts = fit.inverse_transform(&score)?;
+println!("Mean: {:.2}", fit.mean());
+println!("Score: {:.2}", score[[0, 0]]);
+println!("Rebuilt: {:.2}", counts.row(0));
+// Rebuilt: [1.44, 1.92]`,
+    python: `from scipy.sparse import csr_matrix
+from sklearn_rust import PCA
+
+train = csr_matrix([[4., 0.], [0., 3.]])
+blank = csr_matrix((1, 2))
+fit = PCA(1).fit(train)
+score = fit.transform(blank)
+counts = fit.inverse_transform(score)
+print("Mean:", fit.mean_)
+print(f"Score: {score[0, 0]:.2f}")
+print("Rebuilt:", counts[0].round(2))
+# Rebuilt: [1.44 1.92]`
+  },
+  {
+    title: "How many readings halve the uncertainty?",
+    text: "Start with a signal of mean zero and variance one. A sensor at position zero reads +1 with noise variance one. Each independent reading adds one unit of precision. The signal’s standard deviation here is 1/√(1+n). It takes seven readings to halve the width we saw after one.",
+    try: "Change all the readings to −1. Which numbers change? Compare the uncertainty at the sensor with the uncertainty two length scales away.",
+    imports: "Matrix, Vector, gaussian_process::GaussianProcessRegressor",
+    rust: `let model = GaussianProcessRegressor {
+    alpha: 1., optimize: false, ..Default::default()
+};
+let query = array![[0.], [2.]];
+for n in [1, 2, 7] {
+    let x = Matrix::zeros((n, 1));
+    let fit = model.fit(&x, &Vector::ones(n))?;
+    let (mean, std) = fit.predict_std(&query)?;
+    println!("{n}: {:.3} ± {:.3} here, std {:.3} away",
+        mean[0], std[0], std[1]);
+}`,
+    python: `import numpy as np
+from sklearn_rust import GaussianProcessRegressor
+
+model = GaussianProcessRegressor(alpha=1., optimizer=None)
+query = [[0.], [2.]]
+for n in [1, 2, 7]:
+    model.fit(np.zeros((n, 1)), np.ones(n))
+    mean, std = model.predict(query, return_std=True)
+    print(f"{n}: {mean[0]:.3f} ± {std[0]:.3f} here, "
+          f"std {std[1]:.3f} away")`
+  },
+  {
+    title: "Can one reading have two labels?",
+    text: "Each parcel has a route (7 or 42) and a bin (2 or 8). Fit a separate pipeline for each answer. Both learn to drop a sensor stuck at 5 in training. When the sensor starts swinging wildly, each pipeline still chooses the nearest parcel using the first reading alone.",
+    try: "Swap the two label columns and fit again. Does the nearest parcel change? Now change the first query from 0.9 to 2.1.",
+    imports: "feature_selection::VarianceThreshold, multioutput::MultiOutputClassifier, neighbors::KNeighborsClassifier, pipeline::Pipeline",
+    rust: `let x = array![[0., 5.], [1., 5.], [2., 5.], [3., 5.]];
+let y = array![[7, 2], [7, 8], [42, 2], [42, 8]];
+let vote = KNeighborsClassifier::new().with_n_neighbors(1);
+let step = Pipeline::new(VarianceThreshold(0.), vote);
+let fit = MultiOutputClassifier::new(step).fit(&x, &y)?;
+let q = array![[0.9, 1e6], [2.2, -1e6]];
+println!("{}", fit.predict(&q)?);
+// [[7, 8], [42, 2]]`,
+    python: `from sklearn_rust import (KNeighborsClassifier, MultiOutputClassifier,
+                          Pipeline, VarianceThreshold)
+
+x = [[0., 5.], [1., 5.], [2., 5.], [3., 5.]]
+y = [[7, 2], [7, 8], [42, 2], [42, 8]]
+step = Pipeline([("keep", VarianceThreshold()),
+                 ("vote", KNeighborsClassifier(1))])
+fit = MultiOutputClassifier(step).fit(x, y)
+print(fit.predict([[0.9, 1e6], [2.2, -1e6]]).tolist())
+# [[7, 8], [42, 2]]`
+  },
+  {
+    title: "What can a tie teach us?",
+    text: "At the same location, half the observations say yes and half say no. The next answer stays a coin flip. But the evidence for an even split grows stronger. In the Laplace approximation, each observation adds ¼ to the precision of the underlying log odds. Their variance falls from ⅔ after two observations to 1/19 after 72.",
+    try: "Move the query from 0 to 2. Which stays the same: the probability, the variance, or both? Then give yes a one-vote lead.",
+    imports: "Labels, Matrix, gaussian_process::GaussianProcessClassifier",
+    rust: `let model = GaussianProcessClassifier::default();
+let q = array![[0.]];
+for n in [2, 24, 72] {
+    let x = Matrix::zeros((n, 1));
+    let y = Labels::from_shape_fn(n, |i| i % 2);
+    let fit = model.fit(&x, &y)?;
+    let p = fit.predict_proba(&q)?;
+    let (_, var) = fit.latent_mean_and_variance(&q)?;
+    println!("{n}: yes {:.2}, variance {:.4}",
+        p[[0, 1]], var[[0, 0]]);
+}`,
+    python: `import numpy as np
+from sklearn_rust import GaussianProcessClassifier
+
+model = GaussianProcessClassifier()
+q = [[0.]]
+for n in [2, 24, 72]:
+    model.fit(np.zeros((n, 1)), np.arange(n) % 2)
+    p = model.predict_proba(q)
+    _, var = model.latent_mean_and_variance(q)
+    print(f"{n}: yes {p[0, 1]:.2f}, variance {var[0]:.4f}")`
+  },
+  {
+    title: "Can a class win without a vote?",
+    text: "A parcel sorter always chooses bin 7. A tree chooses 12 for one parcel and 41 for the other. Their votes count against those bins with weights −1 and −2. The first tally stops at 12, so 7 wins. The second reaches 41, leaving 12 in the middle at zero. Zero beats both negative scores.",
+    try: "Give the tree zero weight, then remove its column. Do you get the same answer? Look at the highest code on each row.",
+    imports: "ensemble::hard_vote_indices",
+    rust: `let bins = [7, 12, 41];
+// Each row holds the two models' bin indices.
+let votes = array![[0, 1], [0, 2]];
+let weights = [-1., -2.];
+let codes = hard_vote_indices(&votes, bins.len(), &weights)?;
+println!("{}", codes.mapv(|i| bins[i]));
+// [7, 12]`,
+    python: `from sklearn_rust import (DecisionTreeClassifier,
+                          DummyClassifier, VotingClassifier)
+
+x = [[0.], [1.], [2.], [3.], [4.]]
+y = [7, 7, 7, 12, 41]
+members = [("prior", DummyClassifier()),
+           ("tree", DecisionTreeClassifier())]
+vote = VotingClassifier(members, weights=[-1., -2.])
+vote.fit(x, y)
+q = [[3.1], [4.1]]
+print(vote.transform(q).tolist())  # [[0, 1], [0, 2]]
+print(vote.predict(q).tolist())    # [7, 12]`
+  },
+  {
+    title: "Can a class with zero training weight win?",
+    text: "Two readings at +1 have labels 7 and 103. A third reading introduces label 29 but has weight zero. Logistic regression still learns three scores. With no intercept, the first two labels gain at +1, so their scores fall at −1. There, label 29 wins. At zero all three scores tie.",
+    try: "Move the zero-weight reading from 50 to −50, then remove it entirely. Which change affects the number of probability columns?",
+    imports: "linear_model::LogisticRegression",
+    rust: `let x = array![[1.], [1.], [50.]];
+let y = array![7, 103, 29];
+let w = array![1., 1., 0.];
+let fit = LogisticRegression::new()
+    .with_fit_intercept(false)
+    .fit_with_sample_weight(&x, &y, &w)?;
+let q = array![[-1.], [0.]];
+assert_eq!(fit.classes(), &[7, 29, 103]);
+assert_eq!(fit.predict(&q)?, array![29, 7]);
+println!("{}", fit.predict_proba(&q)?);`,
+    python: `from sklearn_rust import LogisticRegression
+
+x = [[1.], [1.], [50.]]
+fit = LogisticRegression(fit_intercept=False)
+fit.fit(x, [7, 103, 29], sample_weight=[1., 1., 0.])
+q = [[-1.], [0.]]
+print(fit.classes_.tolist())   # [7, 29, 103]
+print(fit.predict(q).tolist()) # [29, 7]
+print(fit.predict_proba(q))`
+  },
+  {
+    title: "Why do two blank fields get different codes?",
+    text: "The first column of a form has a blank in the training data. The second has only numbers. A new row leaves both blank. The first blank matches a learned missing value (−2). The second is new to its column, so it gets the unknown code (−1).",
+    try: "Replace the 8 in the training table with a blank. Predict the new codes before fitting again. Which values could you recover if both codes were −1?",
+    imports: "preprocessing::OrdinalEncoder",
+    rust: `let blank = f64::NAN;
+let forms = array![[4., 7.], [blank, 8.]];
+let enc = OrdinalEncoder::fit_with_missing(
+    &forms, |v| v.is_nan(), -2.,
+)?.with_unknown_value(-1.)?;
+let z = enc.transform(&array![[blank, blank]])?;
+assert_eq!(z, array![[-2., -1.]]);
+let back = enc.inverse_transform(&z)?;
+assert!(back[[0, 0]].is_some_and(f64::is_nan));
+assert_eq!(back[[0, 1]], None);
+println!("{z}");`,
+    python: `import numpy as np
+from sklearn_rust import OrdinalEncoder
+
+forms = [[4., 7.], [np.nan, 8.]]
+enc = OrdinalEncoder(
+    encoded_missing_value=-2,
+    handle_unknown="use_encoded_value", unknown_value=-1,
+).fit(forms)
+z = enc.transform([[np.nan, np.nan]])
+print(z.tolist())  # [[-2.0, -1.0]]
+print(enc.inverse_transform(z).tolist())  # [[nan, None]]`
+  },
+  {
+    title: "Can a row with zero weight unlock a split?",
+    text: "Two readings at 0 have value 0. A reading at 1 has value 9. A fourth reading at 2 has zero weight. The tree learns one possible cut, halfway between 0 and 1. It needs at least two rows on each side. The fourth row makes the split possible, but only the 9 contributes to the right-hand mean.",
+    try: "Move the fourth reading to exactly 0.5. That puts three rows on the left. Why do both predictions become 3? Now change its target from −100 to +100.",
+    imports: "ensemble::HistGradientBoostingRegressor",
+    rust: `let x = array![[0.], [0.], [1.], [2.]];
+let y = array![0., 0., 9., -100.];
+let w = array![1., 1., 1., 0.];
+let fit = HistGradientBoostingRegressor::new()
+    .with_max_iter(1)
+    .with_learning_rate(1.)
+    .with_min_samples_leaf(2)
+    .fit_with_sample_weight(&x, &y, &w)?;
+let q = array![[0.5], [0.51]];
+println!("Cuts: {:?}", fit.bin_thresholds());
+println!("{}", fit.predict(&q)?); // [0, 9]`,
+    python: `from sklearn_rust import HistGradientBoostingRegressor
+
+x = [[0.], [0.], [1.], [2.]]
+y = [0., 0., 9., -100.]
+fit = HistGradientBoostingRegressor(
+    max_iter=1, learning_rate=1., min_samples_leaf=2,
+).fit(x, y, sample_weight=[1., 1., 1., 0.])
+print(fit.predict([[.5], [.51]]).tolist())  # [0.0, 9.0]`
+  },
+  {
+    title: "Should moving the zero change a slope?",
+    text: "Three sensor readings are 0, 2 and 2. Move the zero to 2⁵³ and the readings still fit in a double, but their average does not. Subtract the first reading before finding the mean. Lasso then sees the same three deviations and learns the same slope. The intercept absorbs the change of origin.",
+    try: "Replace both 2s with 1s. At 2⁵³ the next larger number is two units away. Inspect the stored readings before fitting. Which information has already gone missing?",
+    imports: "linear_model::Lasso",
+    rust: `let x = array![[0.], [2.], [2.]];
+let y = array![0., 3., 3.];
+let model = Lasso::new().with_alpha(4. / 9.);
+for zero in [0., 2_f64.powi(53)] {
+    let fit = model.fit(&(&x + zero), &y)?;
+    println!("{:.3}", fit.coef[0]); // 1.000 both times
+}`,
+    python: `import numpy as np
+from sklearn_rust import Lasso
+
+x = np.array([[0.], [2.], [2.]])
+for zero in [0., 2.**53]:
+    fit = Lasso(alpha=4/9).fit(x + zero, [0., 3., 3.])
+    print(f"{fit.coef_[0]:.3f}")  # 1.000 both times`
+  },
+  {
+    title: "Which sensor reported zero?",
+    text: "A rain gauge reports zero. The next record contains only wind, a name the training data never mentioned. The last record is empty. All three rows look identical as a dense table. In compressed storage, only the first row contains an entry. Two equal offsets tell you that the row between them has no stored values.",
+    try: "Add wind to the training record. Predict the four offsets before running again. Does the empty record still occupy a row?",
+    imports: "feature_extraction::{DictVectorizer, Record}",
+    rust: `let train = Record::from([("rain".into(), 3.)]);
+let model = DictVectorizer::fit(&[train]);
+let rows = [
+    Record::from([("rain".into(), 0.)]),
+    Record::from([("wind".into(), 5.)]),
+    Record::new(),
+];
+let x = model.transform_sparse(&rows)?;
+let (offsets, _, values) = x.into_parts();
+println!("{offsets:?} {values:?}"); // [0, 1, 1, 1] [0.0]`,
+    python: `from sklearn_rust import DictVectorizer
+
+model = DictVectorizer().fit([{"rain": 3.}])
+x = model.transform([{"rain": 0.}, {"wind": 5.}, {}])
+print(x.indptr.tolist(), x.data.tolist())  # [0, 1, 1, 1] [0.0]`
+  },
+  {
+    title: "Does a new cutoff rewrite yesterday?",
+    text: "A sensor reads 1 on a wet day and 0 on a dry day. Count readings above zero as hits. Raise the cutoff to 2 for the next wet and dry days, which read 1 and 2. Neither qualifies. The first hit still counts, so a new signal of 3 favors rain. Recounting all four days at 2 would give both classes zero hits.",
+    try: "Try 2 as the test signal. A hit must be strictly above the cutoff. Can you explain why the probability of rain falls to 37.5%?",
+    imports: "naive_bayes::BernoulliNB",
+    rust: `let days = array![1, 0]; // wet, dry
+let mut fit = BernoulliNB::default()
+    .fit(&array![[1.], [0.]], &days)?;
+let next = BernoulliNB {
+    binarize: Some(2.), ..BernoulliNB::new(0.5)
+};
+fit.partial_fit_with_config(&array![[1.], [2.]], &days, next)?;
+let p = fit.predict_proba(&array![[3.]])?;
+println!("{:.1}% rain", 100. * p[[0, 1]]); // 75.0%`,
+    python: `from sklearn_rust import BernoulliNB
+
+days = [1, 0]  # wet, dry
+fit = BernoulliNB().partial_fit([[1.], [0.]], days, classes=[0, 1])
+fit.set_params(binarize=2., alpha=.5).partial_fit([[1.], [2.]], days)
+print(f"{fit.predict_proba([[3.]])[0, 1]:.1%} rain")  # 75.0%`
   }
 ];
 

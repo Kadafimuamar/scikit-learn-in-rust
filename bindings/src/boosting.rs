@@ -16,7 +16,7 @@ fn options((base, n_estimators, learning_rate, subsample, init_zero): Settings) 
 }
 
 #[pyclass]
-struct Steps(Box<dyn Iterator<Item = Matrix> + Send + Sync>);
+pub(super) struct Steps(pub(super) Box<dyn Iterator<Item = Matrix> + Send + Sync>);
 
 #[pymethods]
 impl Steps {

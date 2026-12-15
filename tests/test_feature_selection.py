@@ -4,8 +4,10 @@ from numpy.testing import assert_allclose, assert_array_equal
 from scipy.sparse import csr_matrix, issparse
 from sklearn import feature_selection as ref
 from sklearn.base import clone
+from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.model_selection import KFold
 
-from sklearn_rust import VarianceThreshold
+from sklearn_rust import LogisticRegression as RustLogisticRegression, Ridge as RustRidge, VarianceThreshold
 from sklearn_rust import feature_selection as rust
 
 
@@ -211,3 +213,96 @@ def test_variance_distinguishes_stored_nans_from_absent_zeros(layout):
         for cls in [rust.VarianceThreshold, ref.VarianceThreshold]:
             with pytest.raises(ValueError):
                 cls().fit(bad)
+
+
+def _check_rfecv(actual, expected):
+    assert actual.n_features_ == expected.n_features_
+    assert_array_equal(actual.support_, expected.support_)
+    assert_array_equal(actual.ranking_, expected.ranking_)
+    assert actual.cv_results_.keys() == expected.cv_results_.keys()
+    for key, values in expected.cv_results_.items():
+        if "score" in key:
+            assert_allclose(actual.cv_results_[key], values, rtol=1e-12, atol=1e-14)
+        else:
+            assert_array_equal(actual.cv_results_[key], values)
+
+
+def test_rfecv_step_does_not_score_skipped_subsets():
+    # The third feature's slope flips between folds. Two columns would win,
+    # but step=2 can visit only three columns and one column.
+    x = np.tile(np.indices((2, 2, 2)).reshape(3, -1).T * 2. - 1., (4, 1))
+    y = 3 * x[:, 0] + 2 * x[:, 1] + np.repeat([-1, 1, -1, 1], 8) * x[:, 2]
+    expected = ref.RFECV(Ridge(), step=2, cv=4).fit(x, y)
+    actual = rust.RFECV(RustRidge(), step=2, cv=4).fit(x, y)
+    assert_array_equal(expected.cv_results_["n_features"], [1, 3])
+    _check_rfecv(actual, expected)
+
+
+def test_rfecv_ordered_labels_and_refit():
+    rng = np.random.RandomState(3)
+    x = rng.normal(size=(20, 3))
+    y = np.repeat(["dry", "wet"], 10)
+    x[10:, :2] += [.9, .3]
+    expected = ref.RFECV(LogisticRegression()).fit(x, y)
+    # A fitted prototype must neither leak state into a fold nor be modified.
+    prototype = RustLogisticRegression().fit(x[:, :2], y)
+    actual = rust.RFECV(prototype, cv=None).fit(x, y)
+    _check_rfecv(actual, expected)
+    assert_array_equal(actual.cv_results_["mean_test_score"], [.7, .55, .45])
+    assert_array_equal(actual.classes_, expected.classes_)
+    assert prototype.n_features_in_ == 2
+    query = rng.normal(size=(97, 3))
+    assert_array_equal(actual.predict(query), expected.predict(query))
+    assert actual.score(x, y) == expected.score(x, y)
+    with pytest.raises(ValueError):
+        actual.predict(query[:, :2])
+
+
+def test_rfecv_fractional_step_fits_each_fold_width_once():
+    rng = np.random.RandomState(90)
+    x = rng.normal(size=(37, 9))
+    y = x[:, 3] - x[:, 8] + 0.1 * rng.normal(size=len(x))
+    splits = list(KFold(3).split(x))[::-1]
+    calls = []
+
+    class TracedRidge(Ridge):
+        def fit(self, X, y):
+            calls.append((X.shape[1], y.copy()))
+            return super().fit(X, y)
+
+    opts = dict(step=.34, min_features_to_select=2, cv=splits)
+    actual = rust.RFECV(TracedRidge(), **opts).fit(x, y)
+    expected = ref.RFECV(Ridge(), **opts).fit(x, y)
+    _check_rfecv(actual, expected)
+    assert_array_equal(actual.cv_results_["n_features"], [2, 3, 6, 9])
+    validation = [(p, rows) for p, rows in calls if len(rows) < len(x)]
+    assert len(validation) == 12
+    for i, (train, _) in enumerate(splits):
+        path = validation[4 * i:4 * (i + 1)]
+        assert [p for p, _ in path] == [9, 6, 3, 2]
+        for _, targets in path:
+            assert_array_equal(targets, y[train])
+    assert_allclose(actual.predict(x), expected.predict(x), atol=1e-13)
+
+
+def test_rfe_squared_multioutput_weights_and_stable_ties():
+    # Squared column norms are 9 and 8 before shrinkage; L1 gives 3 and 4.
+    x = np.array([[-1., -1.], [-1., 1.], [1., -1.], [1., 1.]])
+    y = np.column_stack((3 * x[:, 0] + 2 * x[:, 1], 2 * x[:, 1]))
+    expected = ref.RFE(Ridge(), n_features_to_select=.5).fit(x, y)
+    actual = rust.RFE(RustRidge(), n_features_to_select=.5).fit(x, y)
+    assert_array_equal(actual.support_, expected.support_)
+    assert_allclose(actual.predict(x), expected.predict(x), atol=1e-13)
+
+    x = np.arange(60 * 22, dtype=float).reshape(60, 22)
+    y = np.zeros(60)
+    actual = rust.RFECV(RustRidge(), step=4, cv=3).fit(x, y)
+    _check_rfecv(actual, ref.RFECV(Ridge(), step=4, cv=3).fit(x, y))
+    assert_array_equal(actual.get_support(True), [21])
+
+
+@pytest.mark.parametrize("step", [0, -1, -.1, 1., np.nan])
+def test_rfecv_rejects_invalid_step(step):
+    for cls in [ref.RFECV, rust.RFECV]:
+        with pytest.raises(ValueError):
+            cls(Ridge(), step=step).fit(np.ones((12, 3)), np.arange(12))

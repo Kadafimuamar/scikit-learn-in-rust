@@ -1422,12 +1422,13 @@ pub fn lessons() -> Result<()> {
         const {penaltyChecks,groupFits,validations}=await import('./penalty-data.js');
         const {robustChecks,pursuitFits,angleFits,huberFits,consensusFits}=await import('./robust-data.js');
         const {validationChecks,planes,deletedFits,marginFits,logitFits,durationFits}=await import('./validation-data.js');
-        const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits,batchChecks,batchFits}=await import('./online-data.js');
+        const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits,batchChecks,batchFits,rainChecks,rainFitsByCutoff}=await import('./online-data.js');
         const {nmfChecks,noteFits,pickupFits,topicChecks,topicFits}=await import('./nonnegative-data.js');
-        const {sparseChecks,brushFits,thermalFits}=await import('./sparse-data.js');
+        const {sparseChecks,brushFits,thermalFits,noteChecks,centeredFits}=await import('./sparse-data.js');
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
-        const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits,varianceChecks,varianceFits}=await import('./feature-data.js');
-        const {sigmoidChecks,sigmoidFits}=await import('./kernel-data.js');
+        const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits,varianceChecks,varianceFits,rfecvChecks,rfecvFits}=await import('./feature-data.js');
+        const {sigmoidChecks,sigmoidFits,sensorChecks,sensorFits}=await import('./kernel-data.js');
+        const {voteChecks,voteFits,fourthChecks,fourthFits}=await import('./forest-data.js');
         const specs=[['kmeans',lloyd],['mini-batch',stream],['bisecting',divisions],
                      ['mean-shift',modes],['affinity',exemplars],['ward',wardCuts],
                      ['birch',birchTrees],['optics',prefixes],['hdbscan',strengths],['spectral',partitions],
@@ -1450,7 +1451,10 @@ pub fn lessons() -> Result<()> {
                      ['select-fdr',fdrFits,fdrChecks],['weighted-dbscan',massFits,massChecks],
                      ['sigmoid-step',sigmoidFits,sigmoidChecks],
                      ['variance-layout',varianceFits,varianceChecks],
-                     ['batch-loss',batchFits,batchChecks]];
+                     ['batch-loss',batchFits,batchChecks],['rfecv-step',rfecvFits,rfecvChecks],
+                     ['blank-note',centeredFits,noteChecks],['repeat-sensor',sensorFits,sensorChecks],
+                     ['signed-votes',voteFits,voteChecks],['fourth-row',fourthFits,fourthChecks],
+                     ['rain-rule',rainFitsByCutoff,rainChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);
@@ -1461,7 +1465,9 @@ pub fn lessons() -> Result<()> {
                 const field=model.build(id==='affinity'?hi-step*i:lo+step*i);
                 const expected=fits[i].at(-1);
                 checks.forEach((p,j)=>{
-                    if(!Number.isFinite(field.height(...p)))throw Error('invalid height: '+id);
+                     if(!Number.isFinite(field.height(...p)))throw Error('invalid height: '+id);
+                     if(id==='signed-votes' && (field.winner(...p)!==fits[i][1][j] ||
+                        field.height(...p)*4-2!==expected[j]))throw Error('wrong vote at '+i+' sample '+j);
                     const error=Math.abs(field.probe(...p)-expected[j])/tolerance;
                     if(!(error<=1))throw Error('probe mismatch: '+id+' setting '+i+' sample '+j);
                     max=Math.max(max,error);
@@ -1527,11 +1533,20 @@ pub fn lessons() -> Result<()> {
         const get=HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext=function(type,...opts){return type==='webgl2'?null:get.call(this,type,...opts)}"}))?;
     browser.open(&format!("{url}?static#models/knn"))?;
-    let fallback=browser.eval("await el('poster').decode();return [el('modelSelect').value,el('modelValue').hidden && el('playModel').hidden && el('playPreview').hidden,el('poster').src.endsWith('/knn.webp')]")?;
-    ensure!(
-        fallback == json!(["knn", true, true]),
-        "static preview failed"
-    );
+    let posters = browser.eval(
+        "const menu=el('modelSelect'), poster=el('poster');
+        if(menu.value!=='knn' || !el('modelValue').hidden || !el('playModel').hidden || !el('playPreview').hidden)
+            throw Error('static preview controls');
+        for(const option of menu.options){
+            menu.value=option.value;
+            menu.dispatchEvent(new Event('change'));
+            await poster.decode();
+            if(!poster.src.endsWith('/'+option.value+'.webp') || poster.src!==el('staticFigure').href
+               || !poster.alt || poster.naturalWidth!==1080 || poster.naturalHeight!==732)
+                throw Error('incorrect static preview for '+option.value);
+        }
+        return menu.options.length",
+    )?;
     drop(browser);
     let code: String = snippets
         .iter()
@@ -1542,7 +1557,7 @@ pub fn lessons() -> Result<()> {
         .collect();
     super::external(&code, false, true)?;
     println!(
-        "Verified {} Rust lessons, {} animated notebooks, paired benchmarks, 3D playback, downloads, WebP fallback and both layouts",
+        "Verified {} Rust lessons, {} animated notebooks, paired benchmarks, 3D playback, downloads, {posters} WebP fallbacks and both layouts",
         snippets.len(),
         BOOKS.len()
     );

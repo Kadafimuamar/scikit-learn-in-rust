@@ -59,6 +59,15 @@ pub fn hex(digest: Sha256) -> String {
         .collect()
 }
 
+/// Hash floating point results in iteration order, including signed zeros.
+pub fn hash_values(values: impl IntoIterator<Item = f64>) -> String {
+    let mut h = Sha256::new();
+    for v in values {
+        h.update(v.to_le_bytes());
+    }
+    hex(h)
+}
+
 pub fn hashes(builds: &[Build]) -> Result<Vec<Value>> {
     builds
         .iter()

@@ -5,6 +5,46 @@ use sklearn_rust::{
 };
 
 #[test]
+fn gaps_and_unsummed_suffixes_leave_the_same_neighbor_probabilities() -> Result<()> {
+    let x = Matrix::from_shape_fn((103, 9), |(i, j)| {
+        if j > 0 && (i * 7 + j * 13) % 11 < 6 {
+            0.
+        } else {
+            ((i * 17 + j * 41 + 1) as f64).sin()
+        }
+    });
+    let csr = Features::from(&x).to_csr()?;
+    for metric in [
+        DistanceMetric::Euclidean,
+        DistanceMetric::Manhattan,
+        DistanceMetric::Minkowski(1.5),
+        DistanceMetric::Cosine,
+    ] {
+        for method in [TsneMethod::Exact, TsneMethod::BarnesHut { angle: 0.5 }] {
+            let cfg = TSNE {
+                metric,
+                method,
+                perplexity: 6.,
+                ..TSNE::new(2)
+            };
+            let dense = cfg.joint_probabilities(&x)?.into_parts();
+            let sparse = cfg.joint_probabilities(&csr)?.into_parts();
+            assert_eq!(dense.0, sparse.0);
+            assert_eq!(dense.1, sparse.1);
+            assert_eq!(dense.2.len(), sparse.2.len());
+            for (a, b) in dense.2.iter().zip(sparse.2) {
+                assert_eq!(
+                    a.to_bits(),
+                    b.to_bits(),
+                    "{metric:?} {method:?}: {a} vs {b}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn affinities_have_unit_mass_and_survive_large_distance_offsets() -> Result<()> {
     let x = Matrix::from_shape_fn((90, 3), |(i, j)| 1e4 * ((i * 11 + j * 3) as f64).cos());
     let csr = Features::from(&x).to_csr()?;

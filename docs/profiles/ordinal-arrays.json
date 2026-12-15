@@ -1,0 +1,1101 @@
+{
+  "builds": [
+    {
+      "build": "baseline",
+      "sha256": "3128c525df2ced594c2a7f9ef6b4a8df425e486ce92496ad3bf6d95ebff26218"
+    },
+    {
+      "build": "current",
+      "sha256": "10999b1b7e0c139cfce17a155c772a03666bff6b19f2d771cf82efab08ddefbd"
+    }
+  ],
+  "features": 8,
+  "holdout": 65537,
+  "runs": [
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.015625,
+          "extra_mib": 170.3125,
+          "median_ms": 184.664416,
+          "peak_mib": 225.328125,
+          "rows_per_second": 1419569.6478957809,
+          "trials_ms": [
+            182.17233299999998,
+            184.664416,
+            190.372292,
+            184.279,
+            202.761167
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.46875,
+          "extra_mib": 32.765625,
+          "median_ms": 31.944667000000003,
+          "peak_mib": 165.234375,
+          "rows_per_second": 2051578.750218307,
+          "trials_ms": [
+            32.507458,
+            31.634207999999997,
+            31.344542000000004,
+            31.944667000000003,
+            31.996583
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.1875,
+          "extra_mib": 32.046875,
+          "median_ms": 25.307875,
+          "peak_mib": 87.234375,
+          "rows_per_second": 10358198.781999674,
+          "trials_ms": [
+            25.307875,
+            24.477667,
+            23.221166,
+            28.843708,
+            29.479541
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 91.3125,
+          "extra_mib": 4.0625,
+          "median_ms": 2.5397499999999997,
+          "peak_mib": 95.375,
+          "rows_per_second": 25804508.317747813,
+          "trials_ms": [
+            2.5397499999999997,
+            2.5825,
+            2.5883339999999997,
+            2.509583,
+            2.537125
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 1
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 54.984375,
+          "extra_mib": 170.375,
+          "median_ms": 180.19,
+          "peak_mib": 225.359375,
+          "rows_per_second": 1454819.912314779,
+          "trials_ms": [
+            185.13195800000003,
+            180.61575,
+            178.227875,
+            180.19,
+            178.611834
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 134.515625,
+          "extra_mib": 32.78125,
+          "median_ms": 30.194125,
+          "peak_mib": 167.296875,
+          "rows_per_second": 2170521.5832550204,
+          "trials_ms": [
+            30.676834,
+            30.714291000000003,
+            30.017249999999997,
+            30.194125,
+            30.08175
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 54.953125,
+          "extra_mib": 31.0625,
+          "median_ms": 23.106959,
+          "peak_mib": 86.015625,
+          "rows_per_second": 11344807.423599098,
+          "trials_ms": [
+            24.172583,
+            22.966417,
+            24.766541,
+            23.106959,
+            21.534541
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 87.828125,
+          "extra_mib": 4.0625,
+          "median_ms": 2.713209,
+          "peak_mib": 91.890625,
+          "rows_per_second": 24154792.351049993,
+          "trials_ms": [
+            2.807583,
+            2.654834,
+            2.6845,
+            2.713209,
+            2.800875
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.203125,
+          "extra_mib": 31.0625,
+          "median_ms": 22.370917000000002,
+          "peak_mib": 86.265625,
+          "rows_per_second": 11718071.279778114,
+          "trials_ms": [
+            22.554707999999998,
+            21.320249999999998,
+            21.357958,
+            22.370917000000002,
+            23.020583000000002
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 88.0625,
+          "extra_mib": 4.0625,
+          "median_ms": 2.625375,
+          "peak_mib": 92.125,
+          "rows_per_second": 24962910.060467552,
+          "trials_ms": [
+            2.807,
+            2.703083,
+            2.625375,
+            2.6063750000000003,
+            2.591208
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.171875,
+          "extra_mib": 170.3125,
+          "median_ms": 177.804792,
+          "peak_mib": 225.484375,
+          "rows_per_second": 1474335.9672780924,
+          "trials_ms": [
+            176.904334,
+            175.489375,
+            204.785792,
+            197.83754100000002,
+            177.804792
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 134.640625,
+          "extra_mib": 32.78125,
+          "median_ms": 30.328709,
+          "peak_mib": 167.421875,
+          "rows_per_second": 2160889.8684081803,
+          "trials_ms": [
+            30.423,
+            29.939708999999997,
+            30.328709,
+            30.347875,
+            30.190084
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 2
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.171875,
+          "extra_mib": 32.046875,
+          "median_ms": 21.90625,
+          "peak_mib": 87.21875,
+          "rows_per_second": 11966630.527817404,
+          "trials_ms": [
+            23.375417,
+            22.031792000000003,
+            21.90625,
+            21.62,
+            21.447125
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 89.296875,
+          "extra_mib": 4.078125,
+          "median_ms": 2.484167,
+          "peak_mib": 93.375,
+          "rows_per_second": 26381881.733393934,
+          "trials_ms": [
+            2.723792,
+            2.484167,
+            2.490833,
+            2.482375,
+            2.4788750000000004
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 54.875,
+          "extra_mib": 170.328125,
+          "median_ms": 192.976125,
+          "peak_mib": 225.203125,
+          "rows_per_second": 1358427.1111257935,
+          "trials_ms": [
+            192.65075000000002,
+            192.976125,
+            206.731125,
+            206.076208,
+            190.089625
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.359375,
+          "extra_mib": 32.78125,
+          "median_ms": 31.561334000000002,
+          "peak_mib": 165.140625,
+          "rows_per_second": 2076496.5131068286,
+          "trials_ms": [
+            31.531499999999998,
+            31.561334000000002,
+            31.668166999999997,
+            31.974916999999998,
+            31.372042000000004
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.15625,
+          "extra_mib": 170.265625,
+          "median_ms": 189.747917,
+          "peak_mib": 225.421875,
+          "rows_per_second": 1381538.2226303965,
+          "trials_ms": [
+            187.078375,
+            189.808708,
+            189.747917,
+            191.883583,
+            187.95141700000002
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.578125,
+          "extra_mib": 32.78125,
+          "median_ms": 31.977959,
+          "peak_mib": 165.359375,
+          "rows_per_second": 2049442.8678203009,
+          "trials_ms": [
+            31.633708000000002,
+            31.580333000000003,
+            32.175083,
+            31.977959,
+            32.218875000000004
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.171875,
+          "extra_mib": 32.0625,
+          "median_ms": 24.163958,
+          "peak_mib": 87.234375,
+          "rows_per_second": 10848553.866878927,
+          "trials_ms": [
+            25.6775,
+            24.163958,
+            24.3465,
+            23.882542,
+            23.5615
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 89.296875,
+          "extra_mib": 4.0625,
+          "median_ms": 2.4572499999999997,
+          "peak_mib": 93.359375,
+          "rows_per_second": 26670871.909655105,
+          "trials_ms": [
+            2.526583,
+            2.4572499999999997,
+            2.4070419999999997,
+            2.436625,
+            2.548083
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 3
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 54.9375,
+          "extra_mib": 170.328125,
+          "median_ms": 181.353375,
+          "peak_mib": 225.265625,
+          "rows_per_second": 1445487.2979342127,
+          "trials_ms": [
+            185.346583,
+            173.946708,
+            175.03745800000002,
+            187.50229099999999,
+            181.353375
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.40625,
+          "extra_mib": 32.78125,
+          "median_ms": 30.26725,
+          "peak_mib": 165.1875,
+          "rows_per_second": 2165277.6515871114,
+          "trials_ms": [
+            30.60425,
+            30.26725,
+            30.1685,
+            30.096999999999998,
+            30.325333999999998
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.25,
+          "extra_mib": 31.0625,
+          "median_ms": 20.670333,
+          "peak_mib": 86.3125,
+          "rows_per_second": 12682137.24471686,
+          "trials_ms": [
+            21.294542,
+            20.666542,
+            20.670333,
+            20.379499999999997,
+            20.960542
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 88.109375,
+          "extra_mib": 4.0625,
+          "median_ms": 2.6668339999999997,
+          "peak_mib": 92.171875,
+          "rows_per_second": 24574832.929233693,
+          "trials_ms": [
+            2.704292,
+            2.6668339999999997,
+            2.650792,
+            2.620875,
+            2.6853749999999996
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.1875,
+          "extra_mib": 31.078125,
+          "median_ms": 21.578416999999998,
+          "peak_mib": 86.265625,
+          "rows_per_second": 12148435.170198074,
+          "trials_ms": [
+            22.102542,
+            22.259334,
+            21.388666,
+            21.578416999999998,
+            21.463083
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 88.078125,
+          "extra_mib": 4.0625,
+          "median_ms": 2.732541,
+          "peak_mib": 92.140625,
+          "rows_per_second": 23983903.62669764,
+          "trials_ms": [
+            2.732541,
+            2.6975,
+            2.673042,
+            2.75275,
+            2.741625
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.0,
+          "extra_mib": 170.328125,
+          "median_ms": 177.285875,
+          "peak_mib": 225.328125,
+          "rows_per_second": 1478651.3589985666,
+          "trials_ms": [
+            176.988291,
+            177.11316599999998,
+            185.209708,
+            187.932083,
+            177.285875
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.46875,
+          "extra_mib": 32.765625,
+          "median_ms": 30.002542000000002,
+          "peak_mib": 165.234375,
+          "rows_per_second": 2184381.576734398,
+          "trials_ms": [
+            30.368083000000002,
+            29.834291999999998,
+            30.002542000000002,
+            31.648875,
+            29.738041
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 4
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.171875,
+          "extra_mib": 32.046875,
+          "median_ms": 22.5745,
+          "peak_mib": 87.21875,
+          "rows_per_second": 11612394.515936123,
+          "trials_ms": [
+            22.766709,
+            23.032166999999998,
+            22.5745,
+            21.840374999999998,
+            22.088583
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 89.296875,
+          "extra_mib": 4.0625,
+          "median_ms": 2.5088749999999997,
+          "peak_mib": 93.359375,
+          "rows_per_second": 26122066.66334513,
+          "trials_ms": [
+            2.4950829999999997,
+            2.5460000000000003,
+            2.5088749999999997,
+            2.510708,
+            2.5075420000000004
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.0,
+          "extra_mib": 170.34375,
+          "median_ms": 184.762541,
+          "peak_mib": 225.34375,
+          "rows_per_second": 1418815.7327842768,
+          "trials_ms": [
+            185.472292,
+            184.762541,
+            175.713291,
+            186.18675000000002,
+            181.185875
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.453125,
+          "extra_mib": 32.765625,
+          "median_ms": 31.698542000000003,
+          "peak_mib": 165.21875,
+          "rows_per_second": 2067508.341550851,
+          "trials_ms": [
+            32.043167,
+            31.557292,
+            31.6595,
+            31.698542000000003,
+            31.905417
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 54.859375,
+          "extra_mib": 170.390625,
+          "median_ms": 178.457667,
+          "peak_mib": 225.25,
+          "rows_per_second": 1468942.211376102,
+          "trials_ms": [
+            180.23804099999998,
+            179.358167,
+            169.99308399999998,
+            178.457667,
+            172.7935
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.34375,
+          "extra_mib": 32.765625,
+          "median_ms": 31.192500000000003,
+          "peak_mib": 165.109375,
+          "rows_per_second": 2101049.931874649,
+          "trials_ms": [
+            31.411165999999998,
+            31.192500000000003,
+            31.329833,
+            30.734916000000002,
+            30.808167
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.078125,
+          "extra_mib": 32.046875,
+          "median_ms": 20.181125,
+          "peak_mib": 87.125,
+          "rows_per_second": 12989563.267657278,
+          "trials_ms": [
+            20.243875000000003,
+            20.181125,
+            20.565,
+            19.387541000000002,
+            19.753792
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 89.203125,
+          "extra_mib": 4.0625,
+          "median_ms": 2.561542,
+          "peak_mib": 93.265625,
+          "rows_per_second": 25584979.672400452,
+          "trials_ms": [
+            2.508958,
+            2.598834,
+            2.561542,
+            2.589083,
+            2.484625
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 5
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 54.984375,
+          "extra_mib": 170.359375,
+          "median_ms": 169.494708,
+          "peak_mib": 225.34375,
+          "rows_per_second": 1546620.5587964433,
+          "trials_ms": [
+            174.175833,
+            171.985917,
+            166.46574999999999,
+            169.494708,
+            165.884417
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.5,
+          "extra_mib": 32.765625,
+          "median_ms": 29.456584,
+          "peak_mib": 165.265625,
+          "rows_per_second": 2224867.6221248196,
+          "trials_ms": [
+            29.579458,
+            29.543667,
+            29.416874999999997,
+            29.2555,
+            29.456584
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.28125,
+          "extra_mib": 31.0625,
+          "median_ms": 19.593125,
+          "peak_mib": 86.34375,
+          "rows_per_second": 13379386.902293533,
+          "trials_ms": [
+            20.663167,
+            19.593125,
+            19.698667,
+            19.589917,
+            19.360916999999997
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 88.15625,
+          "extra_mib": 4.078125,
+          "median_ms": 2.693667,
+          "peak_mib": 92.234375,
+          "rows_per_second": 24330030.400936715,
+          "trials_ms": [
+            2.613583,
+            2.714,
+            2.693667,
+            2.715417,
+            2.6630830000000003
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 5
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.203125,
+          "extra_mib": 31.078125,
+          "median_ms": 20.055708,
+          "peak_mib": 86.28125,
+          "rows_per_second": 13070792.614252262,
+          "trials_ms": [
+            21.761166,
+            20.055708,
+            20.130791,
+            19.641291000000002,
+            19.573459
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 88.078125,
+          "extra_mib": 4.0625,
+          "median_ms": 2.6633329999999997,
+          "peak_mib": 92.140625,
+          "rows_per_second": 24607136.99713855,
+          "trials_ms": [
+            2.672875,
+            2.6405830000000003,
+            2.627291,
+            2.676875,
+            2.6633329999999997
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 6
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": true,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 54.953125,
+          "extra_mib": 170.34375,
+          "median_ms": 169.54595899999998,
+          "peak_mib": 225.296875,
+          "rows_per_second": 1546153.0404272273,
+          "trials_ms": [
+            169.54595899999998,
+            168.238792,
+            169.27175,
+            172.763291,
+            178.8835
+          ]
+        },
+        "inputs_and_codes_sha256": "7a801469b77b5c38272b4106699b990667435cd66a40e3caff9ba5af24d2862a",
+        "missing_codes": 32814,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.421875,
+          "extra_mib": 32.78125,
+          "median_ms": 31.282833000000004,
+          "peak_mib": 165.203125,
+          "rows_per_second": 2094982.893652886,
+          "trials_ms": [
+            31.107499999999998,
+            31.282833000000004,
+            31.131625,
+            31.299167000000004,
+            32.015583
+          ]
+        },
+        "unknown_codes": 76599,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 6
+    },
+    {
+      "build": "current",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.203125,
+          "extra_mib": 32.0625,
+          "median_ms": 20.15525,
+          "peak_mib": 87.265625,
+          "rows_per_second": 13006239.06922514,
+          "trials_ms": [
+            20.531875000000003,
+            20.546541,
+            20.15525,
+            20.006292,
+            20.081625
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 89.328125,
+          "extra_mib": 4.0625,
+          "median_ms": 2.405125,
+          "peak_mib": 93.390625,
+          "rows_per_second": 27248895.587547425,
+          "trials_ms": [
+            2.4700830000000003,
+            2.405125,
+            2.379417,
+            2.3467919999999998,
+            2.4406660000000002
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "3a752afb3dc8796891984652a56746e27918830c3ca8824f7e78d356ecd5f648"
+      },
+      "round": 6
+    },
+    {
+      "build": "baseline",
+      "job": {
+        "extension": "target/release/lib_native.dylib",
+        "missing": false,
+        "repeats": 5,
+        "rows": 262144
+      },
+      "result": {
+        "fit": {
+          "baseline_mib": 55.03125,
+          "extra_mib": 170.359375,
+          "median_ms": 176.609167,
+          "peak_mib": 225.390625,
+          "rows_per_second": 1484317.0626584745,
+          "trials_ms": [
+            198.56829100000002,
+            179.001125,
+            176.609167,
+            176.2925,
+            174.201416
+          ]
+        },
+        "inputs_and_codes_sha256": "ede9a2da50180e9d9eb3f549c830b0a9d3b3f5177536c07799b52ceeb3936c7a",
+        "missing_codes": 0,
+        "package_sha256": "9e40ab30c696a479845443f25e9e278cdf79a15b97d8501d72b52c8ea5f5cbbb",
+        "transform": {
+          "baseline_mib": 132.5,
+          "extra_mib": 32.78125,
+          "median_ms": 30.986167,
+          "peak_mib": 165.28125,
+          "rows_per_second": 2115040.5598730557,
+          "trials_ms": [
+            30.986167,
+            31.209709,
+            30.873375000000003,
+            30.932666,
+            31.497584000000003
+          ]
+        },
+        "unknown_codes": 49788,
+        "wrapper_sha256": "05404842adeb795dcfe33e199bb598a763e90923e90bfcd0bd81d29b0ce8ad91"
+      },
+      "round": 6
+    }
+  ],
+  "seeds": [
+    164,
+    165
+  ],
+  "threads": 1
+}

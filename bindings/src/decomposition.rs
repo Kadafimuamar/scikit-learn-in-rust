@@ -26,10 +26,11 @@ impl Axes {
     #[staticmethod]
     fn pca(
         py: Python<'_>,
-        x: X<'_>,
+        x: &Input,
         count: Option<usize>,
         fraction: Option<f64>,
         whiten: bool,
+        seed: u32,
     ) -> PyResult<Self> {
         let cfg = match (count, fraction) {
             (None, None) => PCA::auto(),
@@ -37,9 +38,9 @@ impl Axes {
             (None, Some(q)) => PCA::with_variance_ratio(q),
             _ => return Err(invalid("choose a count or a variance fraction")),
         }
-        .with_whiten(whiten);
-        let x = x.as_array().to_owned();
-        py.detach(|| cfg.fit_matrix(&x))
+        .with_whiten(whiten)
+        .with_seed(seed);
+        py.detach(|| cfg.fit_matrix(x.view()))
             .map(Model::Fixed)
             .map(Self)
             .map_err(invalid)
@@ -101,16 +102,26 @@ impl Axes {
     fn noise(&self) -> f64 {
         self.0.noise_variance()
     }
-    fn transform<'py>(&self, py: Python<'py>, x: &Input) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    fn transform<'py>(
+        &self,
+        py: Python<'py>,
+        x: &Input,
+        whiten: bool,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
         Ok(py
-            .detach(|| self.0.transform(x.view()))
+            .detach(|| self.0.transform_with_whitening(x.view(), whiten))
             .map_err(invalid)?
             .into_pyarray(py))
     }
-    fn inverse<'py>(&self, py: Python<'py>, z: X<'_>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    fn inverse<'py>(
+        &self,
+        py: Python<'py>,
+        z: X<'_>,
+        whiten: bool,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
         let z = z.as_array().to_owned();
         Ok(py
-            .detach(|| self.0.inverse_transform(&z))
+            .detach(|| self.0.inverse_with_whitening(&z, whiten))
             .map_err(invalid)?
             .into_pyarray(py))
     }

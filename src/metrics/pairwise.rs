@@ -8,6 +8,8 @@ use ndarray::linalg::general_mat_mul;
 use rayon::prelude::*;
 
 mod cosine;
+mod distance;
+pub(crate) use distance::{euclidean_distance, minkowski_distance};
 
 /// Euclidean distances over jointly observed entries, scaled by the square
 /// root of (total columns / shared columns). A pair sharing no data gives NaN.

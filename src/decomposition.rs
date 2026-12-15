@@ -25,8 +25,6 @@ pub use topics::{LatentDirichletAllocation, TopicLearning, TopicModel};
 
 #[cfg(feature = "full")]
 pub use ferrolearn_decomp as backend;
-#[cfg(feature = "full")]
-pub use ferrolearn_decomp::*;
 
 pub struct SparseCoder {
     pub dictionary: Matrix,

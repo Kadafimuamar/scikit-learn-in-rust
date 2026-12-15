@@ -1,10 +1,12 @@
 //! Cyclic block coordinate descent. The one-target case reduces to soft
 //! thresholding. The same workspace can follow a descending penalty path.
-use super::{ElasticNet, MultiTaskFit};
+use super::{
+    ElasticNet, MultiTaskFit,
+    design::{self, Center},
+};
 use crate::{
     Matrix, Result, Vector,
     csr::{CsrMatrix, Features},
-    sample_weight::{self, Rules},
 };
 use ndarray::{ArrayView1, ArrayView2};
 
@@ -21,9 +23,7 @@ pub(super) struct Solver {
     // Each row is contiguous in the innermost loop of the update.
     pub(super) residual: Matrix, // targets × observations
     pub(super) coef: Matrix,     // features × targets
-    // CSR leaves the constant part of each column implicit. Its direction
-    // after row scaling is sqrt(weight), rather than the all-ones vector.
-    center: Option<Vector>,
+    center: Option<Center>,
     energy: f64,
 }
 
@@ -39,17 +39,6 @@ fn norm(a: ArrayView1<'_, f64>) -> f64 {
     }
 }
 
-pub(super) fn weights(w: Option<&Vector>, n: usize) -> Result<Vector> {
-    sample_weight::check(w, n, Rules::POSITIVE)?;
-    let Some(w) = w else {
-        return Ok(Vector::ones(n));
-    };
-    let largest = w.iter().copied().fold(0., f64::max);
-    let mut scaled = w / largest;
-    scaled *= n as f64 / scaled.sum();
-    Ok(scaled)
-}
-
 impl Solver {
     pub(super) fn new(
         x: Features<'_>,
@@ -57,60 +46,32 @@ impl Solver {
         w: Option<&Vector>,
         intercept: bool,
     ) -> Result<Self> {
-        x.validate(|_| true)?;
         let (n, p) = x.shape();
-        if y.nrows() != n || y.is_empty() || y.iter().any(|v| !v.is_finite()) {
+        // A CsrMatrix is already finite and nonempty by construction.
+        if let Features::Dense(a) = x {
+            crate::check(a, p)?;
+        }
+        if y.nrows() != n || y.is_empty() || !crate::finite_matrix(y) {
             return Err("expected one row of finite targets per observation");
         }
-        let w = weights(w, n)?;
-        let root = w.mapv(f64::sqrt);
-        let mut mean = Vector::zeros(p);
+        let w = design::weights(w, n)?;
+        let anchor = intercept.then(|| design::anchor(w.as_ref()));
+        let (residual, target_mean) = design::dense(y, anchor, w.as_ref());
         let mut norms = Vector::zeros(p);
-        let sparse_center = intercept && matches!(x, Features::Sparse(_));
-        let columns = match x {
+        let (columns, mean, center) = match x {
             Features::Dense(a) => {
-                if intercept {
-                    mean = w.dot(a) / n as f64;
-                }
-                let xt = Matrix::from_shape_fn((p, n), |(j, i)| root[i] * (a[[i, j]] - mean[j]));
+                let (xt, mean) = design::dense(a.view(), anchor, w.as_ref());
                 for (j, col) in xt.rows().into_iter().enumerate() {
                     norms[j] = col.dot(&col);
                 }
-                Columns::Dense(xt)
+                (Columns::Dense(xt), mean, None)
             }
             Features::Sparse(a) => {
-                let mut xt = a.transpose();
-                for j in 0..p {
-                    let (ids, values) = xt.row_mut(j);
-                    if intercept {
-                        mean[j] = ids
-                            .iter()
-                            .zip(&*values)
-                            .map(|(&i, &v)| w[i] * v)
-                            .sum::<f64>()
-                            / n as f64;
-                    }
-                    let mut mass = 0.;
-                    for (&i, v) in ids.iter().zip(values) {
-                        mass += w[i];
-                        norms[j] += (root[i] * (*v - mean[j])).powi(2);
-                        *v *= root[i];
-                    }
-                    if ids.len() != n {
-                        norms[j] += (n as f64 - mass).max(0.) * mean[j].powi(2);
-                    }
-                }
-                Columns::Sparse(xt)
+                let (xt, mean, center) = design::sparse(a, anchor, w, &mut norms);
+                (Columns::Sparse(xt), mean, center)
             }
         };
         let q = y.ncols();
-        let target_mean = if intercept {
-            w.dot(&y) / n as f64
-        } else {
-            Vector::zeros(q)
-        };
-        let residual =
-            Matrix::from_shape_fn((q, n), |(t, i)| root[i] * (y[[i, t]] - target_mean[t]));
         let energy = squared(&residual);
         if !energy.is_finite() || norms.iter().any(|s| !s.is_finite()) {
             return Err("coordinate descent overflow; rescale training data");
@@ -122,16 +83,27 @@ impl Solver {
             target_mean,
             residual,
             coef: Matrix::zeros((p, q)),
-            center: sparse_center.then_some(root),
+            center,
             energy,
         })
+    }
+
+    fn implicit(&self, j: usize) -> bool {
+        self.center.as_ref().is_some_and(|c| c.implicit[j])
     }
 
     fn correlation(&self, j: usize, t: usize, sum: f64) -> f64 {
         let r = self.residual.row(t);
         match &self.columns {
             Columns::Dense(a) => a.row(j).dot(&r),
-            Columns::Sparse(a) => a.row(j).map(|(i, v)| v * r[i]).sum::<f64>() - self.mean[j] * sum,
+            Columns::Sparse(a) => {
+                let dot = a.row(j).map(|(i, v)| v * r[i]).sum::<f64>();
+                if self.implicit(j) {
+                    dot - self.mean[j] * sum
+                } else {
+                    dot
+                }
+            }
         }
     }
 
@@ -142,7 +114,7 @@ impl Solver {
         let sums = self
             .center
             .as_ref()
-            .map_or_else(|| Vector::zeros(q), |c| self.residual.dot(c));
+            .map_or_else(|| Vector::zeros(q), |c| self.residual.dot(&c.root));
         let mut best = 0_f64;
         let mut rho = Vector::zeros(q);
         for j in 0..self.coef.nrows() {
@@ -223,7 +195,7 @@ impl Solver {
         let mut rho = Vector::zeros(q);
         if let Some(c) = &self.center {
             for (sum, r) in sums.iter_mut().zip(self.residual.rows()) {
-                *sum = r.dot(c);
+                *sum = r.dot(&c.root);
             }
         }
         for it in 1..=max_iter {
@@ -252,7 +224,7 @@ impl Solver {
                     let delta = self.coef[[j, t]] - next;
                     if delta != 0. {
                         self.update(j, t, delta);
-                        if self.center.is_some() {
+                        if self.implicit(j) {
                             sums[t] += delta * self.mean[j] * n;
                         }
                         self.coef[[j, t]] = next;
@@ -263,9 +235,9 @@ impl Solver {
             }
             if let Some(c) = &self.center {
                 for (sum, mut r) in sums.iter_mut().zip(self.residual.rows_mut()) {
-                    let correction = -r.dot(c) / n;
-                    r.scaled_add(correction, c);
-                    *sum = r.dot(c);
+                    let correction = -r.dot(&c.root) / n;
+                    r.scaled_add(correction, &c.root);
+                    *sum = r.dot(&c.root);
                 }
             }
             if change <= tol * largest || it == max_iter {

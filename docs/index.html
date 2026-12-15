@@ -220,6 +220,84 @@
           <a href="notebooks/batch-loss.ipynb" download aria-label="Download the minibatch learning notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-rfecv-step">
+        <div class="eyebrow">Feature selection</div>
+        <h3>Can a shortcut skip the best sensors?</h3>
+        <div class="chart" data-chart="rfecv-step">
+          <img src="notebooks/rfecv-step.svg" width="480" height="308" alt="Two sensors have the highest validation score. Removing two at a time skips that combination and keeps all three.">
+        </div>
+        <p>One sensor changes direction every day. Compare two ways to cut the list and see which combinations each one tests.</p>
+        <div class="book-links">
+          <a href="notebooks/rfecv-step.html">Read notebook →</a>
+          <a href="#models/rfecv-step" data-lab="rfecv-step" aria-label="Open recursive feature elimination in 3D">3D ↗</a>
+          <a href="notebooks/rfecv-step.ipynb" download aria-label="Download the feature elimination notebook">.ipynb ↓</a>
+        </div>
+      </article>
+      <article id="book-blank-note">
+        <div class="eyebrow">Centered PCA</div>
+        <h3>Can an empty row have a score?</h3>
+        <div class="chart" data-chart="blank-note">
+          <img src="notebooks/blank-note.svg" width="480" height="308" alt="A blank note scores −0.70. Its closest point on the orange line is 2.40 units from the origin.">
+        </div>
+        <p>Count two words. Compress a note containing neither of them. Add more blank notes and watch the fitted line turn.</p>
+        <div class="book-links">
+          <a href="notebooks/blank-note.html">Read notebook →</a>
+          <a href="#models/blank-note" data-lab="blank-note" aria-label="Open centered PCA on sparse rows in 3D">3D ↗</a>
+          <a href="notebooks/blank-note.ipynb" download aria-label="Download the centered PCA notebook">.ipynb ↓</a>
+        </div>
+      </article>
+      <article id="book-repeat-sensor">
+        <div class="eyebrow">Gaussian processes</div>
+        <h3>Does measuring twice halve uncertainty?</h3>
+        <div class="chart" data-chart="repeat-sensor">
+          <img src="notebooks/repeat-sensor.svg" width="480" height="308" alt="One reading gives a signal estimate of 0.50 and a standard deviation of 0.71. The mint band widens away from the sensor.">
+        </div>
+        <p>Stay in one place and take another reading. Watch the band narrow here and barely change two units away.</p>
+        <div class="book-links">
+          <a href="notebooks/repeat-sensor.html">Read notebook →</a>
+          <a href="#models/repeat-sensor" data-lab="repeat-sensor" aria-label="Open Gaussian process uncertainty in 3D">3D ↗</a>
+          <a href="notebooks/repeat-sensor.ipynb" download aria-label="Download the Gaussian process notebook">.ipynb ↓</a>
+        </div>
+      </article>
+      <article id="book-signed-votes">
+        <div class="eyebrow">Hard voting</div>
+        <h3>Can a class win without a vote?</h3>
+        <div class="chart" data-chart="signed-votes">
+          <img src="notebooks/signed-votes.svg" width="480" height="308" alt="With weights −1 and −2, votes for 7 and 12 select 7. Votes for 7 and 41 select 12 at zero.">
+        </div>
+        <p>Two models sort parcels into three bins. Give both votes negative weights and see which bin wins with zero.</p>
+        <div class="book-links">
+          <a href="notebooks/signed-votes.html">Read notebook →</a>
+          <a href="#models/signed-votes" data-lab="signed-votes" aria-label="Explore signed hard votes in 3D">3D ↗</a>
+          <a href="notebooks/signed-votes.ipynb" download aria-label="Download the voting notebook">.ipynb ↓</a>
+        </div>
+      </article>
+      <article id="book-fourth-row">
+        <div class="eyebrow">Histogram boosting</div>
+        <h3>Can a row with zero weight unlock a split?</h3>
+        <div class="chart" data-chart="fourth-row">
+          <img src="notebooks/fourth-row.svg" width="480" height="308" alt="The zero-weight row at 0.55 brings both leaves to two rows. The prediction steps from 0 to 9.">
+        </div>
+        <p>Slide one faulty reading past 0.5. The tree can now split, even though the reading contributes nothing to the mean.</p>
+        <div class="book-links">
+          <a href="notebooks/fourth-row.html">Read notebook →</a>
+          <a href="#models/fourth-row" data-lab="fourth-row" aria-label="Explore histogram leaf counts in 3D">3D ↗</a>
+          <a href="notebooks/fourth-row.ipynb" download aria-label="Download the histogram boosting notebook">.ipynb ↓</a>
+        </div>
+      </article>
+      <article id="book-rain-rule">
+        <div class="eyebrow">Bernoulli naive Bayes</div>
+        <h3>Does a new cutoff rewrite yesterday?</h3>
+        <div class="chart" data-chart="rain-rule">
+          <img src="notebooks/rain-rule.svg" width="480" height="308" alt="At cutoff 2, a signal of 3 gives a 75% chance of rain with the original counts and 50% after replaying all four days.">
+        </div>
+        <p>Raise the threshold on a rain sensor. Compare keeping the first two days’ counts with reading the raw signals again.</p>
+        <div class="book-links">
+          <a href="notebooks/rain-rule.html">Read notebook →</a>
+          <a href="#models/rain-rule" data-lab="rain-rule" aria-label="Explore Bernoulli rain probabilities in 3D">3D ↗</a>
+          <a href="notebooks/rain-rule.ipynb" download aria-label="Download the rain sensor notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -352,6 +430,21 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false"><small>89</small>Restore each target</button>
         <button aria-pressed="false" data-model="variance-layout"><small>90</small>Change the layout</button>
         <button aria-pressed="false" data-model="batch-loss"><small>91</small>Score each batch</button>
+        <button aria-pressed="false"><small>92</small>Balance the folds</button>
+        <button aria-pressed="false" data-model="rfecv-step"><small>93</small>Skip a subset</button>
+        <button aria-pressed="false"><small>94</small>Keep tiny gaps</button>
+        <button aria-pressed="false" data-model="tsne"><small>95</small>Compare two maps</button>
+        <button aria-pressed="false" data-model="blank-note"><small>96</small>Score an empty row</button>
+        <button aria-pressed="false" data-model="repeat-sensor"><small>97</small>Measure twice</button>
+        <button aria-pressed="false"><small>98</small>Keep labels separate</button>
+        <button aria-pressed="false"><small>99</small>Learn from a tie</button>
+        <button aria-pressed="false" data-model="signed-votes"><small>100</small>Count a missing vote</button>
+        <button aria-pressed="false"><small>101</small>Keep a zero-weight class</button>
+        <button aria-pressed="false"><small>102</small>Read two blank fields</button>
+        <button aria-pressed="false" data-model="fourth-row"><small>103</small>Count the fourth row</button>
+        <button aria-pressed="false" data-model="lasso"><small>104</small>Move the zero</button>
+        <button aria-pressed="false"><small>105</small>Store a zero</button>
+        <button aria-pressed="false" data-model="rain-rule"><small>106</small>Keep yesterday’s count</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

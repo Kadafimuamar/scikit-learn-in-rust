@@ -6,15 +6,19 @@
 //! Starts whose training kernel is not positive definite are skipped.
 use crate::{Axis, Matrix, Result, Vector, check, mt19937::Mt19937};
 use nalgebra::DMatrix;
+use ndarray::ArrayView2;
 use std::ops::{Add, Mul};
 
 #[cfg(feature = "full")]
 pub use ferrolearn_kernel as backend;
 
 mod classifier;
+mod posterior;
+mod prediction;
 pub use classifier::{
     FittedGaussianProcessClassifier, GaussianProcessClassifier, LaplaceDiagnostics,
 };
+use posterior::Posterior;
 
 /// Default hyperparameter bounds, as in scikit-learn.
 pub const BOUNDS: (f64, f64) = (1e-5, 1e5);
@@ -41,6 +45,13 @@ pub enum Kernel {
     },
     Sum(Box<Kernel>, Box<Kernel>),
     Product(Box<Kernel>, Box<Kernel>),
+}
+
+impl Default for Kernel {
+    /// Unit amplitude and length scale, both with adjustable bounds.
+    fn default() -> Self {
+        Self::constant(1.) * Self::rbf(1.)
+    }
 }
 
 impl Add for Kernel {
@@ -239,11 +250,25 @@ impl Kernel {
 
     /// Cross covariance between the rows of `x` and `y`.
     pub fn matrix(&self, x: &Matrix, y: &Matrix) -> Result<Matrix> {
-        if x.ncols() != y.ncols() {
-            return Err("expected matching feature counts");
-        }
+        check(x, x.ncols())?;
+        check(y, x.ncols())?;
         self.validate(x.ncols())?;
         Ok(self.cross(x, y))
+    }
+
+    /// Joint prior covariance. Unlike `matrix(x, x)`, this includes any
+    /// white-noise term on the diagonal. Training `alpha` is separate.
+    pub fn covariance(&self, x: &Matrix) -> Result<Matrix> {
+        check(x, x.ncols())?;
+        self.validate(x.ncols())?;
+        Ok(self.gram(x, false).0)
+    }
+
+    /// Checked prior variances without constructing a square matrix.
+    pub fn prior_variance(&self, x: &Matrix) -> Result<Vector> {
+        check(x, x.ncols())?;
+        self.validate(x.ncols())?;
+        Ok(self.diag(x))
     }
 
     fn cross(&self, x: &Matrix, y: &Matrix) -> Matrix {
@@ -345,7 +370,8 @@ impl Kernel {
 
 #[derive(Clone, Debug)]
 pub struct GaussianProcessRegressor {
-    /// `None` uses a fixed `constant(1) * rbf(1)`, as in scikit-learn.
+    /// `None` starts at `constant(1) * rbf(1)`. As in scikit-learn 1.10,
+    /// both parameters are fitted unless `optimize` is false.
     pub kernel: Option<Kernel>,
     /// Added to the training diagonal (noise variance and jitter).
     pub alpha: f64,
@@ -386,59 +412,9 @@ pub struct GaussianProcessFit {
     x_train: Matrix,
     y_train: Matrix,
     noise: Vector,
-    chol_l: Matrix,
+    chol_l: DMatrix<f64>,
     y_mean: Vector,
     y_std: Vector,
-}
-
-const LN_2PI: f64 = 1.837_877_066_409_345_5;
-
-// The log marginal likelihood summed over targets, and its gradient in theta.
-// A kernel matrix that is not positive definite scores -inf.
-fn likelihood(
-    kernel: &Kernel,
-    x: &Matrix,
-    y: &Matrix,
-    noise: &Vector,
-    gradient: Option<&mut [f64]>,
-) -> f64 {
-    let n = x.nrows();
-    let (mut k, dk) = kernel.gram(x, gradient.is_some());
-    for i in 0..n {
-        k[[i, i]] += noise[i];
-    }
-    let Some(chol) = DMatrix::from_fn(n, n, |i, j| k[[i, j]]).cholesky() else {
-        if let Some(g) = gradient {
-            g.fill(0.);
-        }
-        return f64::NEG_INFINITY;
-    };
-    let t = y.ncols();
-    let rhs = DMatrix::from_fn(n, t, |i, j| y[[i, j]]);
-    let a = chol.solve(&rhs);
-    let l = chol.l();
-    let log_det: f64 = (0..n).map(|i| l[(i, i)].ln()).sum();
-    let fit: f64 = (0..t)
-        .map(|j| (0..n).map(|i| y[[i, j]] * a[(i, j)]).sum::<f64>())
-        .sum();
-    let value = -0.5 * fit - t as f64 * (log_det + 0.5 * n as f64 * LN_2PI);
-    if let Some(g) = gradient {
-        let inverse = chol.inverse();
-        // tr((a a^T - t K^-1) dK) / 2, summed over targets.
-        let inner = DMatrix::from_fn(n, n, |i, j| {
-            (0..t).map(|c| a[(i, c)] * a[(j, c)]).sum::<f64>() - t as f64 * inverse[(i, j)]
-        });
-        for (out, d) in g.iter_mut().zip(&dk) {
-            let mut s = 0.;
-            for i in 0..n {
-                for j in 0..n {
-                    s += inner[(i, j)] * d[[j, i]];
-                }
-            }
-            *out = 0.5 * s;
-        }
-    }
-    value
 }
 
 impl GaussianProcessRegressor {
@@ -469,10 +445,7 @@ impl GaussianProcessRegressor {
             None if self.alpha.is_finite() && self.alpha >= 0. => Vector::from_elem(n, self.alpha),
             None => return Err("alpha must be finite and nonnegative"),
         };
-        let kernel = self
-            .kernel
-            .clone()
-            .unwrap_or_else(|| (Kernel::constant(1.) * Kernel::rbf(1.)).fixed());
+        let kernel = self.kernel.clone().unwrap_or_default();
         kernel.validate(x.ncols())?;
         let (y_mean, y_std) = if self.normalize_y {
             let mean = y.mean_axis(Axis(0)).unwrap();
@@ -485,57 +458,42 @@ impl GaussianProcessRegressor {
         };
         let y_train = (y - &y_mean) / &y_std;
         let theta0 = kernel.theta();
-        let kernel = if self.optimize && !theta0.is_empty() {
+        let posterior = if self.optimize && !theta0.is_empty() {
             let bounds = kernel.bounds();
-            let mut starts = vec![theta0.clone()];
             let mut rng = Mt19937::new(self.seed);
-            for _ in 0..self.n_restarts {
-                starts.push(
-                    bounds
-                        .iter()
-                        .map(|&(l, h)| l + (h - l) * rng.uniform())
-                        .collect(),
-                );
-            }
+            let restarts = (0..self.n_restarts).map(|_| {
+                bounds
+                    .iter()
+                    .map(|&(l, h)| l + (h - l) * rng.uniform())
+                    .collect()
+            });
             // A start whose kernel is not positive definite is skipped; the
             // fit keeps the best valid optimum and fails only if none is valid.
-            let mut best: Option<(f64, Vec<f64>)> = None;
-            for start in starts {
-                let Ok(theta) = self.optimize_from(&kernel, &bounds, &start, x, &y_train, &noise)
+            let mut best: Option<Posterior> = None;
+            for start in std::iter::once(theta0).chain(restarts) {
+                let Ok(fit) = self.optimize_from(&kernel, &bounds, start, x, &y_train, &noise)
                 else {
                     continue;
                 };
-                let value = likelihood(&kernel.with_theta(&theta)?, x, &y_train, &noise, None);
-                if value.is_finite() && best.as_ref().is_none_or(|(v, _)| value > *v) {
-                    best = Some((value, theta));
+                if best.as_ref().is_none_or(|b| fit.likelihood > b.likelihood) {
+                    best = Some(fit);
                 }
             }
-            let (_, theta) = best.ok_or(
+            best.ok_or(
                 "no start gave a positive definite training kernel; increase alpha or change the kernel",
-            )?;
-            kernel.with_theta(&theta)?
+            )?
         } else {
-            kernel
+            Posterior::evaluate(kernel, x, &y_train, &noise, None)
+                .ok_or("the training kernel is not positive definite; increase alpha")?
         };
-        let (mut k, _) = kernel.gram(x, false);
-        for i in 0..n {
-            k[[i, i]] += noise[i];
-        }
-        let chol = DMatrix::from_fn(n, n, |i, j| k[[i, j]])
-            .cholesky()
-            .ok_or("the training kernel is not positive definite; increase alpha")?;
-        let rhs = DMatrix::from_fn(n, y.ncols(), |i, j| y_train[[i, j]]);
-        let a = chol.solve(&rhs);
-        let l = chol.l();
-        let log_marginal_likelihood = likelihood(&kernel, x, &y_train, &noise, None);
         Ok(GaussianProcessFit {
-            kernel,
-            log_marginal_likelihood,
-            alpha: Matrix::from_shape_fn((n, y.ncols()), |(i, j)| a[(i, j)]),
+            kernel: posterior.kernel,
+            log_marginal_likelihood: posterior.likelihood,
+            alpha: Matrix::from_shape_fn(y.dim(), |(i, j)| posterior.alpha[(i, j)]),
             x_train: x.clone(),
             y_train,
             noise,
-            chol_l: Matrix::from_shape_fn((n, n), |(i, j)| l[(i, j)]),
+            chol_l: posterior.chol.unpack(),
             y_mean,
             y_std,
         })
@@ -548,122 +506,95 @@ impl GaussianProcessRegressor {
         &self,
         kernel: &Kernel,
         bounds: &[(f64, f64)],
-        start: &[f64],
+        start: Vec<f64>,
         x: &Matrix,
         y: &Matrix,
         noise: &Vector,
-    ) -> Result<Vec<f64>> {
+    ) -> Result<Posterior> {
         let lower: Vec<f64> = bounds.iter().map(|b| b.0).collect();
         let upper: Vec<f64> = bounds.iter().map(|b| b.1).collect();
-        let mut grad_theta = vec![0.; start.len()];
-        let mut failure = None;
-        let solution = crate::lbfgs::minimize_bounded(
-            start.to_vec(),
+        let (_, posterior) = crate::lbfgs::minimize_bounded(
+            start,
             &lower,
             &upper,
             self.max_iter,
             self.tol,
             |theta, g| {
-                let k = match kernel.with_theta(theta) {
-                    Ok(k) => k,
-                    Err(e) => {
-                        failure = Some(e);
-                        return f64::INFINITY;
-                    }
-                };
-                let value = likelihood(&k, x, y, noise, Some(&mut grad_theta));
-                for (gi, &dt) in g.iter_mut().zip(&grad_theta) {
-                    *gi = -dt;
+                let fit = Posterior::evaluate(kernel.with_theta(theta)?, x, y, noise, Some(g))
+                    .ok_or("the training kernel is not positive definite")?;
+                for gi in g {
+                    *gi = -*gi;
                 }
-                -value
+                Ok((-fit.likelihood, fit))
             },
-        );
-        if let Some(e) = failure {
-            return Err(e);
-        }
-        Ok(solution
-            .map_err(|_| "the starting kernel is not positive definite")?
-            .params)
+        )?;
+        Ok(posterior)
     }
 }
 
 impl GaussianProcessFit {
+    /// Training features in the original row order.
+    pub fn training_inputs(&self) -> &Matrix {
+        &self.x_train
+    }
+
+    /// Targets used in the solve, standardized if `normalize_y` was enabled.
+    pub fn training_targets(&self) -> &Matrix {
+        &self.y_train
+    }
+
+    /// Borrow the lower triangular factor without copying its square buffer.
+    pub fn cholesky_factor(&self) -> ArrayView2<'_, f64> {
+        ArrayView2::from_shape(self.chol_l.shape(), self.chol_l.as_slice())
+            .expect("square, column-major training factor")
+            .reversed_axes()
+    }
+
+    /// Evaluate just the likelihood, avoiding the inverse and kernel derivatives.
+    pub fn log_marginal_likelihood_value_at(&self, theta: &[f64]) -> Result<f64> {
+        self.likelihood_at(theta, None)
+    }
+
     /// Log marginal likelihood and its gradient at other log hyperparameters
     /// of the fitted kernel, on the stored (normalized) training targets.
     pub fn log_marginal_likelihood_at(&self, theta: &[f64]) -> Result<(f64, Vec<f64>)> {
-        let kernel = self.kernel.with_theta(theta)?;
         let mut g = vec![0.; theta.len()];
-        let value = likelihood(
-            &kernel,
-            &self.x_train,
-            &self.y_train,
-            &self.noise,
-            Some(&mut g),
-        );
+        let value = self.likelihood_at(theta, Some(&mut g))?;
         Ok((value, g))
     }
 
-    fn solve_lower(&self, rhs: &Matrix) -> Matrix {
-        let n = self.chol_l.nrows();
-        let l = DMatrix::from_fn(n, n, |i, j| self.chol_l[[i, j]]);
-        let b = DMatrix::from_fn(n, rhs.ncols(), |i, j| rhs[[i, j]]);
-        let v = l
-            .solve_lower_triangular(&b)
-            .expect("Cholesky factor has a positive diagonal");
-        Matrix::from_shape_fn((n, rhs.ncols()), |(i, j)| v[(i, j)])
-    }
-
-    fn cross(&self, x: &Matrix) -> Result<Matrix> {
-        check(x, self.x_train.ncols())?;
-        Ok(self.kernel.cross(x, &self.x_train))
-    }
-
-    /// Predictive means, one column per target.
-    pub fn predict_targets(&self, x: &Matrix) -> Result<Matrix> {
-        Ok(self.cross(x)?.dot(&self.alpha) * &self.y_std + &self.y_mean)
-    }
-    pub fn predict(&self, x: &Matrix) -> Result<Vector> {
-        if self.alpha.ncols() != 1 {
-            return Err("use predict_targets for multi-output regression");
-        }
-        Ok(self.predict_targets(x)?.remove_axis(Axis(1)))
-    }
-    /// Predictive means and standard deviations, one column per target.
-    pub fn predict_std_targets(&self, x: &Matrix) -> Result<(Matrix, Matrix)> {
-        let k_trans = self.cross(x)?;
-        let mean = k_trans.dot(&self.alpha) * &self.y_std + &self.y_mean;
-        let v = self.solve_lower(&k_trans.t().to_owned());
-        let prior = self.kernel.diag(x);
-        let var = Vector::from_shape_fn(x.nrows(), |i| {
-            (prior[i] - v.column(i).iter().map(|e| e * e).sum::<f64>()).max(0.)
-        });
-        let std =
-            Matrix::from_shape_fn(mean.dim(), |(i, j)| (var[i] * self.y_std[j].powi(2)).sqrt());
-        Ok((mean, std))
-    }
-    pub fn predict_std(&self, x: &Matrix) -> Result<(Vector, Vector)> {
-        if self.alpha.ncols() != 1 {
-            return Err("use predict_std_targets for multi-output regression");
-        }
-        let (mean, std) = self.predict_std_targets(x)?;
-        Ok((mean.remove_axis(Axis(1)), std.remove_axis(Axis(1))))
-    }
-    /// Predictive mean and joint covariance of a single target.
-    pub fn predict_cov(&self, x: &Matrix) -> Result<(Vector, Matrix)> {
-        if self.alpha.ncols() != 1 {
-            return Err("predict_cov supports a single target");
-        }
-        let k_trans = self.cross(x)?;
-        let mean = (k_trans.dot(&self.alpha) * &self.y_std + &self.y_mean).remove_axis(Axis(1));
-        let v = self.solve_lower(&k_trans.t().to_owned());
-        let (prior, _) = self.kernel.gram(x, false);
-        Ok((mean, (prior - v.t().dot(&v)) * self.y_std[0].powi(2)))
+    fn likelihood_at(&self, theta: &[f64], gradient: Option<&mut [f64]>) -> Result<f64> {
+        let kernel = self.kernel.with_theta(theta)?;
+        Ok(
+            Posterior::evaluate(kernel, &self.x_train, &self.y_train, &self.noise, gradient)
+                .map_or(f64::NEG_INFINITY, |p| p.likelihood),
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gradient_requests_preserve_the_symmetric_training_matrix() {
+        let x = crate::array![[1., -1., 0., -0.], [5., 1., 1., 2.]].reversed_axes();
+        let ard = Kernel::rbf_ard(&[0.1, 7.]);
+        for kernel in [
+            Kernel::rbf(0.5),
+            Kernel::white(0.4),
+            Kernel::constant(1.25).fixed() * ard.clone() + Kernel::white(0.1),
+            (ard + Kernel::rbf(1.)) * Kernel::constant(3.),
+        ] {
+            let (plain, _) = kernel.gram(&x, false);
+            let (training, derivatives) = kernel.gram(&x, true);
+            assert_eq!(derivatives.len(), kernel.theta().len());
+            assert!(plain.is_standard_layout() && training.is_standard_layout());
+            let bits = plain.mapv(f64::to_bits);
+            assert_eq!(bits, bits.t());
+            assert_eq!(bits, training.mapv(f64::to_bits));
+        }
+    }
 
     // np.random.RandomState(0).uniform(low, high) for the log bounds of
     // constant * rbf_ard([1, 1]) + white, as scikit-learn draws its restarts.

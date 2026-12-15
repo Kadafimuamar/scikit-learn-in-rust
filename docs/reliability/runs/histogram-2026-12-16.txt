@@ -1,0 +1,14 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • SciPy 1.18.1 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference histogram_reference
+
+running 8 tests
+test capped_training_draw_uses_weights_once_and_shares_rows_across_columns ... ok
+test infinities_are_observed_and_only_missing_splits_use_positive_infinity ... ok
+test missing_bin_on_both_sides_of_a_cut ... ok
+test single_observed_label_uses_the_binary_link ... ok
+test stopping_partitions_precede_weighting_and_bin_sampling ... ok
+test three_bins_route_queries_between_distinct_training_values ... ok
+test zero_weight_labels_still_select_the_loss_and_probability_width ... ok
+test zero_weight_rows_count_toward_min_samples_leaf_but_not_bin_cuts ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.08s

@@ -4,6 +4,22 @@ import Std
    so distances can be represented by their ranks, with ties assigned equal ranks. -/
 namespace Neighbors
 
+-- None is an implicit zero. Some 0 is an explicitly stored zero.
+-- Removing only jointly absent columns preserves a left-to-right fold.
+-- This argument applies to either accumulator (squares or hypot) and
+-- needs no associativity, even if each update rounds.
+theorem sparse_distance_fold {α β : Type} [Zero α]
+    (pairs : List (Option α × Option α)) (step : β → α → α → β)
+    (skip : ∀ s, step s 0 0 = s) (init : β) :
+    let visit := fun s (p : Option α × Option α) => step s (p.1.getD 0) (p.2.getD 0)
+    (pairs.filter (fun p => p.1.isSome || p.2.isSome)).foldl visit init =
+      pairs.foldl visit init := by
+  induction pairs generalizing init with
+  | nil => rfl
+  | cons pair rest ih =>
+    rcases pair with ⟨a, b⟩
+    cases a <;> cases b <;> simp [skip, ih]
+
 -- The panel scan updates one accumulator for each query. Reading any lane
 -- gives the same left fold as scanning that query alone. This does not use
 -- associativity or rearrange additions, even for rounded arithmetic.
@@ -54,6 +70,18 @@ theorem pixel_units (deltas : List Int) (unit : Int) :
   | cons d ds ih =>
     simp only [List.map_cons, List.sum_cons, ih]
     grind
+
+-- Factor out a common unit before taking powers. With nonnegative
+-- magnitudes and integer p this identity is exact, including for p > 2.
+-- It says nothing about how a floating-point root is rounded.
+theorem minkowski_units (gaps : List Nat) (unit p : Nat) :
+    (gaps.map (fun d => (unit * d) ^ p)).sum =
+      unit ^ p * (gaps.map (fun d => d ^ p)).sum := by
+  induction gaps with
+  | nil => simp
+  | cons d ds ih =>
+    simp only [List.map_cons, List.sum_cons, ih]
+    rw [Nat.mul_pow, Nat.mul_add]
 
 -- Every nonzero-distance neighbor has zero influence when an exact match exists.
 def exactVotes (pairs : List (Nat × Nat)) (label : Nat) : Nat :=

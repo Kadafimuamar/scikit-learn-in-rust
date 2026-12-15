@@ -17,9 +17,7 @@ pub(crate) use search::{finish_neighbors, push_neighbor};
 
 /// The optional backend retains its KD-tree, ball-tree and generic estimators.
 #[cfg(feature = "full")]
-pub use ferrolearn_neighbors as backend;
-#[cfg(feature = "full")]
-pub use ferrolearn_neighbors::*;
+pub use ferrolearn_neighbors::{self as backend, balltree, kdtree};
 
 /// Classify by Euclidean distance to the class means, with uniform priors.
 /// Storage after fitting is independent of the number of training rows.

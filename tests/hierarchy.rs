@@ -1,9 +1,115 @@
 use sklearn_rust::cluster::Birch;
 use sklearn_rust::{
-    Labels, Matrix, Result, array,
+    Axis, Labels, Matrix, Result, array,
     cluster::{AgglomerativeClustering, DistanceMetric, FeatureAgglomeration, Linkage, TreeCut},
-    csr::Features,
+    csr::{CsrMatrix, Features},
 };
+
+#[test]
+fn sparse_linkage_preserves_small_and_large_merges() -> Result<()> {
+    for (x, labels) in [
+        (array![[0.], [3e-200], [4e-200]], array![1, 0, 0]),
+        (array![[0.], [1e200], [3e200]], array![0, 0, 1]),
+    ] {
+        let sparse = Features::from(&x).to_csr()?;
+        for linkage in [
+            Linkage::Single,
+            Linkage::Average,
+            Linkage::Complete,
+            Linkage::Ward,
+        ] {
+            let cfg = AgglomerativeClustering {
+                linkage,
+                ..Default::default()
+            };
+            let dense = cfg.fit(&x)?;
+            let csr = cfg.fit(&sparse)?;
+            assert_eq!(csr.labels, labels, "{linkage:?}, {x}");
+            assert_eq!(csr.tree.children(), dense.tree.children());
+            assert_eq!(csr.tree.distances(), dense.tree.distances());
+            if linkage != Linkage::Ward {
+                let minkowski = AgglomerativeClustering {
+                    metric: DistanceMetric::Minkowski(2.),
+                    ..cfg
+                };
+                assert_eq!(
+                    minkowski.fit(&sparse)?.tree.distances(),
+                    dense.tree.distances()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn sparse_suffix_preserves_column_order_at_a_strict_cut() -> Result<()> {
+    // Individually, each trailing square is too small to change 1.
+    // Summing the tail separately first pushes the distance above 1.
+    let mut x = Matrix::from_elem((2, 9), 2_f64.powi(-27));
+    x.row_mut(0).fill(0.);
+    x[[0, 0]] = 1.;
+    x[[1, 0]] = 0.;
+    let cfg = AgglomerativeClustering {
+        linkage: Linkage::Single,
+        cut: TreeCut::Distance(1_f64.next_up()),
+        ..Default::default()
+    };
+    for _ in 0..2 {
+        let fit = cfg.fit(&Features::from(&x).to_csr()?)?;
+        assert_eq!(fit.tree.distances(), &array![1.]);
+        assert_eq!(fit.labels, Labels::zeros(2));
+        x.invert_axis(Axis(0));
+    }
+    Ok(())
+}
+
+#[test]
+fn wide_sparse_separation_uses_only_the_differing_entries() -> Result<()> {
+    let last = (1 << 30) - 1;
+    let model = AgglomerativeClustering::default();
+    for unit in [1e200, 1e-160, 1e-200, f64::from_bits(1)] {
+        // Equal enormous coordinates cancel. The two residuals are on
+        // different supports, separated by a billion implicit zeros.
+        let x = CsrMatrix::new(
+            (2, last + 1),
+            vec![0, 2, 5],
+            vec![0, 1, 0, 1, last],
+            vec![f64::MAX, 3. * unit, f64::MAX, -0., 4. * unit],
+        )?;
+        let d = model.fit(&x)?.tree.distances()[0];
+        assert_eq!(d, (3. * unit).hypot(4. * unit));
+    }
+    let overflow = array![[f64::MAX], [-f64::MAX]];
+    assert!(model.fit(&Features::from(&overflow).to_csr()?).is_err());
+    Ok(())
+}
+
+#[test]
+fn minkowski_recovers_finite_lengths_after_unrepresentable_powers() -> Result<()> {
+    for p in [1.5_f64, 3., 1000.] {
+        let cfg = AgglomerativeClustering {
+            linkage: Linkage::Single,
+            metric: DistanceMetric::Minkowski(p),
+            ..Default::default()
+        };
+        for unit in [1e-240, 1., 1e240] {
+            // The shared huge column must cancel before rescaling.
+            let x = array![[f64::MAX, 2. * unit, 0.], [f64::MAX, 0., 2. * unit]];
+            let sparse = Features::from(&x).to_csr()?;
+            let expected = 2. * 2_f64.powf(1. / p);
+            for input in [Features::from(&x), Features::from(&sparse)] {
+                let d = cfg.fit(input)?.tree.distances()[0] / unit;
+                assert!((d - expected).abs() < 1e-12, "p={p}: {d} vs {expected}");
+            }
+        }
+        let same = array![[0., f64::MAX], [0., f64::MAX]];
+        let opposite = array![[f64::MAX], [-f64::MAX]];
+        assert_eq!(cfg.fit(&same)?.tree.distances()[0], 0.);
+        assert!(cfg.fit(&Features::from(&opposite).to_csr()?).is_err());
+    }
+    Ok(())
+}
 
 #[test]
 fn all_linkages_preserve_the_dendrogram_and_cut_at_strict_thresholds() -> Result<()> {

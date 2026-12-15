@@ -78,7 +78,7 @@ class KMeans(_Centroids):
     _sparse_input = True
     _params = _Centroids._params + ("algorithm",)
 
-    def __init__(self, n_clusters=8, max_iter=300, random_state=0, *, init="k-means++",
+    def __init__(self, n_clusters=8, max_iter=300, random_state=None, *, init="k-means++",
                  n_init="auto", tol=1e-4, algorithm="lloyd"):
         self.n_clusters, self.init, self.max_iter = n_clusters, init, max_iter
         self.random_state, self.n_init, self.tol = random_state, n_init, tol
@@ -406,18 +406,15 @@ class Birch(_Estimator):
 
     def _train(self, X, online):
         k = _clusters(self.n_clusters)
+        limit = _integer(self.branching_factor, "branching_factor", 2)
         x = None if X is None else _features(X)
         if online and hasattr(self, "_model"):
             model = self._model
-            if (self.threshold, self.branching_factor) != self._tree_settings:
-                raise ValueError("Changing threshold or branching_factor requires a fresh fit")
-            model.update(x, k, self.compute_labels)
+            model.update(x, self.threshold, limit, k, self.compute_labels)
         else:
             if x is None:
                 raise ValueError("An initial batch is required")
-            limit = _integer(self.branching_factor, "branching_factor", 2)
             model = _native.SummaryTree(x, self.threshold, limit, k, self.compute_labels)
-            self._tree_settings = (self.threshold, limit)
         attrs = model.attributes()
         self.__dict__.pop("labels_", None)
         for attr in ("labels_", "subcluster_labels_", "subcluster_sizes_"):
@@ -458,7 +455,7 @@ class SpectralClustering(_Estimator):
     _params = ("n_clusters", "n_components", "random_state", "n_init", "gamma", "affinity",
                "n_neighbors", "assign_labels", "degree", "coef0")
 
-    def __init__(self, n_clusters=8, *, n_components=None, random_state=0, n_init=10,
+    def __init__(self, n_clusters=8, *, n_components=None, random_state=None, n_init=10,
                  gamma=1., affinity="rbf", n_neighbors=10, assign_labels="kmeans",
                  degree=3, coef0=1.):
         self.n_clusters, self.n_components = n_clusters, n_components
@@ -485,7 +482,7 @@ class SpectralClustering(_Estimator):
 class _Biclusters(_Estimator):
     _params = ("n_clusters", "mini_batch", "init", "n_init", "random_state")
 
-    def __init__(self, n_clusters=3, *, mini_batch=False, init="k-means++", n_init=10, random_state=0):
+    def __init__(self, n_clusters=3, *, mini_batch=False, init="k-means++", n_init=10, random_state=None):
         self.n_clusters, self.mini_batch = n_clusters, mini_batch
         self.init, self.n_init, self.random_state = init, n_init, random_state
 
@@ -534,7 +531,7 @@ class SpectralBiclustering(_Biclusters):
     _params = _Biclusters._params + ("method", "n_components", "n_best")
 
     def __init__(self, n_clusters=3, *, method="bistochastic", n_components=6, n_best=3,
-                 mini_batch=False, init="k-means++", n_init=10, random_state=0):
+                 mini_batch=False, init="k-means++", n_init=10, random_state=None):
         super().__init__(n_clusters, mini_batch=mini_batch, init=init, n_init=n_init, random_state=random_state)
         self.method, self.n_components, self.n_best = method, n_components, n_best
 

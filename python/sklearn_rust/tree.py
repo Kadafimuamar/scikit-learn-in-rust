@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 from . import _native
-from ._base import _array, _Classifier, _Estimator, _integer, _Regressor, _seed
+from ._base import _array, _class_factors, _Classifier, _Estimator, _integer, _Regressor, _seed
 
 
 def _feature_count(value, p):
@@ -33,7 +33,7 @@ def _class_weights(classes, codes, class_weight, sample_weight):
     if class_weight == "balanced":
         factors = len(codes) / (len(classes) * np.bincount(codes.astype(np.intp)))
     elif isinstance(class_weight, dict):
-        factors = _array([class_weight.get(c, 1.) for c in classes])
+        factors = _array(_class_factors(classes, class_weight))
     else:
         raise ValueError("class_weight must be None, 'balanced' or a dictionary")
     return factors[codes] if weights is None else weights * factors[codes]
@@ -46,7 +46,7 @@ class _TreeSettings(_Estimator):
     _features = None
 
     def __init__(self, *, criterion=None, splitter=None, max_depth=None, min_samples_split=2,
-                 min_samples_leaf=1, max_features=..., random_state=0, min_impurity_decrease=0.0):
+                 min_samples_leaf=1, max_features=..., random_state=None, min_impurity_decrease=0.0):
         self.criterion = self._criterion if criterion is None else criterion
         self.splitter = self._splitter if splitter is None else splitter
         self.max_depth = max_depth
@@ -145,3 +145,4 @@ class ExtraTreeClassifier(DecisionTreeClassifier):
 class ExtraTreeRegressor(DecisionTreeRegressor):
     """Draw one threshold per candidate feature using a seeded Rust RNG."""
     _splitter = "random"
+    _features = 1.0

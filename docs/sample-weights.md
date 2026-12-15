@@ -56,6 +56,112 @@ the inputs and returns zero duals without forming a square kernel.
 `fit_targets` takes an optional weight vector and requires positive mass
 if supplied. Both paths check the query shape and values on prediction.
 
+## Is zero weight the same as deleting a row?
+
+Consider three readings: `(1, 7)`, `(1, 103)` and `(50, 29)`, where the
+second number is a class label. Give the third reading zero weight. Its
+value could be −50 instead: at fixed scores it contributes zero to the
+[loss and gradient](../proofs/Coordinate.lean). Its **label** still sets
+the size of the model. Deleting that row would remove class 29 entirely.
+
+Fit logistic regression without an intercept. At input zero, all three
+scores are zero, so each class gets probability **1/3**. At +1, the two
+contributing labels push their scores above the score for 29. At −1 the
+order reverses and **29 wins**. Try lesson 101 in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+`class_weight="balanced"` divides by each class’s total weight, so the
+Rust implementation requires a positive total in every class in that mode.
+
+Logistic regression’s Python `class_weight` dictionaries use the original labels. For these
+readings `{29: 3}` gives the other classes weight one. `{"29": 3}` is an
+error: a string key does not match a number. An extra key is harmless
+when all labels already have weights. The [binding checks](../tests/test_estimator_protocol.py)
+cover ten classifiers and first batches with a declared but absent label.
+
+**RANSAC** fits on a random subset, then fits again on the winning
+inliers. Both sets need a contributor. One positive weight can be enough
+if every draw includes that row. Even a full-size draw can fail on refit:
+give two readings at the same location values +1 and −1 with equal weight.
+The fitted value is zero. With a residual threshold of 0.25 neither
+contributor is an inlier. If the remaining rows all have value and weight
+zero, the consensus contains many rows but no information for the refit.
+The [independent cases](../benchmarks/tests/sample_weight_reference.rs)
+distinguish this error from a failed draw.
+
+## Can a row with zero weight unlock a split?
+
+Try the [fourth row notebook](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/fourth-row.html)
+or lesson 103 in the [playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+At positions **0, 0, 1**, a sensor reads **0, 0, 9**. Fit one histogram
+tree with learning rate 1, no penalty and at least two rows per leaf.
+The candidate cut is 0.5. Add a fourth reading of −100 with weight zero.
+Where does the tree send it?
+
+| Fourth position | Rows left / right | Weight left / right | Predictions at 0 and 1 |
+| --- | ---: | ---: | ---: |
+| No fourth row | 2 / 1 | 2 / 1 | 3, 3 |
+| 0.50 | 3 / 1 | 2 / 1 | 3, 3 |
+| 0.55 | 2 / 2 | 2 / 1 | 0, 9 |
+
+At equality the row goes left. Just past the cut, both sides meet the
+minimum count. The right mean is `(9 × 1 − 100 × 0) / 1`. Its denominator
+is one, even though the leaf has two rows. A leaf with *no* weight would
+still fail the curvature check. [Reduce the learning rate](https://dmoliveira.github.io/scikit-learn-in-rust/#models/fourth-row)
+to 0.5: each prediction now moves halfway from 3, to **1.5** and **6**.
+
+### What determines the cut?
+
+1. [Set aside validation rows](../src/holdout.rs)
+   before fitting. Automatic stopping uses the original row count
+   (more than 10,000); classification stratifies by observed labels.
+2. [Learn the cuts](../src/ensemble/histogram/bins.rs) from training
+   observations. Drop NaNs and zero mass when estimating a column’s
+   distribution. If the distinct values fit, take midpoints. Otherwise
+   use the averaged inverse CDF: for eight equally weighted values
+   `0…7` and three bins, ranks `8/3` and `16/3` select **2** and **5**.
+   Average neighbors only at an exact boundary. At 4.75 the middle bin
+   still applies.
+3. Above 200,000 training rows, sample **200,000 with replacement**
+   once for the whole table. Use weights as draw probabilities, then
+   count the draws without weighting again. Supplying all ones changes
+   the seeded sampling algorithm compared with omitting weights.
+4. [Grow the tree](../src/ensemble/histogram/tree.rs) on all training
+   rows. A NaN gets a learned direction. If none arrived at that split,
+   new NaNs follow the larger child, right on a tie. Infinities are
+   observed values. Numeric cuts are capped at `1e300`; undefined
+   interpolations give no usable cut. A `+∞` split isolates missing rows.
+
+### What can I predict in Python?
+
+Both builds use the [Rust histogram estimators](../src/ensemble/histogram.rs)
+for dense numeric features, log loss and half squared error. Sample weights
+must be finite and nonnegative, with positive mass in each used partition.
+The classifier keeps sorted labels seen only at zero weight. Three labels
+still give three trees per stage and three probability columns. A single
+observed label gives one margin and, as in scikit-learn 1.10.0, **two**
+probability columns. Every predicted label is the observed one.
+
+In this classifier the pinned reference applies `class_weight` **after**
+encoding, so a dictionary uses sorted integer codes: for labels `"large"`
+and `"small"`, `{1: 3.}` triples the weight of `"small"`. `"balanced"`
+uses label counts. The factors multiply any supplied sample weights.
+
+`staged_predict` yields one independent result per iteration. Classifiers
+also expose `staged_predict_proba` and `staged_decision_function`. Iterators
+share fitted trees and own their query and running scores. In Python,
+`train_score_` and `validation_score_` are negative losses including the
+baseline when monitored, empty otherwise. Set `validation_fraction=None`
+to monitor training alone. Rust retains positive loss histories.
+
+The [binding tests](../tests/test_histogram.py) cover refits, score
+histories, scalar and per-row weights, and iterator snapshots. The
+[reference checks](reliability/runs/histogram-2026-12-16.txt) compare cuts
+and predictions. [Lean](../proofs/Baselines.lean) checks the integer
+weighted-sum and rank arguments. Native feature subsampling uses a different
+random stream; use `max_features=1.0` for these comparisons. Categorical
+splits, custom scorers, external validation arrays, constraints and warm
+starts are outside this interface.
+
 ## Two million rows
 
 How much does a shared validation step cost? In the [first comparison](profiles/weights-shared.json)

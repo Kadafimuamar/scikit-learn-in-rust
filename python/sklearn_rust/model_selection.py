@@ -156,21 +156,42 @@ class _BaseSearchCV(_Estimator):
         ranks = np.empty(len(order), dtype=np.intp)
         ranks[order] = np.arange(1, len(order) + 1)
         results["rank_test_score"] = ranks
+        # Publish results only once the requested full-data fit succeeds.
+        # A search without refitting has scores, but no prediction model.
+        if self.refit:
+            self.best_estimator_ = copy.deepcopy(self.estimator).set_params(**best_params).fit(x, y_arr)
+        else:
+            self.__dict__.pop("best_estimator_", None)
         self.cv_results_ = results
         self.best_params_ = best_params
         self.best_score_ = best_score
-        if self.refit:
-            self.best_estimator_ = copy.deepcopy(self.estimator).set_params(**best_params).fit(x, y_arr)
         return self
 
-    def predict(self, X):
-        return self.best_estimator_.predict(X)
+    def _refitted(self):
+        if not self.refit:
+            raise AttributeError("Prediction and scoring are unavailable with refit=False")
+        if not hasattr(self, "best_estimator_"):
+            raise _not_fitted()
+        return self.best_estimator_
 
-    def predict_proba(self, X):
-        return self.best_estimator_.predict_proba(X)
+    def _response(self, name):
+        # Before fit the template determines availability, but calls must
+        # always resolve the latest refit, even for a saved bound method.
+        if not self.refit:
+            raise AttributeError(f"{name} is unavailable with refit=False")
+        getattr(getattr(self, "best_estimator_", self.estimator), name)
+        return lambda X: getattr(self._refitted(), name)(X)
+
+    @property
+    def predict(self):
+        return self._response("predict")
+
+    @property
+    def predict_proba(self):
+        return self._response("predict_proba")
 
     def score(self, X, y):
-        return self.best_estimator_.score(X, y)
+        return self._refitted().score(X, y)
 
 
 class GridSearchCV(_BaseSearchCV):

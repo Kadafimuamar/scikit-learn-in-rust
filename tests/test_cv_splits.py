@@ -54,7 +54,6 @@ def test_stratified_splits_raise_like_stratified_kfold():
 def test_plain_splits_match_kfold(n, k):
     expected = list(ref.KFold(k).split(np.zeros(n)))
     _assert_same_splits(_kfold_splits(n, k), expected)
-    # check_cv only stratifies binary or multiclass targets.
     continuous = np.linspace(0., 1., n) ** 2
     _assert_same_splits(_kfold_splits(n, k, y=continuous, stratified=True), expected)
 

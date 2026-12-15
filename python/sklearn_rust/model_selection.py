@@ -31,9 +31,6 @@ def _class_target(y):
 
 
 def _stratified_test_folds(y, k):
-    # StratifiedKFold(shuffle=False): number the classes by first appearance,
-    # deal the sorted labels round-robin to size each fold, then give each
-    # class its folds in contiguous blocks of rows.
     _, first, inverse = np.unique(y, return_index=True, return_inverse=True)
     _, order = np.unique(first, return_inverse=True)
     codes = order[inverse.ravel()]

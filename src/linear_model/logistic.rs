@@ -6,6 +6,7 @@ use crate::{
     logit::{
         binary_log_probabilities, binary_loss, binary_probabilities, likelihood, log_probabilities,
     },
+    sample_weight::{self, Rules},
 };
 use rayon::prelude::*;
 
@@ -332,10 +333,11 @@ impl LogisticRegression {
         }
         x.validate(|_| true)?;
         let n = x.shape().0;
-        let mut weights = weights.cloned().unwrap_or_else(|| Vector::ones(n));
-        if n != y.len() || n != weights.len() || weights.iter().any(|v| *v < 0. || !v.is_finite()) {
-            return Err("expected one label and one finite nonnegative weight per row");
+        if n != y.len() {
+            return Err("expected one label per row");
         }
+        let mass = sample_weight::check(weights, n, Rules::FINITE_MASS)?;
+        let mut weights = weights.cloned().unwrap_or_else(|| Vector::ones(n));
         let mut classes = y.to_vec();
         classes.sort_unstable();
         classes.dedup();
@@ -351,8 +353,7 @@ impl LogisticRegression {
         for (&k, &w) in codes.iter().zip(&weights) {
             counts[k] += w;
         }
-        let mass = weights.sum();
-        if !mass.is_finite() || counts.contains(&0.) {
+        if counts.contains(&0.) {
             return Err("each class must have positive total weight");
         }
         if self.balanced {

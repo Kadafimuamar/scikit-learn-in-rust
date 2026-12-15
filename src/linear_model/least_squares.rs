@@ -2,7 +2,11 @@
 //! thin SVD for all dense targets; for CSR, apply the centered design and
 //! its transpose without storing the centered matrix.
 use super::{LinearModel, SolverStop};
-use crate::{Axis, Matrix, Result, Vector, csr::Features};
+use crate::{
+    Axis, Matrix, Result, Vector,
+    csr::Features,
+    sample_weight::{self, Rules},
+};
 use nalgebra::DMatrix;
 use ndarray::ArrayView2;
 
@@ -141,13 +145,7 @@ impl<'a> RegressionData<'a> {
         if y.is_empty() || x.shape().0 != y.nrows() || y.iter().any(|v| !v.is_finite()) {
             return Err("expected one finite target row per sample");
         }
-        if let Some(w) = weights
-            && (w.len() != y.nrows()
-                || w.iter().any(|v| *v < 0. || !v.is_finite())
-                || !w.iter().any(|v| *v > 0.))
-        {
-            return Err("expected nonnegative finite weights with positive mass");
-        }
+        sample_weight::check(weights, y.nrows(), Rules::POSITIVE)?;
         Ok(Self { x, y, weights })
     }
 

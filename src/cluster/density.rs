@@ -1,4 +1,7 @@
-use crate::{Array1, Axis, Matrix, Result, Vector, check, euclidean};
+use crate::{
+    Array1, Axis, Matrix, Result, Vector, check, euclidean,
+    sample_weight::{self, Rules},
+};
 use rayon::prelude::*;
 
 /// Exact, inclusive-radius Euclidean DBSCAN. The query itself counts toward
@@ -39,12 +42,11 @@ impl DBSCAN {
     /// Count neighborhood mass instead of rows. Negative weights may inhibit
     /// nearby points from becoming core samples.
     pub fn fit_with_sample_weight(&self, x: &Matrix, weights: &Vector) -> Result<DensityClusters> {
-        if x.nrows() != weights.len() || weights.iter().any(|v| !v.is_finite()) {
-            return Err("expected one finite sample weight per row");
-        }
-        if weights.iter().all(|v| *v == 0.) {
-            return Err("sample weights must not all be zero");
-        }
+        let signed = Rules {
+            negative: true,
+            ..Rules::POSITIVE
+        };
+        sample_weight::check(Some(weights), x.nrows(), signed)?;
         self.cluster(x, Some(weights))
     }
 

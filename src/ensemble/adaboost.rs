@@ -2,6 +2,7 @@ use crate::{
     Axis, Labels, Matrix, Result, Vector, argmax, check, classes,
     logit::log_probabilities,
     mt19937::Mt19937,
+    sample_weight::{self, Rules},
     supervised,
     tree::{
         DecisionTreeClassifier, DecisionTreeRegressor, FittedDecisionTreeClassifier,
@@ -148,11 +149,7 @@ impl AdaBoostOptions {
         if self.n_estimators == 0 || self.learning_rate <= 0. || !self.learning_rate.is_finite() {
             return Err("expected positive n_estimators and finite positive learning_rate");
         }
-        let mass = initial.sum();
-        if initial.len() != n || initial.iter().any(|&w| w < 0.) || !mass.is_finite() || mass <= 0.
-        {
-            return Err("expected one nonnegative weight per row and finite positive total");
-        }
+        let mass = sample_weight::check(Some(initial), n, Rules::FINITE_MASS)?;
         let mut rng = Mt19937::new(self.random_state);
         let mut weights = initial / mass;
         let mut stages = Stages {

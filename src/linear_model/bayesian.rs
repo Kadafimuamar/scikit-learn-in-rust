@@ -1,7 +1,11 @@
 //! Evidence maximization for Gaussian linear regression. The response noise
 //! has precision alpha; lambda is the prior precision of each coefficient.
 use super::LinearModel;
-use crate::{Axis, Matrix, Result, Vector, supervised};
+use crate::{
+    Axis, Matrix, Result, Vector,
+    sample_weight::{self, Rules},
+    supervised,
+};
 use nalgebra::{DMatrix, DVector};
 use rayon::prelude::*;
 
@@ -166,11 +170,8 @@ impl BayesianOptions {
             return Err("expected positive max_iter and finite nonnegative tolerance and priors");
         }
         let (n, p) = x.dim();
+        let mass = sample_weight::check(weights, n, Rules::FINITE_MASS)?;
         let w = weights.cloned().unwrap_or_else(|| Vector::ones(n));
-        let mass = w.sum();
-        if w.len() != n || !mass.is_finite() || mass <= 0. || w.iter().any(|&v| v < 0.) {
-            return Err("expected nonnegative sample weights with positive finite mass");
-        }
         let mean = w.dot(y) / mass;
         let variance = w
             .iter()

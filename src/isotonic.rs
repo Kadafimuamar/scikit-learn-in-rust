@@ -1,6 +1,9 @@
 //! Weighted monotone least squares. The pool-adjacent-violators step is
 //! linear after sorting; only the ends of each plateau survive in the fit.
-use crate::{Result, Vector};
+use crate::{
+    Result, Vector,
+    sample_weight::{self, Rules},
+};
 
 #[cfg(feature = "full")]
 pub use ferrolearn_linear::isotonic as backend;
@@ -75,7 +78,7 @@ impl Block {
     fn merge(self, right: Self) -> Result<Self> {
         let weight = self.weight + right.weight;
         if !weight.is_finite() {
-            return Err("weight sum overflow");
+            return Err("sample weight overflow");
         }
         let mean = blend(self.mean, right.mean, right.weight / weight);
         Ok(Self {
@@ -108,14 +111,13 @@ fn pool(stack: &mut Vec<Block>, mut next: Block, increasing: bool) -> Result<()>
     Ok(())
 }
 
+// Block merges check their own sums, so an overflowing total is only an
+// error once two such blocks pool.
 fn validate(y: &Vector, weights: Option<&Vector>) -> Result<()> {
-    if y.is_empty()
-        || y.iter().any(|v| !v.is_finite())
-        || weights
-            .is_some_and(|w| w.len() != y.len() || w.iter().any(|v| !v.is_finite() || *v < 0.))
-    {
-        return Err("expected finite targets and matching nonnegative weights");
+    if y.is_empty() || y.iter().any(|v| !v.is_finite()) {
+        return Err("expected finite nonempty targets");
     }
+    sample_weight::check(weights, y.len(), Rules::POSITIVE)?;
     Ok(())
 }
 
@@ -183,9 +185,6 @@ impl IsotonicRegression {
             .unwrap_or_else(|| ranks(x, &ids).dot(&ranks(y, &order(y))) >= 0.);
         if let Some(w) = w {
             ids.retain(|&i| w[i] > 0.);
-        }
-        if ids.is_empty() {
-            return Err("at least one weight must be positive");
         }
         let mut stack = Vec::new();
         let mut i = 0;

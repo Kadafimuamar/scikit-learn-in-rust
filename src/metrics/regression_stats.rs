@@ -1,5 +1,8 @@
 //! Mergeable weighted errors. Store one summary per output, independent of row count.
-use crate::{Axis, Matrix, Result, Vector};
+use crate::{
+    Axis, Matrix, Result, Vector,
+    sample_weight::{self, Rules},
+};
 use ndarray::ArrayView2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,9 +176,14 @@ impl RegressionStats {
         p: ArrayView2<'_, f64>,
         w: Option<&Vector>,
     ) -> Result<Self> {
-        if y.is_empty() || y.dim() != p.dim() || w.is_some_and(|a| a.len() != y.nrows()) {
-            return Err("expected matching nonempty regression arrays and one weight per row");
+        if y.is_empty() || y.dim() != p.dim() {
+            return Err("expected matching nonempty regression arrays");
         }
+        let batch = Rules {
+            zero_mass: true,
+            ..Rules::POSITIVE
+        };
+        sample_weight::check(w, y.nrows(), batch)?;
         let mut state = Self {
             rows: y.nrows(),
             mass: 0.,
@@ -183,9 +191,6 @@ impl RegressionStats {
         };
         for (i, (a, b)) in y.rows().into_iter().zip(p.rows()).enumerate() {
             let weight = w.map_or(1., |weights| weights[i]);
-            if weight < 0. || !weight.is_finite() {
-                return Err("expected finite nonnegative weights");
-            }
             let mass = state.mass + weight;
             let fraction = if weight == 0. { 0. } else { weight / mass };
             for ((&v, &u), out) in a.iter().zip(b).zip(&mut state.outputs) {

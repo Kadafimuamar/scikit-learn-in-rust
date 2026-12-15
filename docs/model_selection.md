@@ -73,6 +73,11 @@ Each fold uses the supplied indices in order. Selection weights folds
 equally; the final refit uses all eight rows. To test that refit, hold
 back later days **before** calling `fit_with_splits`.
 
+For a fixed candidate, changing a gap row cannot affect a score computed
+only from these two lists. [Lean checks this property](../proofs/Baselines.lean)
+for arbitrary ordered lists. Use `AlphaGrid::Fixed` to test it with Lasso:
+an automatic penalty grid depends on correlations from the full sample.
+
 | Rust entry point | Estimators |
 |---|---|
 | `fit_with_splits` | `LassoCV`, `ElasticNetCV`, both multitask variants, `RidgeCV`, `RidgeClassifierCV`, `LogisticRegressionCV` |

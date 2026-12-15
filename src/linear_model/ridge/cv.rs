@@ -1,5 +1,6 @@
-//! Default ridge validation uses exact deleted residuals. Explicit folds
-//! use R² for regression and stratified accuracy for classification.
+//! Default ridge validation uses exact deleted residuals. Fold validation
+//! uses R² for regression and accuracy for classification. Only integer
+//! classification plans infer stratified folds.
 use super::{
     LinearModel, MultiLinearModel, RegressionData, RidgeDecision, Signed, press, tolerance, winner,
 };

@@ -96,7 +96,6 @@ def _features(x: Any, *, allow_nan: bool = False) -> Any:
 def _estimator_type_of(estimator: Any) -> str | None:
     """Estimator type of a wrapped estimator from this package or scikit-learn."""
     if isinstance(estimator, _Estimator) or not hasattr(estimator, "__sklearn_tags__"):
-        # Before 1.6, scikit-learn exposed the type only as `_estimator_type`.
         return getattr(estimator, "_estimator_type", None)
     return estimator.__sklearn_tags__().estimator_type
 
@@ -107,26 +106,19 @@ def _tags_of(estimator: Any) -> Tags:
 
 
 class _Estimator:
-    # Read by `__sklearn_tags__` and, before scikit-learn 1.6, by `is_classifier`.
     _estimator_type: str | None = None
-    # `None` takes scikit-learn's mixin defaults: classifiers and regressors
-    # require a target, and estimators with `fit_transform` are transformers.
     _requires_y: bool | None = None
     _transformer: bool | None = None
-    # Declared only where checked: sparse input must give the dense result, and
-    # NaN must be accepted as missing data rather than rejected or propagated.
     _sparse_input: bool = False
     _allow_nan: bool = False
     _params: tuple[str, ...] = ()
 
     if TYPE_CHECKING:
-        # Every concrete estimator defines `fit`; declaring it at runtime would
-        # make `hasattr(estimator, "fit")` true for incomplete subclasses.
+        # Type-only: a runtime `fit` would make hasattr(est, "fit") true on incomplete subclasses.
         def fit(self: _E, X: Any, y: Any = None, **kwargs: Any) -> _E: ...
 
     def __sklearn_tags__(self) -> Tags:
-        # scikit-learn >= 1.6 reads tags only through this method; it is not a
-        # runtime dependency, so import it only when scikit-learn asks.
+        # Lazy: scikit-learn is not a runtime dependency.
         from sklearn.utils import (  # type: ignore[import-untyped]
             ClassifierTags, RegressorTags, Tags, TargetTags, TransformerTags,
         )
@@ -234,7 +226,6 @@ class _Estimator:
 
 
 class _Transformer(_Estimator):
-    # `Any`: subclasses such as the text vectorizers return SciPy sparse matrices.
     def fit_transform(self, X: Any, y: Any = None) -> Any:
         return self.fit(X, y).transform(X)
 
@@ -277,8 +268,6 @@ class _Classifier(_Estimator):
 
     def predict(self, X: ArrayLike) -> NDArray[Any]:
         codes = self._fitted().predict(_array(X))
-        # `classes_` is not declared: subclasses assign it in untyped methods,
-        # which mypy reports as conflicting with any declaration made here.
         classes: NDArray[Any] = getattr(self, "classes_")
         return classes[codes]
 

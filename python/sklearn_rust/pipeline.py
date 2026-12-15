@@ -21,8 +21,6 @@ class Pipeline(_Estimator):
         return _estimator_type_of(self.steps[-1][1]) if self.steps else None
 
     def __sklearn_tags__(self):
-        # Mirrors scikit-learn: sparse input needs every step to accept it, and
-        # the remaining capabilities are those of the final step.
         tags = super().__sklearn_tags__()
         steps = [step for _, step in self.steps if step is not None and step != "passthrough"]
         tags.input_tags.sparse = all(_tags_of(step).input_tags.sparse for step in steps)

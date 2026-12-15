@@ -44,9 +44,7 @@ def test_import_does_not_load_sklearn():
     assert out.stdout.strip() == "False"
 
 
-# Capabilities scikit-learn declares that this port does not have yet: these
-# classes reject sparse input or NaN, TSNE embeds sparse input differently from
-# the same dense input, and the voting ensembles have no `transform`.
+# Tracked in #162 and #165.
 PORT_GAPS = {
     "sparse": frozenset("""
         AdaBoostClassifier AdaBoostRegressor BaggingClassifier BaggingRegressor BernoulliRBM Binarizer
@@ -84,7 +82,6 @@ def _capabilities(estimator):
 
 @pytest.mark.parametrize("name", sorted(n for n in rust.__all__ if n in REFERENCE))
 def test_tags_match_reference(name):
-    # Two inner estimators so that meta-estimators must delegate, not hard-code, their type.
     for inner in ("LogisticRegression", "Ridge"):
         ours = _capabilities(_build(getattr(rust, name), getattr(rust, inner), rust.StandardScaler))
         expected = _capabilities(_build(REFERENCE[name], getattr(linear_model, inner), preprocessing.StandardScaler))
@@ -150,7 +147,6 @@ def test_stacking_grid_search_matches_reference():
     y = x @ np.array([1.0, -2.0, 0.5, 0.0]) + rng.normal(scale=0.3, size=45)
     grid = {"final_estimator__alpha": [0.01, 1.0, 100.0], "small__alpha": [0.1, 5.0]}
     ref = GridSearchCV(ensemble.StackingRegressor(_stack_members(), rust.Ridge(), cv=3), grid, cv=3).fit(x, y)
-    # Both searches clone the stack and set nested parameters on it.
     for search in (rust.GridSearchCV, GridSearchCV):
         ours = search(rust.StackingRegressor(_stack_members(), rust.Ridge(), cv=3), grid, cv=3).fit(x, y)
         assert list(ours.cv_results_["params"]) == list(ref.cv_results_["params"])

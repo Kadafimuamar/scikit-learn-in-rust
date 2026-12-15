@@ -1,19 +1,3 @@
-//! Early-stopping patience shared by estimators that follow the same upstream rule.
-
-/// Counts consecutive epochs whose training loss fails to improve on the best.
-///
-/// scikit-learn's MLP (`_update_no_improvement_count`) and SGD (`_plain_sgd`)
-/// track the training loss the same way: an epoch stalls when
-/// `loss > best - tol`, any other epoch resets the count, and `best` keeps the
-/// smallest loss. A tie with `tol=0` is therefore not a stall. The limits
-/// differ, so callers apply their own: upstream MLP stops when the count
-/// exceeds `n_iter_no_change`, SGD when it reaches it.
-///
-/// Other early-stopping rules keep their own code. Histogram gradient boosting
-/// follows `_should_stop`, which compares the last `n_iter_no_change` scores
-/// with the one before them rather than with the best. MiniBatchNMF follows
-/// `_minibatch_convergence`, which smooths the cost, has no tolerance and
-/// counts ties as stalls.
 #[derive(Clone)]
 pub(crate) struct Patience {
     best: f64,
@@ -40,7 +24,6 @@ impl Patience {
         self.stale
     }
 
-    /// Keeps the best loss, as upstream SGD does when it shrinks an adaptive rate.
     pub(crate) fn reset(&mut self) {
         self.stale = 0;
     }

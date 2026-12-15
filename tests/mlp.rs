@@ -116,8 +116,7 @@ fn stopping_and_multiclass() {
     }
     .fit(&x, &y)
     .unwrap();
-    // Every epoch after the first stalls; scikit-learn 1.10.0 stops once
-    // three exceed `n_iter_no_change=2` (`n_iter_ == 4`).
+    // scikit-learn 1.10.0: n_iter_ == 4
     assert_eq!(fit.loss_curve().len(), 4);
     assert_eq!(fit.classes(), &[2, 4, 8]);
     assert_eq!(fit.predict_proba(&x).unwrap().dim(), (3, 3));
@@ -125,11 +124,7 @@ fn stopping_and_multiclass() {
 
 #[test]
 fn flat_loss_at_zero_tolerance_is_not_a_stall() {
-    // With constant inputs, one full-batch step of rate 1 moves the bias to
-    // the target mean and the loss stays exactly 0.5. scikit-learn 1.10.0
-    // counts an epoch only when `loss > best_loss_ - tol`, so it resets on
-    // each tie and runs all 12 epochs (`n_iter_ == 12`, with `loss_curve_[1:]`
-    // equal to 0.5); see `benchmarks/tests/rbm_reference.rs`.
+    // scikit-learn 1.10.0: n_iter_ == 12
     let x = array![[0., 0.], [0., 0.], [0., 0.], [0., 0.]];
     let y = array![1., 3., 1., 3.];
     let fit = MLPRegressor {

@@ -211,6 +211,14 @@ class _Classifier(_Estimator):
         classes, encoded = np.unique(labels, return_inverse=True)
         return classes, encoded.astype(np.uintp, copy=False)
 
+    @staticmethod
+    def _known_labels(y, classes):
+        """Encode `y` against `classes`, which must be sorted as `_labels` returns them."""
+        labels = np.asarray(y)
+        if labels.ndim != 1 or not np.isin(labels, classes).all():
+            raise ValueError("Expected a vector of known labels")
+        return np.searchsorted(classes, labels).astype(np.uintp)
+
     def predict(self, X):
         codes = self._fitted().predict(_array(X))
         return self.classes_[codes]

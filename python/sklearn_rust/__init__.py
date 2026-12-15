@@ -307,18 +307,11 @@ class GaussianNB(_Classifier, _Estimator):
     """Gaussian naive Bayes. Supply all classes on the first partial_fit."""
 
     def fit(self, X, y):
-        return self._start(X, y, np.unique(y))
+        return self._start(X, *self._labels(y))
 
-    @staticmethod
-    def _encode(y, classes):
-        y = np.asarray(y)
-        if y.ndim != 1 or not np.isin(y, classes).all():
-            raise ValueError("Expected a vector of known labels")
-        return np.searchsorted(classes, y).astype(np.uintp)
-
-    def _start(self, X, y, classes):
+    def _start(self, X, classes, codes):
         x = _array(X)
-        model = _native.Bayes(x, self._encode(y, classes))
+        model = _native.Bayes(x, codes)
         self.classes_ = classes
         return self._store(model, x)
 
@@ -326,10 +319,11 @@ class GaussianNB(_Classifier, _Estimator):
         if not hasattr(self, "_model"):
             if classes is None:
                 raise ValueError("Supply classes for the first batch")
-            return self._start(X, y, np.unique(classes))
+            labels, _ = self._labels(classes)
+            return self._start(X, labels, self._known_labels(y, labels))
         if classes is not None and not np.array_equal(np.unique(classes), self.classes_):
             raise ValueError("Classes cannot change during partial_fit")
-        self._model.update(_array(X), self._encode(y, self.classes_))
+        self._model.update(_array(X), self._known_labels(y, self.classes_))
         return self
 
     def predict_proba(self, X):

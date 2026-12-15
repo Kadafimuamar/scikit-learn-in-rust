@@ -8713,12 +8713,21 @@
       "status": "passed",
       "imported": true,
       "source": [
-        "src/neural_network.rs"
+        "src/neural_network.rs",
+        "src/neural_network/rbm.rs",
+        "bindings/src/rbm.rs"
       ],
       "tests": [
+        "tests/test_neural_network.py",
         "benchmarks/tests/rbm_reference.rs"
       ],
-      "theorems": [],
+      "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "rbm_flip_logit",
+          "scope": "Flipping a single visible bit changes each hidden logit by the corresponding weight times one minus twice the old bit. Exact arithmetic only."
+        }
+      ],
       "checks": [
         {
           "test": "rbm_fit_and_partial_fit_match_upstream",
@@ -8729,6 +8738,16 @@
           "options": "Three binary inputs, batch size 2, rate 0.1, seed 7; fit, partial fit and Gibbs sampling.",
           "command": "cargo xtask reference rbm_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "sparse_rbm_matches_chain_and_one_bit_scores",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8195,
+          "options": "Two epochs of 64-row CSR batches ending in three rows, 127 visible bits and 17 hidden units. Compare parameters, persistent chain, 2,049 independent activation vectors and one-bit pseudo-likelihoods within 1e-10.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt"
         }
       ],
       "benchmarks": []
@@ -8741,9 +8760,11 @@
       "status": "passed",
       "imported": true,
       "source": [
+        "bindings/src/mlp.rs",
         "src/neural_network.rs"
       ],
       "tests": [
+        "tests/test_neural_network.py",
         "tests/mlp.rs",
         "benchmarks/tests/rbm_reference.rs"
       ],
@@ -8814,6 +8835,16 @@
           "options": "Three classes, tolerance 1e9. Check entire curves and stopping epochs for patience 1, 2 and 3.",
           "command": "cargo xtask reference rbm_reference",
           "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_weighted_adam_and_nesterov_with_held_out_queries",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4099,
+          "options": "Weighted CSR, two tanh layers, one binary logit, Adam and a stratified 20% holdout. Check training clock, five losses and validation scores and 1,025 independent probability vectors after restoring the best layers within 1e-10.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt"
         }
       ],
       "benchmarks": [
@@ -9679,13 +9710,20 @@
       "status": "passed",
       "imported": true,
       "source": [
+        "bindings/src/mlp.rs",
         "src/neural_network.rs"
       ],
       "tests": [
+        "tests/test_neural_network.py",
         "tests/mlp.rs",
         "benchmarks/tests/rbm_reference.rs"
       ],
       "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "mlp_nesterov_restart",
+          "scope": "For equal starting weights and gradients, retained velocity contributes momentum squared times the old velocity to the next Nesterov step, after clearing denominators."
+        },
         {
           "path": "proofs/Streaming.lean",
           "name": "mlp_epoch_weighting",
@@ -9752,6 +9790,16 @@
           "options": "Same plateau with tolerance zero. Ties reset patience, so training runs all 12 epochs.",
           "command": "cargo xtask reference rbm_reference",
           "report": "docs/reliability/runs/mlp-2026-12-16.txt"
+        },
+        {
+          "test": "mlp_weighted_adam_and_nesterov_with_held_out_queries",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4099,
+          "options": "Weighted CSR with 23 features, 11 and 5 tanh units, Nesterov momentum 0.8, rate 0.008. Compare all five losses and 1,025 independent predictions within 1e-10.",
+          "command": "cargo xtask reference rbm_reference",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt"
         }
       ],
       "benchmarks": []

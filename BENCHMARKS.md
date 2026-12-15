@@ -239,6 +239,45 @@ PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo build --release --locked -p
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONNOUSERSITE=1 PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example dictionary_binding -- --extension target/release/lib_native.dylib --rows 65536 --threads 1 --repeats 5 --rounds 6 --baseline target/dictionary-dense --output target/dictionary-direct.json
 ```
 
+### Can a binary sampler reuse a batch without changing the next draw?
+
+The [pixel worker](benchmarks/examples/rbm_pixels.rs) generates 32,771
+binary 16 × 16 images with a noisy vertical stripe. It fits 48 hidden
+units for one ordered epoch at rate 0.01, then transforms 4,097 new
+images. Seeds 158 and 159 separate training and queries. Both batch
+sizes leave three rows at the end, but the persistent chain retains
+the configured number of rows.
+
+The [first change](docs/profiles/rbm-borrowed.json) (`1731b35` → `9c841be`)
+borrowed each batch, reused the probabilities for samples and staged
+the next weights in the positive gradient. It saved memory but **slowed
+all 12 fits**: 152.148 → 159.337 ms with 16 rows, and 126.149 → 141.192 ms
+with 256. The [next change](docs/profiles/rbm-blocks.json) processes
+independent pairs of MT19937 words between twists, computes the sigmoid
+with one exponential of a nonpositive argument and fuses the weight update.
+
+| Batch | Fit ms | Extra fit MiB | Transform ms | Transform peak MiB |
+|---:|---:|---:|---:|---:|
+| 16 | 151.371 → 132.720 | 0.703 → 0.563 | 2.422 → 2.216 | 77.672 → 76.445 |
+| 256 | 125.882 → 113.746 | 2.828 → 1.813 | 2.310 → 2.251 | 79.078 → 76.945 |
+
+Each row compares `1731b35` with `37529eb` on an Apple M5 Pro, macOS
+arm64, Rust 1.100.1, 16 December 2026. Medians of six fresh workers
+per build and batch size, reversing both orders each round. Each worker
+profiles memory separately and times three calls per phase. Fit time
+fell in 12/12 pairs, peak fit RSS in 10/12 and transform time in 10/12.
+Across both experiments, all 48 workers agreed on the input, parameters,
+chain and held-out activation hashes for their batch size. The
+[generator test](src/mt19937.rs) also compares the next uniform draw
+after starting at odd offsets and crossing multiple twists.
+
+```sh
+# At 1731b35:
+cargo run --release --locked -p sklearn-bench --example rbm_pixels -- --save-worker target/rbm-original
+# At 37529eb (or 9c841be to reproduce the regression):
+cargo run --release --locked -p sklearn-bench --example rbm_pixels -- --baseline target/rbm-original --rows 32771 --rounds 6 --repeats 3 --threads 1 --output target/rbm-results.json
+```
+
 ### Does a large vocabulary need a different update?
 
 Each [Rust worker](benchmarks/examples/discrete_batches.rs) learns from

@@ -265,8 +265,12 @@ required runtime dependency. Install `uv pip install '.[sparse]'` for SciPy
 sparse arrays (used by `DictVectorizer`, `FeatureHasher`, `HashingVectorizer`,
 and sparse transformers).
 
-To enable the optional 18 FerroLearn-backed estimators (SVMs, Gaussian
-mixtures, MLPs, `BernoulliRBM`, `IsolationForest`,
+The default build includes [native neural networks](docs/mlp.md):
+`MLPClassifier`, `MLPRegressor` and `BernoulliRBM`. All three accept
+dense and CSR inputs and support `partial_fit`.
+
+To enable the optional 15 FerroLearn-backed estimators (SVMs, Gaussian
+mixtures, `IsolationForest`,
 `RandomTreesEmbedding`, `AdaBoost*`, `Bagging*`), install OpenBLAS (`brew install openblas` on macOS or
 `sudo apt install libopenblas-dev` on Debian/Ubuntu) and build with
 `maturin develop --release --features full`.

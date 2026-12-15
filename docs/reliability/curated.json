@@ -3133,11 +3133,30 @@
           "status": "passed",
           "test": "rbm_fit_and_partial_fit_match_upstream",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rbm_reference",
+          "date": "2026-12-16",
+          "options": "Two epochs of 64-row CSR batches ending in three rows, 127 visible bits and 17 hidden units. Compare parameters, persistent chain, 2,049 independent activation vectors and one-bit pseudo-likelihoods within 1e-10.",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt",
+          "samples": 8195,
+          "status": "passed",
+          "test": "sparse_rbm_matches_chain_and_one_bit_scores",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "neural_network",
       "name": "BernoulliRBM",
+      "source": ["src/neural_network.rs", "src/neural_network/rbm.rs", "bindings/src/rbm.rs"],
+      "theorems": [
+        {
+          "name": "rbm_flip_logit",
+          "path": "proofs/Streaming.lean",
+          "scope": "Flipping a single visible bit changes each hidden logit by the corresponding weight times one minus twice the old bit. Exact arithmetic only."
+        }
+      ],
       "tests": [
+        "tests/test_neural_network.py",
         "benchmarks/tests/rbm_reference.rs"
       ]
     },
@@ -3224,14 +3243,26 @@
           "status": "passed",
           "test": "mlp_stops_after_n_iter_no_change_is_exceeded",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rbm_reference",
+          "date": "2026-12-16",
+          "options": "Weighted CSR, two tanh layers, one binary logit, Adam and a stratified 20% holdout. Check training clock, five losses and validation scores and 1,025 independent probability vectors after restoring the best layers within 1e-10.",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt",
+          "samples": 4099,
+          "status": "passed",
+          "test": "mlp_weighted_adam_and_nesterov_with_held_out_queries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "neural_network",
       "name": "MLPClassifier",
       "source": [
+        "bindings/src/mlp.rs",
         "src/neural_network.rs"
       ],
       "tests": [
+        "tests/test_neural_network.py",
         "tests/mlp.rs",
         "benchmarks/tests/rbm_reference.rs"
       ],
@@ -3304,18 +3335,35 @@
           "status": "passed",
           "test": "mlp_flat_loss_at_zero_tolerance_runs_every_epoch",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rbm_reference",
+          "date": "2026-12-16",
+          "options": "Weighted CSR with 23 features, 11 and 5 tanh units, Nesterov momentum 0.8, rate 0.008. Compare all five losses and 1,025 independent predictions within 1e-10.",
+          "report": "docs/reliability/runs/neural-2026-12-16.txt",
+          "samples": 4099,
+          "status": "passed",
+          "test": "mlp_weighted_adam_and_nesterov_with_held_out_queries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "neural_network",
       "name": "MLPRegressor",
       "source": [
+        "bindings/src/mlp.rs",
         "src/neural_network.rs"
       ],
       "tests": [
+        "tests/test_neural_network.py",
         "tests/mlp.rs",
         "benchmarks/tests/rbm_reference.rs"
       ],
       "theorems": [
+        {
+          "name": "mlp_nesterov_restart",
+          "path": "proofs/Streaming.lean",
+          "scope": "For equal starting weights and gradients, retained velocity contributes momentum squared times the old velocity to the next Nesterov step, after clearing denominators."
+        },
         {
           "name": "mlp_epoch_weighting",
           "path": "proofs/Streaming.lean",

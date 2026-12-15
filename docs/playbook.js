@@ -2090,6 +2090,37 @@ for unit in [1e-200, 1., 1e200]:
     gap = fit.distances_[0] / unit
     print(f"Rows {first}, gap {gap:.2f}")
 # Rows [1, 2], gap 1.00 at every scale`
+  },
+  {
+    title: "Did the neighbors change, or just the drawing?",
+    text: "Give each of 48 observations a value in one of three columns. CSR storage skips the other two zeros. Check the probabilities that pull observations together, then compare the two maps from a common start. Both comparisons should give true.",
+    try: "Change the seed for the second map only. Which comparison changes? Use trustworthiness from lesson 47 to check both maps even if the coordinates disagree.",
+    imports: "Matrix, csr::Features, manifold::{TSNE, TsneInit}",
+    rust: `let x = Matrix::from_shape_fn((48, 3), |(i, j)|
+    if i % 3 == j { 1. + i as f64 / 48. } else { 0. });
+let csr = Features::from(&x).to_csr()?;
+let a = TSNE { init: TsneInit::Random, seed: 5,
+    perplexity: 4., max_iter: 300, ..TSNE::new(2) };
+let b = TSNE { seed: 5, ..a.clone() };
+let p = a.joint_probabilities(&x)?.to_dense();
+let q = b.joint_probabilities(&csr)?.to_dense();
+println!("Same probabilities? {}", p == q);
+let z = a.fit_transform(&x)?;
+println!("Same map? {}", z == b.fit_transform(&csr)?);`,
+    python: `import numpy as np
+from scipy.sparse import csr_matrix
+from sklearn_rust import TSNE
+
+i = np.arange(48)
+x = np.eye(3)[i % 3] * (1 + i[:, None] / 48)
+csr = csr_matrix(x)
+opts = dict(init="random", perplexity=4, max_iter=300)
+a = TSNE(random_state=5, **opts)
+b = TSNE(random_state=5, **opts)
+p = a.joint_probabilities(x).toarray()
+q = b.joint_probabilities(csr).toarray()
+print("Same probabilities?", np.array_equal(p, q))
+print("Same map?", np.array_equal(a.fit_transform(x), b.fit_transform(csr)))`
   }
 ];
 

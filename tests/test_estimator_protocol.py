@@ -58,7 +58,7 @@ PORT_GAPS = {
         RadiusNeighborsRegressor RadiusNeighborsTransformer RandomForestClassifier RandomForestRegressor
         RandomizedSearchCV RandomTreesEmbedding RegressorChain RFE RFECV SelectFromModel
         SequentialFeatureSelector SimpleImputer StackingClassifier StackingRegressor SVC SVR
-        TransformedTargetRegressor TSNE TunedThresholdClassifierCV VotingClassifier
+        TransformedTargetRegressor TunedThresholdClassifierCV VotingClassifier
         VotingRegressor
     """.split()),
     "allow_nan": frozenset(

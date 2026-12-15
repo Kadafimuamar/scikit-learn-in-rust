@@ -71,6 +71,18 @@ theorem pixel_units (deltas : List Int) (unit : Int) :
     simp only [List.map_cons, List.sum_cons, ih]
     grind
 
+-- Factor out a common unit before taking powers. With nonnegative
+-- magnitudes and integer p this identity is exact, including for p > 2.
+-- It says nothing about how a floating-point root is rounded.
+theorem minkowski_units (gaps : List Nat) (unit p : Nat) :
+    (gaps.map (fun d => (unit * d) ^ p)).sum =
+      unit ^ p * (gaps.map (fun d => d ^ p)).sum := by
+  induction gaps with
+  | nil => simp
+  | cons d ds ih =>
+    simp only [List.map_cons, List.sum_cons, ih]
+    rw [Nat.mul_pow, Nat.mul_add]
+
 -- Every nonzero-distance neighbor has zero influence when an exact match exists.
 def exactVotes (pairs : List (Nat × Nat)) (label : Nat) : Nat :=
   pairs.countP (fun p => decide (p.1 = 0 ∧ p.2 = label))

@@ -22,12 +22,17 @@
     {
       "module": "cluster",
       "name": "AgglomerativeClustering",
-      "tests": ["tests/hierarchy.rs", "tests/test_hierarchy.py", "benchmarks/tests/sparse_distance_reference.rs"],
+      "tests": ["tests/hierarchy.rs", "tests/test_hierarchy.py", "benchmarks/tests/sparse_distance_reference.rs", "benchmarks/tests/geometry_reference.rs"],
       "theorems": [
         {
           "name": "sparse_distance_fold",
           "path": "proofs/Neighbors.lean",
           "scope": "If a pair of zeros leaves the accumulator unchanged, skipping jointly absent coordinates preserves the full ordered reduction."
+        },
+        {
+          "name": "minkowski_units",
+          "path": "proofs/Neighbors.lean",
+          "scope": "A common scale on gap magnitudes factors out of an exact sum of integer powers. Fractional powers and rounding are checked numerically."
         }
       ],
       "checks": [
@@ -39,6 +44,16 @@
           "samples": 256,
           "status": "passed",
           "test": "sparse_merge_heights_in_safe_units",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference geometry_reference",
+          "date": "2026-12-16",
+          "options": "Average linkage with Minkowski powers 1, 1.5, 3 and 7. Compare 255 merges, heights within 1e-11 relative error after unit conversion and seven-cluster labels. Rust uses dense and CSR at scales 1, 1e-240 and 1e240; the reference precomputes distances at scale 1.",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "minkowski_average_linkage_in_safe_units",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
@@ -1816,6 +1831,50 @@
           "name": "row_step_at",
           "path": "proofs/Streaming.lean",
           "scope": "With a fixed step and unique column indices, updating coordinates in order gives the same values as reading each original coefficient."
+        }
+      ]
+    },
+    {
+      "module": "manifold",
+      "name": "TSNE",
+      "tests": ["tests/tsne.rs", "tests/test_tsne.py", "benchmarks/tests/geometry_reference.rs"],
+      "theorems": [
+        {
+          "name": "sparse_distance_fold",
+          "path": "proofs/Neighbors.lean",
+          "scope": "Skipping jointly absent coordinates preserves the ordered distance fold when two zeros leave the accumulator unchanged."
+        },
+        {
+          "name": "tsne_pair_balance",
+          "path": "proofs/Kernels.lean",
+          "scope": "After symmetrization, one pair produces equal and opposite forces in exact arithmetic."
+        },
+        {
+          "name": "barnes_hut_center",
+          "path": "proofs/Kernels.lean",
+          "scope": "For a common interaction weight, the group force equals the force at its center times its size. This does not bound tree approximation error."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference geometry_reference",
+          "date": "2026-12-16",
+          "options": "Perplexity 12: exact and Barnes–Hut (37 neighbors). Identical dense and CSR probabilities; compare all pairs with the reference binary search at atol 2e-8 and rtol 1e-5.",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "tsne_sparse_and_exact_affinities",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference geometry_reference",
+          "date": "2026-12-16",
+          "options": "First 512 digits, CSR, Barnes–Hut, random start, seed 163, perplexity 20, 500 iteration limit. Check learning rate and reference-scored trustworthiness at ten neighbors above 0.95 and at most 0.03 below the independent fit.",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "tsne_sparse_digit_neighborhoods",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
     },

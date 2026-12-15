@@ -13,7 +13,7 @@ but the nearest pair stays the same.
 | `1e200` | `1e200` | `∞` | 1 and 2 |
 
 Squaring can lose the answer before a square root gets to recover it.
-The [row scan](../src/metrics/pairwise/euclidean.rs) tries the usual
+The [row scan](../src/metrics/pairwise/distance.rs) tries the usual
 sum of squares first. If the sum is zero, subnormal or infinite, it
 replays the coordinate differences with `hypot`. This also protects a
 tiny difference when two enormous, equal coordinates cancel. A genuinely
@@ -92,3 +92,51 @@ medians of four worker medians, three calls per phase after a separate
 RSS pass. Sampling every 0.5 ms can miss short peaks. These are ordinary
 inputs; the extreme-scale tests check correctness separately.
 [Run the comparisons](../BENCHMARKS.md).
+
+## What if distance uses a different power?
+
+Minkowski distance raises each absolute gap to a power `p`, adds the
+results and takes the `p`th root. For two equal gaps `a`, the answer is
+`a × 2^(1/p)`. With `p = 1.5` and `a = 2e-240` each power rounds to
+zero, even though the distance is about `3.175e-240`.
+
+Rust handles `p = 1` by addition and `p = 2` with the Euclidean scan.
+For other finite `p ≥ 1`, a zero, subnormal or overflowing sum triggers
+a second calculation. Find the largest **gap** `m`, divide each gap by
+`m`, compute the length in those units and multiply by `m` at the end.
+Identical rows need no division. Subtract first: the shared column
+`f64::MAX` in the [regression test](../tests/hierarchy.rs) contributes
+nothing. [Lean](../proofs/Neighbors.lean) checks how a common factor
+passes through an exact sum of integer powers.
+
+The [geometry checks](../benchmarks/tests/geometry_reference.rs) compare
+average linkage against scikit-learn on precomputed distances in ordinary
+units for powers 1, 1.5, 3 and 7. At scales `1e-240`, 1 and `1e240` both
+Rust layouts reproduce the 255 merges, their rescaled heights and the
+seven-cluster labels.
+
+## Why compare a t-SNE map before drawing it?
+
+Two questions need different checks. Are the **inputs** to the optimizer
+identical? And does the **result** preserve neighborhoods?
+
+- With the same Rust settings and starting coordinates, compare the
+  neighbor probabilities first. A change as small as `4.34e-19` in two
+  entries was enough to change all 80 coordinates in a 40-row Barnes–Hut
+  example. Adding random jitter to every entry fills even the zeros.
+  The [test](../tests/test_tsne.py) also masks entries **after** adding
+  jitter to exercise real gaps. Both exact and Barnes–Hut maps now agree
+  across layouts, including loss and iteration count.
+- With different implementations, axes can rotate or flip and the search
+  can find a different solution. Compare the probabilities within the
+  reference's rounding tolerance, then use the same scorer for both
+  maps. On 512 handwritten digits, trustworthiness at ten neighbors
+  penalizes points that look close in two dimensions but were far apart
+  in the original 64 pixels. The threshold is 0.95, with a maximum drop
+  of 0.03 from the reference.
+
+Try **Compare two maps** in the playbook. Then run the
+[million-column control](../BENCHMARKS.md#a-t-sne-map-of-sparse-rows)
+without storing a million zeros per observation. Scaling ordinary gaps
+is a useful check for clustering. t-SNE's entropy search still uses
+squared distance differences, which must be representable.

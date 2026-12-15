@@ -998,12 +998,23 @@ in the number of summaries. The example defers Ward until the stream ends.
 
 ```sh
 cargo run --release --locked --example sparse_tsne
+cargo run --release --locked --example sparse_tsne -- --check-layout
+cargo xtask reference geometry_reference
 ```
 
 The [Rust example](examples/sparse_tsne.rs) places 4,096 observations on
 eight separate rings. Each row has three stored values in a space of
 1,000,000 possible features. The CSR input holds 12,288 entries; a dense
 `f64` copy would take 30.5 GiB.
+
+The optional layout check drops the 999,990 columns that are identically
+zero, keeping the other ten in order. After the timed fit it runs the
+same seed on this dense control. A four-thread run matched all 8,192
+coordinates bit for bit, the iteration count and KL divergence. For
+[independent comparisons](docs/sparse-distances.md#why-compare-a-t-sne-map-before-drawing-it),
+the reference suite checks both kinds of affinity on 256 rows, scores
+two independently trained maps of 512 digits and checks average linkage
+with four Minkowski powers. It uses the pinned local digits dataset.
 
 One run on the machine above took **417.54 ms** for 500 Barnes–Hut iterations
 including initialization and neighbor search. Perplexity 25 retains 76

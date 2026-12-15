@@ -2,7 +2,7 @@
 use crate::{
     Array2, Axis, Labels, Matrix, Result, Vector, argmax, check,
     csr::{CsrMatrix, Features},
-    metrics::pairwise::{Basis, Kernel, row_distance},
+    metrics::pairwise::{Basis, Kernel, euclidean_distance},
     neighbors::{Index, NearestNeighbors, finish_neighbors, push_neighbor},
 };
 use rayon::prelude::*;
@@ -126,7 +126,7 @@ impl Neighborhood {
                         edges.clear();
                         let mut cutoff = f64::INFINITY;
                         for j in 0..train.shape().0 {
-                            let d = row_distance(x, i, train, j);
+                            let d = euclidean_distance(x, i, train, j);
                             if !d.is_finite() {
                                 return Err("distance overflow; rescale features");
                             }

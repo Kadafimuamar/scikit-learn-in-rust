@@ -86,6 +86,32 @@ fn wide_sparse_separation_uses_only_the_differing_entries() -> Result<()> {
 }
 
 #[test]
+fn minkowski_recovers_finite_lengths_after_unrepresentable_powers() -> Result<()> {
+    for p in [1.5_f64, 3., 1000.] {
+        let cfg = AgglomerativeClustering {
+            linkage: Linkage::Single,
+            metric: DistanceMetric::Minkowski(p),
+            ..Default::default()
+        };
+        for unit in [1e-240, 1., 1e240] {
+            // The shared huge column must cancel before rescaling.
+            let x = array![[f64::MAX, 2. * unit, 0.], [f64::MAX, 0., 2. * unit]];
+            let sparse = Features::from(&x).to_csr()?;
+            let expected = 2. * 2_f64.powf(1. / p);
+            for input in [Features::from(&x), Features::from(&sparse)] {
+                let d = cfg.fit(input)?.tree.distances()[0] / unit;
+                assert!((d - expected).abs() < 1e-12, "p={p}: {d} vs {expected}");
+            }
+        }
+        let same = array![[0., f64::MAX], [0., f64::MAX]];
+        let opposite = array![[f64::MAX], [-f64::MAX]];
+        assert_eq!(cfg.fit(&same)?.tree.distances()[0], 0.);
+        assert!(cfg.fit(&Features::from(&opposite).to_csr()?).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn all_linkages_preserve_the_dendrogram_and_cut_at_strict_thresholds() -> Result<()> {
     let x = array![[0.], [2.], [7.], [10.]];
     let sparse = Features::from(&x).to_csr()?;

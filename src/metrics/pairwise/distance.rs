@@ -1,8 +1,8 @@
-//! Euclidean *lengths* for clustering and nearest-neighbor graphs.
+//! Row lengths for clustering and nearest-neighbor graphs.
 //! Keep the dense summation order, including any unpaired suffix.
 use crate::{csr::Features, euclidean};
 
-pub(crate) fn row_distance(x: Features<'_>, i: usize, y: Features<'_>, j: usize) -> f64 {
+pub(crate) fn euclidean_distance(x: Features<'_>, i: usize, y: Features<'_>, j: usize) -> f64 {
     if let (Features::Dense(a), Features::Dense(b)) = (x, y) {
         return euclidean(a.row(i), b.row(j));
     }
@@ -16,7 +16,35 @@ pub(crate) fn row_distance(x: Features<'_>, i: usize, y: Features<'_>, j: usize)
     }
 }
 
-// Both reductions are insensitive to the sign of a difference.
+// The caller has validated finite p >= 1. Only rescale when the direct
+// powered sum is unreliable, preserving ordinary dense results.
+pub(crate) fn minkowski_distance(
+    x: Features<'_>,
+    i: usize,
+    y: Features<'_>,
+    j: usize,
+    p: f64,
+) -> f64 {
+    if p == 1. {
+        return fold_deltas(x, i, y, j, |s, d| s + d.abs());
+    }
+    if p == 2. {
+        return euclidean_distance(x, i, y, j);
+    }
+    let powered = fold_deltas(x, i, y, j, |s, d| s + d.abs().powf(p));
+    if powered.is_normal() {
+        return powered.powf(1. / p);
+    }
+    // Scale the gaps, not the coordinates: huge shared values can cancel.
+    let scale = fold_deltas(x, i, y, j, |s, d| s.max(d.abs()));
+    if scale == 0. || !scale.is_finite() {
+        return scale;
+    }
+    let normalized = fold_deltas(x, i, y, j, |s, d| s + (d.abs() / scale).powf(p));
+    scale * normalized.powf(1. / p)
+}
+
+// These reductions are insensitive to the sign of a difference.
 fn fold_deltas(
     x: Features<'_>,
     i: usize,
@@ -39,7 +67,13 @@ fn fold_deltas(
         }
         (Features::Dense(a), Features::Sparse(b)) => (a.row(i), b.row(j)),
         (Features::Sparse(a), Features::Dense(b)) => (b.row(j), a.row(i)),
-        (Features::Dense(_), Features::Dense(_)) => unreachable!(),
+        (Features::Dense(a), Features::Dense(b)) => {
+            return a
+                .row(i)
+                .iter()
+                .zip(b.row(j))
+                .fold(0., |s, (u, v)| step(s, u - v));
+        }
     };
     // Walk each gap as a run of dense values, without testing membership
     // at every column. Iteration also supports non-contiguous dense rows.

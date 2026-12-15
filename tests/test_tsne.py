@@ -16,6 +16,47 @@ from sklearn_rust.manifold import trustworthiness
 
 
 @pytest.mark.parametrize("method", ["exact", "barnes_hut"])
+@pytest.mark.parametrize("masked", [False, True])
+def test_seeded_map_is_independent_of_layout(method, masked):
+    rng = np.random.default_rng(0)
+    x = rng.integers(0, 4, (40, 4)).astype(float) + rng.random((40, 4)) * .01
+    # Jitter fills every zero in the reported input. Also test actual gaps.
+    if masked:
+        x[rng.random(x.shape) < .4] = 0.
+    sparse = csr_matrix(x)
+    opts = dict(method=method, init="random", random_state=0, perplexity=5)
+    dense = rust.TSNE(**opts).fit(x)
+    other = rust.TSNE(**opts).fit(sparse)
+    assert_array_equal(dense.joint_probabilities(x).toarray(),
+                       other.joint_probabilities(sparse).toarray())
+    assert_array_equal(dense.embedding_, other.embedding_)
+    assert dense.kl_divergence_ == other.kl_divergence_
+    assert dense.n_iter_ == other.n_iter_
+
+
+@pytest.mark.parametrize("metric,params", [
+    ("euclidean", None), ("manhattan", None), ("minkowski", {"p": 3}), ("cosine", None),
+])
+def test_sparse_affinities_preserve_floating_point_order(metric, params):
+    rng = np.random.default_rng(163)
+    x = rng.normal(size=(103, 9))
+    x[rng.random(x.shape) < .6] = 0.
+    x[:, 0] = rng.normal(size=len(x))
+    model = rust.TSNE(metric=metric, metric_params=params, init="random", perplexity=6)
+    expected = model.joint_probabilities(x).toarray()
+    assert_array_equal(model.joint_probabilities(csr_matrix(x)).toarray(), expected)
+
+
+def test_sparse_tsne_explicit_start():
+    rng = np.random.default_rng(16)
+    x = rng.normal(size=(40, 6))
+    x[np.abs(x) < .8] = 0.
+    start = rng.normal(scale=1e-4, size=(len(x), 2))
+    model = rust.TSNE(init=start, perplexity=5, max_iter=300)
+    assert_array_equal(model.fit_transform(x), clone(model).fit_transform(csr_matrix(x)))
+
+
+@pytest.mark.parametrize("method", ["exact", "barnes_hut"])
 def test_affinities_match_sklearn_binary_search(method):
     x = np.random.default_rng(582).normal(size=(105, 7))
     model = rust.TSNE(method=method, perplexity=10, init="random")

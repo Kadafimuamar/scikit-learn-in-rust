@@ -2277,6 +2277,34 @@ q = [[-1.], [0.]]
 print(fit.classes_.tolist())   # [7, 29, 103]
 print(fit.predict(q).tolist()) # [29, 7]
 print(fit.predict_proba(q))`
+  },
+  {
+    title: "Why do two blank fields get different codes?",
+    text: "The first column of a form has a blank in the training data. The second has only numbers. A new row leaves both blank. The first blank matches a learned missing value (−2). The second is new to its column, so it gets the unknown code (−1).",
+    try: "Replace the 8 in the training table with a blank. Predict the new codes before fitting again. Which values could you recover if both codes were −1?",
+    imports: "preprocessing::OrdinalEncoder",
+    rust: `let blank = f64::NAN;
+let forms = array![[4., 7.], [blank, 8.]];
+let enc = OrdinalEncoder::fit_with_missing(
+    &forms, |v| v.is_nan(), -2.,
+)?.with_unknown_value(-1.)?;
+let z = enc.transform(&array![[blank, blank]])?;
+assert_eq!(z, array![[-2., -1.]]);
+let back = enc.inverse_transform(&z)?;
+assert!(back[[0, 0]].is_some_and(f64::is_nan));
+assert_eq!(back[[0, 1]], None);
+println!("{z}");`,
+    python: `import numpy as np
+from sklearn_rust import OrdinalEncoder
+
+forms = [[4., 7.], [np.nan, 8.]]
+enc = OrdinalEncoder(
+    encoded_missing_value=-2,
+    handle_unknown="use_encoded_value", unknown_value=-1,
+).fit(forms)
+z = enc.transform([[np.nan, np.nan]])
+print(z.tolist())  # [[-2.0, -1.0]]
+print(enc.inverse_transform(z).tolist())  # [[nan, None]]`
   }
 ];
 

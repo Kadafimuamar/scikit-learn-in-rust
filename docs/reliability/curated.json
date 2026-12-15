@@ -2921,6 +2921,31 @@
       ]
     },
     {
+      "module": "preprocessing",
+      "name": "OrdinalEncoder",
+      "source": ["src/preprocessing/categorical.rs", "bindings/src/encoders.rs"],
+      "tests": ["tests/encoding.rs", "tests/test_ordinal.py", "benchmarks/tests/ordinal_reference.rs"],
+      "theorems": [
+        {
+          "name": "ordinal_roundtrip",
+          "path": "proofs/Baselines.lean",
+          "scope": "For a learned missing position and reserved exact integer or NaN tokens, ordinary indices survive. Missing and unknown both round-trip exactly when the unknown token differs from the missing token and the restored position."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference ordinal_reference",
+          "date": "2026-12-16",
+          "options": "Eight features, one entirely missing. Six missing/unknown code pairs including shared codes and a restored-index collision. Compare vocabularies, 4,097 held-out rows and their inverse values exactly, including NaNs and unknowns. Reject unseen NaN by default.",
+          "report": "docs/reliability/runs/ordinal-2026-12-16.txt",
+          "samples": 32768,
+          "status": "passed",
+          "test": "observed_missing_and_unknown_are_feature_local",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
       "benchmarks": [
         {
           "case": "scale"

@@ -260,6 +260,31 @@ theorem majority_errors (ys : List Nat) (mode other : Nat)
   have ho := complement other ys
   omega
 
+-- In a column with n ordinary levels and a learned NaN at index n,
+-- restore the missing index before checking for an unknown. The input
+-- uses none for the NaN token; the output uses none for an unknown.
+def ordinalIndex (n : Nat) (missing unknown code : Option Int) : Option Int :=
+  let idx := if code = missing then some (n : Int) else code
+  if idx = unknown then none else idx
+
+-- Reserving codes outside 0..n-1 protects every ordinary index. For the
+-- two exceptional events to *both* round-trip, the unknown token must
+-- also differ from the restored index n, not just from the missing code.
+theorem ordinal_roundtrip (n : Nat) (missing unknown : Option Int)
+    (reserved : ∀ k : Nat, k < n → some (k : Int) ≠ missing ∧ some (k : Int) ≠ unknown) :
+    (∀ k : Nat, k < n → ordinalIndex n missing unknown (some k) = some k) ∧
+    ((ordinalIndex n missing unknown missing = some n ∧
+      ordinalIndex n missing unknown unknown = none) ↔
+      unknown ≠ missing ∧ some (n : Int) ≠ unknown) := by
+  constructor
+  · intro k hk
+    obtain ⟨hm, hu⟩ := reserved k hk
+    simp [ordinalIndex, hm, hu]
+  · by_cases clash : some (n : Int) = unknown
+    · subst unknown
+      simp [ordinalIndex]
+    · by_cases shared : unknown = missing <;> simp [ordinalIndex, shared, clash] at *
+
 -- A signed hard vote is a class code and an integer number of weight units.
 -- A code with no votes scores zero, including gaps between observed codes.
 def voteScore (votes : List (Nat × Int)) (code : Nat) :=

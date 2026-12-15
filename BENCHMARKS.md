@@ -178,6 +178,28 @@ shared-package hash. Step one and minimum width two keep the same 15
 candidates on both sides. Support, ranks and the prediction digest must
 agree. Steps that skip widths have a separate pinned correctness check.
 
+### Ordinal encoding
+
+The [array comparison](benchmarks/examples/ordinal_binding.rs) isolates
+two entry points into one Rust extension. Save the list worker at
+`7355703`. Build the extension and run the comparison at `e333894`.
+Use the same pinned environment for both builds. On Linux use `.so`.
+
+```sh
+# At 7355703, provision the pinned environment and freeze the baseline.
+cargo xtask reference preprocessing_reference
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example ordinal_binding -- --extension target/release/lib_native.dylib --save-worker target/ordinal-lists
+# At e333894, check parity and run both wrappers with this extension.
+cargo xtask reference ordinal_reference
+PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo build --release --locked -p sklearn-rust-python
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONNOUSERSITE=1 PYO3_PYTHON="$PWD/benchmarks/.venv/bin/python" cargo run --release --locked -p sklearn-bench --features reference --example ordinal_binding -- --extension target/release/lib_native.dylib --rows 262144 --threads 1 --repeats 5 --rounds 6 --baseline target/ordinal-lists --output target/ordinal-arrays.json
+```
+
+Both workers embed `preprocessing.py`.
+They check the remaining package and extension hash, independent training
+and query seeds, and each of the 65,537 × 8 codes against the generating
+rule. See [the measurements and inverse-code caveats](docs/ordinal.md).
+
 ### Continuous learning
 
 For a short edit–measure cycle, save a baseline, change the implementation,

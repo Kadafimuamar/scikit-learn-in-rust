@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 80,
-  "unknown_count": 127,
+  "imported_count": 81,
+  "unknown_count": 126,
   "untested_count": 0,
-  "passed_count": 80,
+  "passed_count": 81,
   "failed_count": 0,
   "estimators": [
     {
@@ -9252,14 +9252,36 @@
       "name": "OrdinalEncoder",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
-        "src/preprocessing/categorical.rs"
+        "src/preprocessing/categorical.rs",
+        "bindings/src/encoders.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/encoding.rs",
+        "tests/test_ordinal.py",
+        "benchmarks/tests/ordinal_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "ordinal_roundtrip",
+          "scope": "For a learned missing position and reserved exact integer or NaN tokens, ordinary indices survive. Missing and unknown both round-trip exactly when the unknown token differs from the missing token and the restored position."
+        }
+      ],
+      "checks": [
+        {
+          "test": "observed_missing_and_unknown_are_feature_local",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "Eight features, one entirely missing. Six missing/unknown code pairs including shared codes and a restored-index collision. Compare vocabularies, 4,097 held-out rows and their inverse values exactly, including NaNs and unknowns. Reject unseen NaN by default.",
+          "command": "cargo xtask reference ordinal_reference",
+          "report": "docs/reliability/runs/ordinal-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {

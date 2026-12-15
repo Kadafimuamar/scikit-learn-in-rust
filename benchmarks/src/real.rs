@@ -27,6 +27,7 @@ mod numeric;
 pub mod poker;
 pub mod profile_mlp;
 pub mod profile_neighbors;
+pub mod profile_pca;
 pub mod profile_stacking;
 pub mod rcv1;
 mod taxi;

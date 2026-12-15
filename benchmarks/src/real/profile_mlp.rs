@@ -5,10 +5,9 @@ use anyhow::{Context, Error, Result, ensure};
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use sklearn_bench::{
     Case, Job, Phase, Request,
-    builds::{Builds, hashes, hex},
+    builds::{Builds, hash_values, hashes},
     measure,
 };
 use std::{
@@ -51,14 +50,6 @@ struct Trial {
     labels: Vec<usize>,
 }
 
-fn sha(values: impl IntoIterator<Item = f64>) -> String {
-    let mut h = Sha256::new();
-    for v in values {
-        h.update(v.to_le_bytes());
-    }
-    hex(h)
-}
-
 pub fn worker() -> Result<()> {
     let request: Request = serde_json::from_reader(io::stdin().lock())?;
     let job = &request.job;
@@ -84,12 +75,14 @@ pub fn worker() -> Result<()> {
         fit,
         predict_proba,
         losses: model.loss_curve().to_vec(),
-        parameters_sha256: sha(model
-            .layers()
-            .iter()
-            .flat_map(|l| l.weights.iter().chain(&l.biases))
-            .copied()),
-        probabilities_sha256: sha(p),
+        parameters_sha256: hash_values(
+            model
+                .layers()
+                .iter()
+                .flat_map(|l| l.weights.iter().chain(&l.biases))
+                .copied(),
+        ),
+        probabilities_sha256: hash_values(p),
         labels,
     };
     serde_json::to_writer(io::stdout().lock(), &trial)?;
@@ -149,7 +142,7 @@ pub fn run() -> Result<()> {
             let scores = json!({
                 "parameters_sha256": trial.parameters_sha256,
                 "probabilities_sha256": trial.probabilities_sha256,
-                "labels_sha256": sha(trial.labels.iter().map(|&y| y as f64)),
+                "labels_sha256": hash_values(trial.labels.iter().map(|&y| y as f64)),
                 "correct": correct,
             });
             ensure!(

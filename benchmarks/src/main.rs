@@ -228,6 +228,12 @@ fn main() -> Result<()> {
     if env::args().nth(1).as_deref() == Some("__mlp") {
         return real::profile_mlp::worker();
     }
+    if env::args().nth(1).as_deref() == Some("profile-pca") {
+        return real::profile_pca::run();
+    }
+    if env::args().nth(1).as_deref() == Some("__pca") {
+        return real::profile_pca::worker();
+    }
     if env::args().nth(1).as_deref() == Some("profile-stacking") {
         return real::profile_stacking::run();
     }

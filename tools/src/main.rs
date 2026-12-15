@@ -29,7 +29,8 @@ Usage: cargo xtask <command>
   dataset import NAME ARCHIVE       Verify and cache a local single-file dataset
   reference [TEST]                  Check Rust predictions against pinned scikit-learn
   profile-neighbors                 Time exact distance, selection and voting on digits and MNIST
-  profile-mlp [OPTIONS]               Compare ordered MLP training on cached MNIST or Fashion-MNIST
+  profile-mlp [OPTIONS]              Compare ordered MLP training on cached MNIST or Fashion-MNIST
+  profile-pca [OPTIONS]              Measure centered CSR PCA on the cached Reuters RCV1 split
   profile-scaling [OPTIONS]          Check held-out sensor reconstruction with new or reused storage
   profile-stacking [OPTIONS]         Measure native stacking on the cached YearPredictionMSD split
   streams bench                     Compare short offline sensor and drift trials
@@ -129,7 +130,10 @@ fn main() -> Result<()> {
                 std::thread::park();
             }
         }
-        ["profile-stacking" | "profile-scaling" | "profile-mlp", ..]
+        [
+            "profile-stacking" | "profile-scaling" | "profile-mlp" | "profile-pca",
+            ..,
+        ]
         | ["dataset" | "streams", ..]
         | ["reference"]
         | ["reference", _]

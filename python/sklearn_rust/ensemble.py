@@ -186,7 +186,7 @@ def _kfold_indices(n, n_splits):
     return splits
 
 
-class _Stacking:
+class _Stacking(_Estimator):
     _params = ("estimators", "final_estimator", "cv")
 
     def __init__(self, estimators, final_estimator=None, *, cv=5):

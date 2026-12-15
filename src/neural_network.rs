@@ -268,10 +268,12 @@ impl Network {
             }
             self.loss_curve.push(loss);
             if let Some(tol) = self.options.tol {
-                if loss < self.best_loss - tol {
-                    self.no_change = 0;
-                } else {
+                // As in scikit-learn, a loss exactly `tol` below the best counts
+                // as an improvement, so a flat loss with `tol=0` resets the count.
+                if loss > self.best_loss - tol {
                     self.no_change += 1;
+                } else {
+                    self.no_change = 0;
                 }
                 self.best_loss = self.best_loss.min(loss);
                 if self.no_change >= self.options.n_iter_no_change {

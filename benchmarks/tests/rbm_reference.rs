@@ -193,3 +193,66 @@ fn mlp_classifier_matches_upstream() -> PyResult<()> {
         Ok(())
     })
 }
+
+// A flat loss with `tol=0` ties the best loss. Upstream resets its stall
+// count on ties, so both fits run every epoch. Upstream records the loss
+// before each epoch's update, so its curve leads the Rust one by an epoch.
+#[test]
+#[ignore]
+fn mlp_flat_loss_at_zero_tolerance_runs_every_epoch() -> PyResult<()> {
+    Python::initialize();
+    Python::attach(|py| {
+        let x = array![[0., 0.], [0., 0.], [0., 0.], [0., 0.]];
+        let y = array![1., 3., 1., 3.];
+        let model = MLPRegressor {
+            options: MlpOptions {
+                hidden_layer_sizes: vec![],
+                alpha: 0.,
+                learning_rate: 1.,
+                batch_size: 4,
+                max_iter: 12,
+                tol: Some(0.),
+                n_iter_no_change: 2,
+                shuffle: false,
+                seed: 7,
+                ..Default::default()
+            },
+        }
+        .fit(&x, &y)
+        .unwrap();
+        let k = PyDict::new(py);
+        k.set_item("hidden_layer_sizes", ())?;
+        k.set_item("solver", "sgd")?;
+        k.set_item("learning_rate", "constant")?;
+        k.set_item("learning_rate_init", 1.)?;
+        k.set_item("momentum", 0.)?;
+        k.set_item("alpha", 0.)?;
+        k.set_item("batch_size", 4)?;
+        k.set_item("max_iter", 12)?;
+        k.set_item("tol", 0.)?;
+        k.set_item("n_iter_no_change", 2)?;
+        k.set_item("shuffle", false)?;
+        k.set_item("random_state", 7)?;
+        let reference = py
+            .import("sklearn.neural_network")?
+            .getattr("MLPRegressor")?
+            .call((), Some(&k))?;
+        reference.call_method1("fit", (x.clone().into_pyarray(py), y.into_pyarray(py)))?;
+        let n_iter: usize = reference.getattr("n_iter_")?.extract()?;
+        assert_eq!(model.loss_curve().len(), n_iter);
+        let curve: Vec<f64> = reference.getattr("loss_curve_")?.extract()?;
+        close(
+            model.loss_curve()[..n_iter - 1].iter().copied(),
+            curve[1..].iter().copied(),
+        );
+        let prediction: Vec<f64> = reference
+            .call_method1("predict", (x.clone().into_pyarray(py),))?
+            .call_method0("tolist")?
+            .extract()?;
+        close(
+            model.predict(&x).unwrap().iter().copied(),
+            prediction.into_iter(),
+        );
+        Ok(())
+    })
+}

@@ -2,17 +2,144 @@
 
 //! An all-zero vector is different from a signed vector with a zero sum.
 use anyhow::{Error, Result};
-use numpy::ToPyArray;
+use numpy::{PyReadonlyArray2, ToPyArray};
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
+use rand::{Rng, SeedableRng, rngs::StdRng};
 use sklearn_rust::{
-    Axis, Matrix, Vector, array,
+    Axis, Labels, Matrix, Vector, array,
     cluster::DBSCAN,
+    csr::Features,
     kernel_ridge::KernelRidge,
+    linear_model::{LogisticRegression, RANSACRegressor},
     metrics::native::{
         RegressionMetric, RegressionStats, d2_tweedie_score_with_sample_weight,
         mean_tweedie_deviance_with_sample_weight,
     },
 };
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn logistic_zero_mass_class_keeps_its_softmax_column() -> Result<()> {
+    // Without an intercept, all three scores at the origin must be zero,
+    // including the score for the class with no contributing observations.
+    let design = |rows, seed| {
+        let mut rng = StdRng::seed_from_u64(seed);
+        Matrix::from_shape_fn((rows, 6), |_| rng.random_range(-1.0..1.0))
+    };
+    let x = design(32_768, 154);
+    let y = Labels::from_shape_fn(x.nrows(), |i| {
+        if i % 5 == 0 {
+            29
+        } else if x[[i, 0]] + x[[i, 1]] > 0. {
+            103
+        } else {
+            7
+        }
+    });
+    let w = Vector::from_shape_fn(y.len(), |i| if y[i] == 29 { 0. } else { 1. });
+    let mut q = design(4_097, 155);
+    q.row_mut(0).fill(0.);
+    let opts = LogisticRegression::new()
+        .with_alpha(1024.)
+        .with_tol(1e-10)
+        .with_fit_intercept(false);
+    let sparse = Features::from(&x).to_csr().map_err(Error::msg)?;
+    Python::initialize();
+    Python::attach(|py| -> Result<()> {
+        let kw = PyDict::new(py);
+        kw.set_item("fit_intercept", false)?;
+        kw.set_item("alpha", opts.alpha)?;
+        kw.set_item("tol", opts.tol)?;
+        let model = py
+            .import("sklearn.linear_model")?
+            .getattr("LogisticRegression")?
+            .call((), Some(&kw))?;
+        model.call_method1(
+            "fit",
+            (x.to_pyarray(py), y.to_pyarray(py), w.to_pyarray(py)),
+        )?;
+        let classes: Vec<usize> = model.getattr("classes_")?.extract()?;
+        assert_eq!(classes, [7, 29, 103]);
+        let query = q.to_pyarray(py);
+        let expected: PyReadonlyArray2<'_, f64> = model
+            .call_method1("predict_proba", (&query,))?
+            .extract()
+            .map_err(PyErr::from)?;
+        let labels: Vec<usize> = model.call_method1("predict", (&query,))?.extract()?;
+        for input in [Features::from(&x), Features::from(&sparse)] {
+            let fit = opts
+                .fit_with_sample_weight(input, &y, &w)
+                .map_err(Error::msg)?;
+            assert_eq!(fit.classes(), classes);
+            let p = fit.predict_proba(&q).map_err(Error::msg)?;
+            assert_eq!(p.dim(), expected.as_array().dim());
+            assert!((p[[0, 1]] - 1. / 3.).abs() < 1e-15);
+            for (a, b) in p.iter().zip(expected.as_array()) {
+                assert!((a - b).abs() < 1e-7, "{a} vs {b}");
+            }
+            assert_eq!(fit.predict(&q).map_err(Error::msg)?.to_vec(), labels);
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn ransac_weight_is_checked_on_each_draw_and_on_the_final_consensus() -> Result<()> {
+    let n = 16_384;
+    let x = Matrix::zeros((n, 1));
+    let mut y = Vector::zeros(n);
+    let mut w = Vector::zeros(n);
+    w[0] = 1.;
+    let config = RANSACRegressor::new()
+        .with_random_state(0)
+        .with_residual_threshold(0.25)
+        .with_max_trials(1);
+    Python::initialize();
+    Python::attach(|py| -> Result<()> {
+        let data = x.to_pyarray(py);
+        let check = |k, y: &Vector, w: &Vector, succeeds: bool| -> Result<()> {
+            let kw = PyDict::new(py);
+            kw.set_item("min_samples", k)?;
+            kw.set_item("random_state", config.seed)?;
+            kw.set_item("max_trials", config.max_trials)?;
+            kw.set_item("residual_threshold", config.residual_threshold)?;
+            let model = py
+                .import("sklearn.linear_model")?
+                .getattr("RANSACRegressor")?
+                .call((), Some(&kw))?;
+            let expected = model.call_method1("fit", (&data, y.to_pyarray(py), w.to_pyarray(py)));
+            let actual = config.with_min_samples(k).fit_with_sample_weight(&x, y, w);
+            if !succeeds {
+                check_zero_error(py, expected.unwrap_err());
+                assert_eq!(actual.unwrap_err(), "selected rows have zero mass");
+            } else {
+                let model = expected?;
+                let fit = actual.map_err(Error::msg)?;
+                assert_eq!(fit.n_skips_invalid_data, 0);
+                let mask: Vec<bool> = model
+                    .getattr("inlier_mask_")?
+                    .call_method0("tolist")?
+                    .extract()?;
+                assert_eq!(fit.inlier_mask, mask);
+                let q = array![[-1.], [0.], [1.]];
+                let pred: Vec<f64> = model
+                    .call_method1("predict", (q.to_pyarray(py),))?
+                    .extract()?;
+                assert_eq!(fit.predict(&q).map_err(Error::msg)?.to_vec(), pred);
+            }
+            Ok(())
+        };
+        check(2, &y, &w, false)?;
+        check(n, &y, &w, true)?;
+        // This draw has positive mass. Its two contributors average to zero,
+        // but neither lies within the band, leaving only zero-weight inliers.
+        w[1] = 1.;
+        y[0] = 1.;
+        y[1] = -1.;
+        check(n, &y, &w, false)
+    })
+}
 
 fn check_zero_error(py: Python<'_>, error: PyErr) {
     assert!(error.is_instance_of::<PyValueError>(py));

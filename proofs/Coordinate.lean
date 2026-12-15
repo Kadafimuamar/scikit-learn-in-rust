@@ -345,6 +345,22 @@ theorem masked_fold (left right : List (Int × Int)) (loss : Int) :
     ((left ++ right).map (fun x => x.1*x.2)).sum := by
   simp
 
+-- A row carries its class, nonnegative weight, and loss (or one gradient
+-- coordinate) at fixed logits. Zero mass permits skipping these rows in
+-- the sum. It does not permit changing the number of logits.
+theorem masked_class (rows : List (Nat × Nat × Int)) (label : Nat)
+    (zero : ((rows.filter (fun r => r.1 == label)).map (fun r => r.2.1)).sum = 0) :
+    (rows.map (fun r => (r.2.1 : Int) * r.2.2)).sum =
+      ((rows.filter (fun r => r.1 != label)).map (fun r => (r.2.1 : Int) * r.2.2)).sum := by
+  induction rows with
+  | nil => simp
+  | cons r rows ih =>
+    by_cases h : r.1 = label
+    · simp [h] at zero
+      simp [h, zero.1, ih zero.2]
+    · simp [h] at zero
+      simp [h, ih zero]
+
 -- With denominators cleared, averaging parameter vectors before
 -- computing a logit gives the same value as averaging the fold logits.
 theorem mean_logit (models : List (Int × Int)) (x : Int) :

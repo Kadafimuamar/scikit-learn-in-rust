@@ -2252,6 +2252,31 @@ vote.fit(x, y)
 q = [[3.1], [4.1]]
 print(vote.transform(q).tolist())  # [[0, 1], [0, 2]]
 print(vote.predict(q).tolist())    # [7, 12]`
+  },
+  {
+    title: "Can a class with zero training weight win?",
+    text: "Two readings at +1 have labels 7 and 103. A third reading introduces label 29 but has weight zero. Logistic regression still learns three scores. With no intercept, the first two labels gain at +1, so their scores fall at −1. There, label 29 wins. At zero all three scores tie.",
+    try: "Move the zero-weight reading from 50 to −50, then remove it entirely. Which change affects the number of probability columns?",
+    imports: "linear_model::LogisticRegression",
+    rust: `let x = array![[1.], [1.], [50.]];
+let y = array![7, 103, 29];
+let w = array![1., 1., 0.];
+let fit = LogisticRegression::new()
+    .with_fit_intercept(false)
+    .fit_with_sample_weight(&x, &y, &w)?;
+let q = array![[-1.], [0.]];
+assert_eq!(fit.classes(), &[7, 29, 103]);
+assert_eq!(fit.predict(&q)?, array![29, 7]);
+println!("{}", fit.predict_proba(&q)?);`,
+    python: `from sklearn_rust import LogisticRegression
+
+x = [[1.], [1.], [50.]]
+fit = LogisticRegression(fit_intercept=False)
+fit.fit(x, [7, 103, 29], sample_weight=[1., 1., 0.])
+q = [[-1.], [0.]]
+print(fit.classes_.tolist())   # [7, 29, 103]
+print(fit.predict(q).tolist()) # [29, 7]
+print(fit.predict_proba(q))`
   }
 ];
 

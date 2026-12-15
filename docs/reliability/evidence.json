@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 79,
-  "unknown_count": 128,
+  "imported_count": 80,
+  "unknown_count": 127,
   "untested_count": 0,
-  "passed_count": 79,
+  "passed_count": 80,
   "failed_count": 0,
   "estimators": [
     {
@@ -3121,9 +3121,18 @@
       ],
       "tests": [
         "tests/classify.rs",
-        "benchmarks/tests/solver_reference.rs"
+        "tests/sample_weight_edges.rs",
+        "tests/test_linear_model.py",
+        "benchmarks/tests/solver_reference.rs",
+        "benchmarks/tests/sample_weight_reference.rs"
       ],
-      "theorems": [],
+      "theorems": [
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "masked_class",
+          "scope": "With exact nonnegative integer weights and fixed class scores, removing the terms for a zero-mass class preserves the loss or any one gradient sum."
+        }
+      ],
       "checks": [
         {
           "test": "logistic_stationarity_and_extreme_multinomial_tails",
@@ -3134,6 +3143,16 @@
           "options": "Binary duplicate columns, tolerance 1e-10; separate three-row multinomial tail fixture.",
           "command": "cargo xtask reference solver_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "logistic_zero_mass_class_keeps_its_softmax_column",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 32768,
+          "options": "Three classes, one with no positive weights. No intercept, alpha 1024. Compare dense and CSR fits to scikit-learn on 4,097 queries, all labels exact and probabilities within 1e-7. Check a three-way tie at the origin.",
+          "command": "cargo xtask reference sample_weight_reference",
+          "report": "docs/reliability/runs/zero-class-2026-12-16.txt"
         }
       ],
       "benchmarks": [
@@ -3452,14 +3471,41 @@
       "name": "RANSACRegressor",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
         "src/linear_model/robust/ransac.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/ransac.rs",
+        "tests/sample_weight_edges.rs",
+        "tests/test_robust.py",
+        "benchmarks/tests/sample_weight_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Kernels.lean",
+          "name": "zero_mass_iff",
+          "scope": "A subset of nonnegative integer weights has zero total precisely when every sampled weight is zero."
+        },
+        {
+          "path": "proofs/Coordinate.lean",
+          "name": "consensus_pruning",
+          "scope": "When even accepting all remaining rows cannot tie the best inlier count, terminating this scan cannot change the winner."
+        }
+      ],
+      "checks": [
+        {
+          "test": "ransac_weight_is_checked_on_each_draw_and_on_the_final_consensus",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 16384,
+          "options": "Seed zero, one trial, threshold 0.25. Reject a draw with zero mass, accept a full draw with a single contributor and reject a final consensus containing only zero-weight rows.",
+          "command": "cargo xtask reference sample_weight_reference",
+          "report": "docs/reliability/runs/zero-class-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {

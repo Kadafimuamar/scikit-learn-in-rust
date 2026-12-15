@@ -56,6 +56,38 @@ the inputs and returns zero duals without forming a square kernel.
 `fit_targets` takes an optional weight vector and requires positive mass
 if supplied. Both paths check the query shape and values on prediction.
 
+## Is zero weight the same as deleting a row?
+
+Consider three readings: `(1, 7)`, `(1, 103)` and `(50, 29)`, where the
+second number is a class label. Give the third reading zero weight. Its
+value could be −50 instead: at fixed scores it contributes zero to the
+[loss and gradient](../proofs/Coordinate.lean). Its **label** still sets
+the size of the model. Deleting that row would remove class 29 entirely.
+
+Fit logistic regression without an intercept. At input zero, all three
+scores are zero, so each class gets probability **1/3**. At +1, the two
+contributing labels push their scores above the score for 29. At −1 the
+order reverses and **29 wins**. Try lesson 101 in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+`class_weight="balanced"` divides by each class’s total weight, so the
+Rust implementation requires a positive total in every class in that mode.
+
+Python `class_weight` dictionaries use the original labels. For these
+readings `{29: 3}` gives the other classes weight one. `{"29": 3}` is an
+error: a string key does not match a number. An extra key is harmless
+when all labels already have weights. The [binding checks](../tests/test_estimator_protocol.py)
+cover ten classifiers and first batches with a declared but absent label.
+
+**RANSAC** fits on a random subset, then fits again on the winning
+inliers. Both sets need a contributor. One positive weight can be enough
+if every draw includes that row. Even a full-size draw can fail on refit:
+give two readings at the same location values +1 and −1 with equal weight.
+The fitted value is zero. With a residual threshold of 0.25 neither
+contributor is an inlier. If the remaining rows all have value and weight
+zero, the consensus contains many rows but no information for the refit.
+The [independent cases](../benchmarks/tests/sample_weight_reference.rs)
+distinguish this error from a failed draw.
+
 ## Two million rows
 
 How much does a shared validation step cost? In the [first comparison](profiles/weights-shared.json)

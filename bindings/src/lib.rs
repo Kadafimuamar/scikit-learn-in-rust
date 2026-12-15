@@ -258,8 +258,25 @@ impl Density {
     }
 }
 
+/// The Python wrapper trains arbitrary members. Aggregate their integer
+/// predictions with the same signed, row-local vote as the Rust ensemble.
+#[pyfunction]
+fn hard_vote_indices<'py>(
+    py: Python<'py>,
+    predictions: PyReadonlyArray2<'_, usize>,
+    classes: usize,
+    weights: Vec<f64>,
+) -> PyResult<Bound<'py, PyArray1<usize>>> {
+    let votes = predictions.as_array().to_owned();
+    let indices = py
+        .detach(|| sklearn_rust::ensemble::hard_vote_indices(&votes, classes, &weights))
+        .map_err(invalid)?;
+    Ok(indices.into_pyarray(py))
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(hard_vote_indices, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::classification_score, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::regression_score, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::tweedie, m)?)?;

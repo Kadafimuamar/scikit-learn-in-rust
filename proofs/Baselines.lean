@@ -260,6 +260,55 @@ theorem majority_errors (ys : List Nat) (mode other : Nat)
   have ho := complement other ys
   omega
 
+-- A signed hard vote is a class code and an integer number of weight units.
+-- A code with no votes scores zero, including gaps between observed codes.
+def voteScore (votes : List (Nat × Int)) (code : Nat) :=
+  (votes.map (fun (k, w) => if k = code then w else 0)).sum
+
+theorem unvoted_score (votes : List (Nat × Int)) (code : Nat)
+    (missing : code ∉ votes.map Prod.fst) : voteScore votes code = 0 := by
+  induction votes with
+  | nil => simp [voteScore]
+  | cons pair tail ih =>
+    rcases pair with ⟨k,w⟩
+    simp only [List.map_cons, List.mem_cons, not_or] at missing
+    simpa [voteScore, Ne.symm missing.1] using ih missing.2
+
+-- If the best visited bin is positive, checking the visited bins suffices.
+-- Otherwise the first zero wins, if one exists within this row's range.
+-- If every eligible bin was visited, there are no missing bins to check.
+theorem signed_vote_winner (votes : List (Nat × Int)) (best last : Nat)
+    (visited : ∀ k ∈ votes.map Prod.fst, voteScore votes k ≤ voteScore votes best ∧
+      (voteScore votes k = voteScore votes best → best ≤ k))
+    (choice : 0 < voteScore votes best ∨
+      (voteScore votes best = 0 ∧ ∀ j < best, voteScore votes j ≠ 0) ∨
+      (∀ j ≤ last, j ∈ votes.map Prod.fst)) :
+    ∀ k ≤ last, voteScore votes k ≤ voteScore votes best ∧
+      (voteScore votes k = voteScore votes best → best ≤ k) := by
+  intro k hk
+  by_cases seen : k ∈ votes.map Prod.fst
+  · exact visited k seen
+  have zero := unvoted_score votes k seen
+  rcases choice with positive | ⟨wins, first⟩ | full
+  · omega
+  · by_cases earlier : k < best
+    · exact False.elim (first k earlier zero)
+    · omega
+  · exact False.elim (seen (full k hk))
+
+-- Clear the denominator of a weighted average. Shifting every member by
+-- the same amount shifts the prediction by that amount for any nonzero
+-- total, including when some members have negative weights.
+theorem voting_shift (members : List (Int × Int)) (shift : Int) :
+    (members.map (fun (w, y) => w * (y + shift))).sum =
+      (members.map (fun (w, y) => w * y)).sum + (members.map Prod.fst).sum * shift := by
+  induction members with
+  | nil => simp
+  | cons pair tail ih =>
+    rcases pair with ⟨w, y⟩
+    simp only [List.map_cons, List.sum_cons, ih]
+    grind
+
 -- For one class the denominator of F1 is actual + predicted. The three
 -- sufficient counts (actual, predicted and correct) add across batches.
 def classCounts (rows : List (Nat × Nat)) (k : Nat) : Nat × Nat × Nat :=

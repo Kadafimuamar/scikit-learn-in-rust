@@ -3,12 +3,13 @@
 use numpy::{Element, ToPyArray};
 use pyo3::{prelude::*, types::PyDict};
 use sklearn_rust::{
-    Array1, Labels, Matrix, array,
-    dummy::DummyClassifier,
+    Array1, Labels, Matrix, Vector, array,
+    dummy::{DummyClassifier, DummyRegressor, Statistic},
     ensemble::{
         AdaBoostClassifier, AdaBoostLoss, AdaBoostRegressor, BaggingClassifier, BaggingRegressor,
-        VotingClassifier,
+        VotingClassifier, VotingRegressor,
     },
+    linear_model::Ridge,
     tree::DecisionTreeClassifier,
 };
 
@@ -210,6 +211,93 @@ fn adaboost_regressor_weighted_draws_and_medians() -> PyResult<()> {
     })
 }
 
+fn check_voters(
+    py: Python<'_>,
+    x: &Matrix,
+    y: &Labels,
+    q: &Matrix,
+    hard_weights: [f64; 2],
+    soft_weights: [f64; 2],
+) -> PyResult<()> {
+    let tree = DecisionTreeClassifier::new().with_random_state(7);
+    let hard = VotingClassifier::new(vec![
+        Box::new(move |x, y| {
+            let model = tree.fit(x, y)?;
+            Ok(Box::new(move |q| model.predict(q)))
+        }),
+        Box::new(|x, y| {
+            let model = DummyClassifier::fit(x, y)?;
+            Ok(Box::new(move |q| model.predict(q)))
+        }),
+    ])
+    .with_weights(hard_weights.to_vec())
+    .fit(x, y)
+    .unwrap();
+    let soft = VotingClassifier::soft(vec![
+        Box::new(move |x, y| {
+            let model = tree.fit(x, y)?;
+            Ok(Box::new(move |q| model.predict_proba(q)))
+        }),
+        Box::new(|x, y| {
+            let model = DummyClassifier::fit(x, y)?;
+            Ok(Box::new(move |q| model.predict_proba(q)))
+        }),
+    ])
+    .with_weights(soft_weights.to_vec())
+    .fit(x, y)
+    .unwrap();
+    let kw = PyDict::new(py);
+    let seed = PyDict::new(py);
+    seed.set_item("random_state", 7)?;
+    let tree = py
+        .import("sklearn.tree")?
+        .getattr("DecisionTreeClassifier")?
+        .call((), Some(&seed))?;
+    let dummy = py
+        .import("sklearn.dummy")?
+        .getattr("DummyClassifier")?
+        .call0()?;
+    kw.set_item("estimators", vec![("tree", tree), ("dummy", dummy)])?;
+    kw.set_item("weights", hard_weights)?;
+    let reference = fit(py, "VotingClassifier", &kw, x, y)?;
+    let query = q.to_pyarray(py);
+    let features = reference.call_method1("transform", (&query,))?;
+    let indices: Vec<usize> = features.call_method0("ravel")?.extract()?;
+    let actual = hard.transform_hard(q).unwrap();
+    assert_eq!(actual.dim(), features.getattr("shape")?.extract()?);
+    assert_eq!(actual.as_slice().unwrap(), indices);
+    check_classifier(
+        &reference,
+        q,
+        hard.classes(),
+        hard.predict(q).unwrap(),
+        None,
+    )?;
+
+    kw.set_item("voting", "soft")?;
+    kw.set_item("weights", soft_weights)?;
+    let reference = fit(py, "VotingClassifier", &kw, x, y)?;
+    let features = reference.call_method1("transform", (&query,))?;
+    let actual = soft.transform_soft(q).unwrap();
+    assert_eq!(actual.dim(), features.getattr("shape")?.extract()?);
+    close(actual.as_slice().unwrap(), &features)?;
+    if soft_weights.iter().sum::<f64>() == 0. {
+        let err = reference
+            .call_method1("predict_proba", (&query,))
+            .unwrap_err();
+        assert!(err.is_instance_of::<pyo3::exceptions::PyZeroDivisionError>(py));
+        assert!(soft.predict_proba(q).is_err() && soft.predict(q).is_err());
+        return Ok(());
+    }
+    check_classifier(
+        &reference,
+        q,
+        soft.classes(),
+        soft.predict(q).unwrap(),
+        Some(soft.predict_proba(q).unwrap()),
+    )
+}
+
 #[test]
 #[ignore = "requires the pinned scikit-learn environment on PYTHONPATH"]
 fn voting_classifier_hard_tie_and_weighted_soft() -> PyResult<()> {
@@ -218,59 +306,73 @@ fn voting_classifier_hard_tie_and_weighted_soft() -> PyResult<()> {
         let x = array![[0.], [1.], [2.], [3.]];
         let y = array![9, 9, 9, 3];
         let q = array![[0.2], [2.9]];
-        let tree = DecisionTreeClassifier::new().with_random_state(7);
-        let hard = VotingClassifier::new(vec![
-            Box::new(move |x, y| {
-                let model = tree.fit(x, y)?;
-                Ok(Box::new(move |q| model.predict(q)))
+        check_voters(py, &x, &y, &q, [1., 1.], [1., 3.])
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn environment on PYTHONPATH"]
+fn signed_voting_transforms_and_row_local_winners() -> PyResult<()> {
+    // The prior always selects code 0; the tree selects 0, 1, 2 or 3.
+    // With two negative votes the missing code 1 can win [2, 0], but
+    // code 2 may never win [1, 0], even with a zero score.
+    let x = Matrix::from_shape_fn((32_768, 1), |(i, _)| (i % 8) as f64);
+    let y = Labels::from_shape_fn(x.nrows(), |i| [41, 12, 99, 7, 7, 7, 7, 7][i % 8]);
+    let q = Matrix::from_shape_fn((4097, 1), |(i, _)| i as f64 * 8. / 4097. + 0.01);
+    Python::initialize();
+    Python::attach(|py| {
+        for weights in [[-1., -2.], [2., -1.], [-2., 1.], [1., -1.], [0., 0.]] {
+            check_voters(py, &x, &y, &q, weights, weights)?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn environment on PYTHONPATH"]
+fn signed_regression_columns_precede_weighting() -> PyResult<()> {
+    let x = Matrix::from_shape_fn((32_768, 2), |(i, j)| ((i >> (j * 4)) % 16) as f64);
+    let y = Vector::from_shape_fn(x.nrows(), |i| 2. * x[[i, 0]] - x[[i, 1]] + (i % 3) as f64);
+    let q = Matrix::from_shape_fn((4097, 2), |(i, j)| (i * (j + 1) % 29) as f64 / 2. + 0.25);
+    let model = VotingRegressor {
+        estimators: vec![
+            Box::new(|x, y| {
+                let m = Ridge::new(1.).fit(x, y)?;
+                Ok(Box::new(move |q| m.predict(q)))
             }),
             Box::new(|x, y| {
-                let model = DummyClassifier::fit(x, y)?;
-                Ok(Box::new(move |q| model.predict(q)))
+                let m = DummyRegressor::fit(x, y, Statistic::Mean)?;
+                Ok(Box::new(move |q| m.predict(q)))
             }),
-        ])
-        .fit(&x, &y)
-        .unwrap();
-        let soft = VotingClassifier::soft(vec![
-            Box::new(move |x, y| {
-                let model = tree.fit(x, y)?;
-                Ok(Box::new(move |q| model.predict_proba(q)))
-            }),
-            Box::new(|x, y| {
-                let model = DummyClassifier::fit(x, y)?;
-                Ok(Box::new(move |q| model.predict_proba(q)))
-            }),
-        ])
-        .with_weights(vec![1., 3.])
-        .fit(&x, &y)
-        .unwrap();
-        let kw = PyDict::new(py);
-        let seed = PyDict::new(py);
-        seed.set_item("random_state", 7)?;
-        let tree = py
-            .import("sklearn.tree")?
-            .getattr("DecisionTreeClassifier")?
-            .call((), Some(&seed))?;
-        let dummy = py
-            .import("sklearn.dummy")?
-            .getattr("DummyClassifier")?
+        ],
+        weights: Some(vec![2., -1.]),
+    }
+    .fit(&x, &y)
+    .unwrap();
+    Python::initialize();
+    Python::attach(|py| {
+        let ridge = py
+            .import("sklearn.linear_model")?
+            .getattr("Ridge")?
             .call0()?;
-        kw.set_item("estimators", vec![("tree", tree), ("dummy", dummy)])?;
-        check_classifier(
-            &fit(py, "VotingClassifier", &kw, &x, &y)?,
-            &q,
-            hard.classes(),
-            hard.predict(&q).unwrap(),
-            None,
+        let mean = py
+            .import("sklearn.dummy")?
+            .getattr("DummyRegressor")?
+            .call0()?;
+        let kw = PyDict::new(py);
+        kw.set_item("estimators", vec![("ridge", ridge), ("mean", mean)])?;
+        kw.set_item("weights", [2., -1.])?;
+        let reference = fit(py, "VotingRegressor", &kw, &x, &y)?;
+        let query = q.to_pyarray(py);
+        let columns = model.transform(&q).unwrap();
+        assert_eq!(columns.dim(), (4097, 2));
+        close(
+            columns.as_slice().unwrap(),
+            &reference.call_method1("transform", (&query,))?,
         )?;
-        kw.set_item("voting", "soft")?;
-        kw.set_item("weights", vec![1., 3.])?;
-        check_classifier(
-            &fit(py, "VotingClassifier", &kw, &x, &y)?,
-            &q,
-            soft.classes(),
-            soft.predict(&q).unwrap(),
-            Some(soft.predict_proba(&q).unwrap()),
+        close(
+            model.predict(&q).unwrap().as_slice().unwrap(),
+            &reference.call_method1("predict", (&query,))?,
         )
     })
 }

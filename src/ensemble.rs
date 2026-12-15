@@ -17,6 +17,7 @@ pub use native_bagging::{
 pub use stacking::{Stack, StackingClassifier, StackingRegressor};
 pub use voting_classifier::{
     FittedVotingClassifier, ProbabilityPredictor, ProbabilityTrainer, VotingClassifier,
+    hard_vote_indices,
 };
 
 mod histogram;

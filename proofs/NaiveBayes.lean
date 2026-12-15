@@ -2,6 +2,19 @@ import Std
 
 namespace NaiveBayes
 
+-- The two declarations may arrive in different orders. Given any sorted
+-- permutations, adding a later batch in those slots gives the same counts
+-- as training on the concatenated labels, even for initially absent classes.
+theorem declared_class_counts (a b left right first later : List Nat)
+    (same : a.Perm b) (l : left.Perm a) (r : right.Perm b)
+    (ls : left.Pairwise (· ≤ ·)) (rs : right.Pairwise (· ≤ ·)) :
+    left.map (fun k => first.count k + later.count k) =
+      right.map (fun k => (first ++ later).count k) := by
+  have order : left = right :=
+    List.Perm.eq_of_pairwise (fun _ _ _ _ => Nat.le_antisymm) ls rs
+      ((l.trans same).trans r.symm)
+  simp [order, List.count_append]
+
 -- Adding alpha to each count increases the multinomial denominator by
 -- exactly alpha times the vocabulary size, including terms with count zero.
 theorem smoothed_total (counts : List Nat) (alpha : Nat) :

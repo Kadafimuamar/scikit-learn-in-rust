@@ -1,5 +1,5 @@
-//! Two visits per stored value and O(width) workspace. A missing CSR
-//! entry is an observed zero, even in a row with no stored entries.
+//! Two visits per stored value and O(width) workspace. Absent entries
+//! are observed zeros. Only explicitly stored NaNs reduce the divisor.
 use crate::{Result, Vector, csr::CsrMatrix, preprocessing::correct_scatter};
 
 // Each random column lookup brings the state for both passes together.
@@ -11,25 +11,43 @@ struct Column {
     scatter: f64,
 }
 
-pub(super) fn variances(x: &CsrMatrix, cap: bool) -> Result<Vector> {
+pub(super) fn variances<const ALLOW_NAN: bool>(
+    x: &CsrMatrix<ALLOW_NAN>,
+    cap: bool,
+) -> Result<Vector> {
     let (rows, width) = x.shape();
-    let n = rows as f64;
     let mut columns = vec![Column::default(); width];
+    let mut missing = if ALLOW_NAN {
+        vec![0usize; width]
+    } else {
+        Vec::new()
+    };
     let mut ranges = cap.then(|| vec![(f64::INFINITY, f64::NEG_INFINITY); width]);
     for (j, v) in x.entries() {
         let col = &mut columns[j];
-        col.mean += v;
         col.stored += 1;
+        if ALLOW_NAN && v.is_nan() {
+            missing[j] += 1;
+            continue;
+        }
+        col.mean += v;
         if let Some(ranges) = &mut ranges {
             let (lo, hi) = &mut ranges[j];
             *lo = lo.min(v);
             *hi = hi.max(v);
         }
     }
-    for col in &mut columns {
-        col.mean /= n;
+    let observed = |j: usize| if ALLOW_NAN { rows - missing[j] } else { rows };
+    for (j, col) in columns.iter_mut().enumerate() {
+        let count = observed(j);
+        if count != 0 {
+            col.mean /= count as f64;
+        }
     }
     for (j, v) in x.entries() {
+        if ALLOW_NAN && v.is_nan() {
+            continue;
+        }
         let col = &mut columns[j];
         let d = v - col.mean;
         col.residual += d;
@@ -37,6 +55,12 @@ pub(super) fn variances(x: &CsrMatrix, cap: bool) -> Result<Vector> {
     }
     let mut output = Vec::with_capacity(width);
     for (j, mut col) in columns.into_iter().enumerate() {
+        let count = observed(j);
+        if count == 0 {
+            output.push(f64::NAN);
+            continue;
+        }
+        let n = count as f64;
         // Add the implicit residuals in one step. When the column is
         // fully stored, avoid 0 * mean²: the square alone can overflow.
         let zeros = rows - col.stored;
@@ -48,7 +72,11 @@ pub(super) fn variances(x: &CsrMatrix, cap: bool) -> Result<Vector> {
         if !variance.is_finite() {
             return Err("feature moments overflow");
         }
-        if let Some(ranges) = &ranges {
+        // One missing observation makes the range undefined. The pinned
+        // selector then takes the variance of just the observed values.
+        if count == rows
+            && let Some(ranges) = &ranges
+        {
             let (mut lo, mut hi) = ranges[j];
             if zeros != 0 {
                 lo = lo.min(0.);

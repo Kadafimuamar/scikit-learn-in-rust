@@ -17,7 +17,7 @@ mod sparse;
 /// At zero, cap population variance at the observed range. This removes
 /// constants even when a rounded mean gives them a tiny positive variance.
 /// Positive thresholds use the population variance directly.
-/// Dense NaNs are omitted per column. A missing reading makes its column's
+/// NaNs are omitted per column. A missing reading makes its column's
 /// range undefined, so even at zero the variance alone decides. A column
 /// with no observations reports NaN and is never retained.
 /// For CSR, implicit zeros count as observations and variance uses
@@ -44,13 +44,37 @@ pub struct VarianceMask {
 impl VarianceThreshold {
     /// Fit on dense or CSR training rows. An empty selection is an error.
     pub fn fit<'a>(&self, x: impl Into<Features<'a>>) -> Result<VarianceMask> {
+        match x.into() {
+            Features::Dense(x) => self.fit_with(|cap| dense_variances(x, cap)),
+            Features::Sparse(x) => self.fit_sparse(x),
+        }
+    }
+
+    /// Fit either finite CSR or [`CsrMatrix::with_missing`] input.
+    ///
+    /// ```
+    /// use sklearn_rust::{array, csr::CsrMatrix, feature_selection::VarianceThreshold};
+    /// // First column: [missing, 4, implicit zero]. Second: [2, 1, implicit zero].
+    /// let x = CsrMatrix::with_missing((3, 2), vec![0, 2, 4, 4],
+    ///     vec![0, 1, 0, 1], vec![f64::NAN, 2., 4., 1.])?;
+    /// let mask = VarianceThreshold(1.).fit_sparse(&x)?;
+    /// assert_eq!(mask.variances(), &array![4., 2. / 3.]);
+    /// let selected = mask.transform_sparse(&x)?;
+    /// assert!(selected.row(0).next().unwrap().1.is_nan());
+    /// # Ok::<(), sklearn_rust::Error>(())
+    /// ```
+    pub fn fit_sparse<const ALLOW_NAN: bool>(
+        &self,
+        x: &CsrMatrix<ALLOW_NAN>,
+    ) -> Result<VarianceMask> {
+        self.fit_with(|cap| sparse::variances(x, cap))
+    }
+
+    fn fit_with(&self, compute: impl FnOnce(bool) -> Result<Vector>) -> Result<VarianceMask> {
         if !self.0.is_finite() || self.0 < 0. {
             return Err("threshold must be finite and nonnegative");
         }
-        let variances = match x.into() {
-            Features::Dense(x) => dense_variances(x, self.0 == 0.)?,
-            Features::Sparse(x) => sparse::variances(x, self.0 == 0.)?,
-        };
+        let variances = compute(self.0 == 0.)?;
         let indices: Vec<_> = variances
             .iter()
             .enumerate()
@@ -82,8 +106,11 @@ impl VarianceMask {
             "X must not contain infinity",
         )
     }
-    /// Select columns without densifying, preserving stored zeros.
-    pub fn transform_sparse(&self, x: &CsrMatrix) -> Result<CsrMatrix> {
+    /// Select columns without densifying, preserving stored zeros and NaNs.
+    pub fn transform_sparse<const ALLOW_NAN: bool>(
+        &self,
+        x: &CsrMatrix<ALLOW_NAN>,
+    ) -> Result<CsrMatrix<ALLOW_NAN>> {
         x.select_columns(self.variances.len(), &self.indices)
     }
     /// Restore the training width from finite selected values. Discarded
@@ -91,8 +118,12 @@ impl VarianceMask {
     pub fn inverse_transform(&self, z: &Matrix) -> Result<Matrix> {
         projection::restore(z, self.variances.len(), &self.indices)
     }
-    /// Restore original column numbers, leaving discarded zeros implicit.
-    pub fn inverse_transform_sparse(&self, z: &CsrMatrix) -> Result<CsrMatrix> {
+    /// Restore original column numbers without changing stored values.
+    /// Discarded zeros stay implicit, even in rows with stored NaNs.
+    pub fn inverse_transform_sparse<const ALLOW_NAN: bool>(
+        &self,
+        z: &CsrMatrix<ALLOW_NAN>,
+    ) -> Result<CsrMatrix<ALLOW_NAN>> {
         z.restore_columns(self.variances.len(), &self.indices)
     }
 }

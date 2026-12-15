@@ -206,6 +206,67 @@ fn sparse_zeros_and_empty_rows_count_without_densifying() -> Result<()> {
 }
 
 #[test]
+fn sparse_missing_values_change_the_divisor_not_the_implicit_zero_count() -> Result<()> {
+    let na = f64::from_bits(0x7ff8_0000_0000_0031);
+    // Columns 0 and 2 have the same observations. One zero is explicit.
+    // Column 1 has no observations. Only the complete column 4 is capped.
+    let train = CsrMatrix::with_missing(
+        (3, 5),
+        vec![0, 5, 10, 13],
+        vec![0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 1, 2, 3],
+        vec![na, na, na, -10., -10., 4., na, 4., 10., 10., na, 0., na],
+    )?;
+    let mask = VarianceThreshold(0.).fit_sparse(&train)?;
+    assert!(mask.variances()[1].is_nan());
+    assert_eq!(
+        mask.variances().select(Axis(0), &[0, 2, 3, 4]),
+        array![4., 4., 100., 20.]
+    );
+    assert_eq!(mask.indices(), [0, 2, 3, 4]);
+    let strict = VarianceThreshold(4.).fit_sparse(&train)?;
+    assert_eq!(strict.indices(), [3, 4]);
+    assert_eq!(strict.variances()[4], 200. / 3.);
+    let held = CsrMatrix::with_missing(
+        (3, 5),
+        vec![0, 2, 2, 4],
+        vec![1, 4, 0, 3],
+        vec![na, -0., na, 8.],
+    )?;
+    let selected = mask.transform_sparse(&held)?;
+    assert_eq!(selected.shape(), (3, 4));
+    let (offsets, columns, values) = mask.inverse_transform_sparse(&selected)?.into_parts();
+    assert_eq!(offsets, [0, 1, 1, 3]);
+    assert_eq!(columns, [4, 0, 3]);
+    assert_eq!(values[0].to_bits(), (-0_f64).to_bits());
+    assert_eq!(values[1].to_bits(), na.to_bits());
+    assert_eq!(values[2], 8.);
+    let empty = CsrMatrix::with_missing((2, 2), vec![0, 1, 2], vec![1, 1], vec![na, na])?;
+    assert!(VarianceThreshold(0.).fit_sparse(&empty).is_err());
+    Ok(())
+}
+
+#[test]
+fn missing_sparse_scatter_keeps_corrected_variance_at_every_frequency() -> Result<()> {
+    let m = 1e15_f64;
+    for n in 1..=32 {
+        for k in 0..=n {
+            let mut data = vec![f64::NAN; 33];
+            data[..k].fill(m.next_up());
+            data[k..n].fill(m);
+            let x = CsrMatrix::with_missing((33, 1), (0..=33).collect(), vec![0; 33], data)?;
+            let fit = VarianceThreshold(0.).fit_sparse(&x);
+            if k == 0 || k == n {
+                assert!(fit.is_err());
+            } else {
+                let expected = (k * (n - k)) as f64 / (n * n) as f64 / 64.;
+                assert!((fit?.variances()[0] - expected).abs() < 2e-16);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn sparse_scatter_corrects_roundoff_and_only_pads_incomplete_columns() -> Result<()> {
     let m = 1e15_f64;
     let data = array![[m, 1e200, 50., 50.], [m.next_up(), 1e200, 60., 0.]];

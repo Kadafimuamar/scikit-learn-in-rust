@@ -23,6 +23,9 @@ struct Args {
     /// Even training size from 1,000 to 2,000,000 rows.
     #[arg(long, default_value_t = 100_000)]
     train_rows: usize,
+    /// Store NaNs for some pairs without changing sparsity or the holdout seed.
+    #[arg(long)]
+    missing: bool,
     #[command(flatten)]
     pairs: paired::Options,
 }
@@ -33,6 +36,8 @@ struct Job {
     width: usize,
     threshold: f64,
     repeats: usize,
+    #[serde(default)]
+    missing: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -41,19 +46,37 @@ struct Trial {
     transform: Phase,
     inverse: Phase,
     train_stored: usize,
+    #[serde(default)]
+    train_missing: usize,
+    #[serde(default)]
+    selected_missing: usize,
     kept: usize,
     selected_stored: usize,
     results_sha256: String,
 }
 
+#[derive(Clone, Default)]
+struct Counts {
+    observed: usize,
+    missing: usize,
+}
+
+type Constructor<const NAN: bool> =
+    fn((usize, usize), Vec<usize>, Vec<usize>, Vec<f64>) -> sklearn_rust::Result<CsrMatrix<NAN>>;
+
 // Draw one column from each bank. Opposite readings in consecutive rows
 // guarantee zero training means. Every 31st pair has two empty rows.
-fn sensors(rows: usize, width: usize, seed: u64) -> Result<(CsrMatrix, Vec<usize>)> {
+fn sensors<const NAN: bool>(
+    rows: usize,
+    width: usize,
+    seed: u64,
+    make: Constructor<NAN>,
+) -> Result<(CsrMatrix<NAN>, Vec<Counts>)> {
     let mut rng = StdRng::seed_from_u64(seed);
     let mut offsets = Vec::with_capacity(rows + 1);
     let mut columns = Vec::with_capacity(rows * BANKS);
     let mut values = Vec::with_capacity(rows * BANKS);
-    let mut counts = vec![0; width];
+    let mut counts = vec![Counts::default(); width];
     let bank = width / BANKS;
     offsets.push(0);
     for i in 0..rows / 2 {
@@ -62,7 +85,20 @@ fn sensors(rows: usize, width: usize, seed: u64) -> Result<(CsrMatrix, Vec<usize
             if i % 31 != 0 {
                 for j in ids {
                     columns.push(j);
-                    counts[j] += 1;
+                    // Keep every third training column complete to exercise
+                    // both defined and undefined ranges at the zero cutoff.
+                    let missing = NAN
+                        && if seed == TRAIN {
+                            j % 3 != 0 && (i + j) % 13 == 0
+                        } else {
+                            (i + 3 * j) % 11 == 0
+                        };
+                    if missing {
+                        counts[j].missing += 1;
+                        values.push(f64::NAN);
+                        continue;
+                    }
+                    counts[j].observed += 1;
                     let value = if seed == TRAIN {
                         SPREAD[j % SPREAD.len()]
                     } else {
@@ -75,25 +111,35 @@ fn sensors(rows: usize, width: usize, seed: u64) -> Result<(CsrMatrix, Vec<usize
             offsets.push(values.len());
         }
     }
-    let x = CsrMatrix::new((rows, width), offsets, columns, values).map_err(Error::msg)?;
+    let x = make((rows, width), offsets, columns, values).map_err(Error::msg)?;
     Ok((x, counts))
 }
 
 fn worker(job: Job) -> Result<Trial> {
-    let (train, counts) = sensors(job.rows, job.width, TRAIN)?;
+    if job.missing {
+        run(job, CsrMatrix::with_missing)
+    } else {
+        run(job, CsrMatrix::new)
+    }
+}
+
+fn run<const NAN: bool>(job: Job, make: Constructor<NAN>) -> Result<Trial> {
+    let (train, counts) = sensors(job.rows, job.width, TRAIN, make)?;
     let train_stored = train.nnz();
     let (fit, mask) = measure(job.rows, job.repeats, || {
         VarianceThreshold(job.threshold)
-            .fit(&train)
+            .fit_sparse(&train)
             .map_err(Error::msg)
     })?;
     drop(train);
     let mut digest = Sha256::new();
     let mut expected = Vec::new();
-    for (j, &count) in counts.iter().enumerate() {
+    let mut train_missing = 0;
+    for (j, count) in counts.iter().enumerate() {
         let spread = SPREAD[j % SPREAD.len()];
-        let v = count as f64 * spread.powi(2) / job.rows as f64;
-        let statistic = if job.threshold == 0. {
+        train_missing += count.missing;
+        let v = count.observed as f64 * spread.powi(2) / (job.rows - count.missing) as f64;
+        let statistic = if job.threshold == 0. && count.missing == 0 {
             v.min(2. * spread)
         } else {
             v
@@ -105,7 +151,7 @@ fn worker(job: Job) -> Result<Trial> {
         }
     }
     ensure!(mask.indices() == expected, "incorrect support");
-    let (query, _) = sensors(HOLDOUT, job.width, TEST)?;
+    let (query, _) = sensors(HOLDOUT, job.width, TEST, make)?;
     let (transform, selected) = measure(HOLDOUT, job.repeats, || {
         mask.transform_sparse(&query).map_err(Error::msg)
     })?;
@@ -114,11 +160,13 @@ fn worker(job: Job) -> Result<Trial> {
     })?;
     ensure!(selected.shape() == (HOLDOUT, expected.len()));
     ensure!(restored.shape() == query.shape());
+    let mut selected_missing = 0;
     for i in 0..HOLDOUT {
         let mut z = selected.row(i);
         let mut x = restored.row(i);
         for (j, v) in query.row(i) {
             if let Ok(k) = expected.binary_search(&j) {
+                selected_missing += usize::from(v.is_nan());
                 let bits = v.to_bits();
                 ensure!(z.next().map(|(c, a)| (c, a.to_bits())) == Some((k, bits)));
                 ensure!(x.next().map(|(c, a)| (c, a.to_bits())) == Some((j, bits)));
@@ -134,6 +182,8 @@ fn worker(job: Job) -> Result<Trial> {
         transform,
         inverse,
         train_stored,
+        train_missing,
+        selected_missing,
         kept: expected.len(),
         selected_stored: selected.nnz(),
         results_sha256: paired::hex(digest),
@@ -157,6 +207,7 @@ fn main() -> Result<()> {
                 width,
                 threshold,
                 repeats: args.pairs.repeats.get(),
+                missing: args.missing,
             });
         }
     }
@@ -165,6 +216,8 @@ fn main() -> Result<()> {
         &jobs,
         serde_json::json!({"train_seed": TRAIN, "test_seed": TEST, "holdout": HOLDOUT, "spreads": SPREAD}),
         |build, round, job, result: &Trial| {
+            ensure!(job.missing == (result.train_missing > 0) && job.missing == (result.selected_missing > 0),
+                "incompatible worker: expected missing={}", job.missing);
             let first = digests.entry((job.width, job.threshold == 0.))
                 .or_insert_with(|| result.results_sha256.clone());
             ensure!(*first == result.results_sha256, "statistics or projections changed");

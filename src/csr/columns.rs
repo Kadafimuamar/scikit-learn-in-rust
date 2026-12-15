@@ -11,7 +11,7 @@ fn check_columns(width: usize, columns: &[usize]) -> Result<()> {
     Ok(())
 }
 
-impl CsrMatrix {
+impl<const ALLOW_NAN: bool> CsrMatrix<ALLOW_NAN> {
     pub(crate) fn select_columns(&self, width: usize, columns: &[usize]) -> Result<Self> {
         if self.width != width {
             return Err("expected matching feature count");

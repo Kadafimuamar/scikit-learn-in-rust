@@ -99,13 +99,34 @@ fn empty_support_is_a_fit_error() -> PyResult<()> {
     })
 }
 
-fn scipy_csr<'py>(py: Python<'py>, x: &CsrMatrix) -> PyResult<Bound<'py, PyAny>> {
+fn scipy_csr<'py, const ALLOW_NAN: bool>(
+    py: Python<'py>,
+    x: &CsrMatrix<ALLOW_NAN>,
+) -> PyResult<Bound<'py, PyAny>> {
     let (offsets, indices, data) = x.clone().into_parts();
     let kwargs = PyDict::new(py);
     kwargs.set_item("shape", x.shape())?;
     py.import("scipy.sparse")?
         .getattr("csr_matrix")?
         .call(((data, indices, offsets),), Some(&kwargs))
+}
+
+fn equal_csr<const ALLOW_NAN: bool>(
+    x: &CsrMatrix<ALLOW_NAN>,
+    expected: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let equal = expected
+        .py()
+        .import("numpy.testing")?
+        .getattr("assert_array_equal")?;
+    let compressed = expected.call_method0("tocsr")?;
+    let (offsets, columns, values) = x.clone().into_parts();
+    assert_eq!(x.shape(), compressed.getattr("shape")?.extract()?);
+    for (name, input) in [("indptr", offsets), ("indices", columns)] {
+        equal.call1((input, compressed.getattr(name)?))?;
+    }
+    equal.call1((values, compressed.getattr("data")?))?;
+    Ok(())
 }
 
 #[test]
@@ -159,15 +180,132 @@ fn sparse_variance_includes_implicit_zeros_and_corrects_rounded_centers() -> PyR
             let expected = control.call_method1("transform", (scipy_csr(py, &held)?,))?;
             let restored = fit.inverse_transform_sparse(&actual).unwrap();
             let inverse = control.call_method1("inverse_transform", (&expected,))?;
-            for (a, b) in [(&actual, &expected), (&restored, &inverse)] {
-                let compressed = b.call_method0("tocsr")?;
-                let (offsets, columns, values) = a.clone().into_parts();
-                assert_eq!(a.shape(), compressed.getattr("shape")?.extract()?);
-                for (name, input) in [("indptr", offsets), ("indices", columns)] {
-                    equal.call1((input, compressed.getattr(name)?))?;
-                }
-                equal.call1((values, compressed.getattr("data")?))?;
-            }
+            equal_csr(&actual, &expected)?;
+            equal_csr(&restored, &inverse)?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn stored_nans_implicit_zeros_and_sparse_inverse() -> PyResult<()> {
+    let m = 1e15_f64;
+    let na = f64::NAN;
+    // 0 and 2 differ only by a stored zero, 1 has no observations,
+    // 3 is missing a range, 4 has a finite range and 5 needs correction.
+    let train = CsrMatrix::with_missing(
+        (4, 7),
+        vec![0, 6, 12, 16, 19],
+        vec![0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 1, 2, 3, 5, 1, 3, 5],
+        vec![
+            na,
+            na,
+            na,
+            -10.,
+            -10.,
+            m,
+            4.,
+            na,
+            4.,
+            10.,
+            10.,
+            m.next_up(),
+            na,
+            -0.,
+            na,
+            na,
+            na,
+            na,
+            na,
+        ],
+    )
+    .unwrap();
+    let held = CsrMatrix::with_missing(
+        (4, 7),
+        vec![0, 3, 3, 5, 8],
+        vec![0, 1, 4, 2, 3, 3, 5, 6],
+        vec![na, na, -0., 1., na, -8., na, 3.],
+    )
+    .unwrap();
+    Python::initialize();
+    Python::attach(|py| {
+        let selector = py
+            .import("sklearn.feature_selection")?
+            .getattr("VarianceThreshold")?;
+        let equal = py.import("numpy.testing")?.getattr("assert_array_equal")?;
+        for threshold in [0., 0.00390625, 4., 50.] {
+            let mask = VarianceThreshold(threshold).fit_sparse(&train).unwrap();
+            let model = selector.call1((threshold,))?;
+            let data = scipy_csr(py, &train)?;
+            let capture = PyDict::new(py);
+            capture.set_item("record", true)?;
+            let context = py
+                .import("warnings")?
+                .getattr("catch_warnings")?
+                .call((), Some(&capture))?;
+            context.call_method0("__enter__")?;
+            let result = model.call_method1("fit", (data,));
+            context.call_method1("__exit__", (py.None(), py.None(), py.None()))?;
+            result?;
+            equal.call1((
+                mask.variances().to_pyarray(py),
+                model.getattr("variances_")?,
+            ))?;
+            equal.call1((mask.indices(), model.call_method1("get_support", (true,))?))?;
+            let z = mask.transform_sparse(&held).unwrap();
+            let control = model.call_method1("transform", (scipy_csr(py, &held)?,))?;
+            equal_csr(&z, &control)?;
+            equal_csr(
+                &mask.inverse_transform_sparse(&z).unwrap(),
+                &model.call_method1("inverse_transform", (control,))?,
+            )?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn missing_sparse_columns_with_empty_rows_and_distinct_divisors() -> PyResult<()> {
+    let mut offsets = vec![0];
+    let mut indices = Vec::new();
+    let mut values = Vec::new();
+    let rows = 8191;
+    let width = 257;
+    for i in 0..rows {
+        if i % 13 != 0 {
+            let j = (i * 37) % width;
+            indices.push(j);
+            values.push(if (i + j) % (2 + j % 17) == 0 {
+                f64::NAN
+            } else {
+                (i % 31) as f64 - 10.
+            });
+        }
+        offsets.push(values.len());
+    }
+    let train = CsrMatrix::with_missing((rows, width), offsets, indices, values).unwrap();
+    Python::initialize();
+    Python::attach(|py| {
+        let selector = py
+            .import("sklearn.feature_selection")?
+            .getattr("VarianceThreshold")?;
+        let equal = py.import("numpy.testing")?.getattr("assert_array_equal")?;
+        let data = scipy_csr(py, &train)?;
+        for threshold in [0., 0.15, 0.35] {
+            let mask = VarianceThreshold(threshold).fit_sparse(&train).unwrap();
+            let control = selector
+                .call1((threshold,))?
+                .call_method1("fit", (&data,))?;
+            equal.call1((
+                mask.variances().to_pyarray(py),
+                control.getattr("variances_")?,
+            ))?;
+            equal.call1((
+                mask.indices(),
+                control.call_method1("get_support", (true,))?,
+            ))?;
         }
         Ok(())
     })

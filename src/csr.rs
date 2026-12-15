@@ -3,9 +3,19 @@ use crate::{Axis, Matrix, Result};
 use rayon::prelude::*;
 mod columns;
 
-/// A finite matrix backed by `O(rows + stored entries)` memory.
+/// Compressed rows backed by `O(rows + stored entries)` memory.
+///
+/// [`CsrMatrix::new`] requires finite values. [`CsrMatrix::with_missing`]
+/// returns a distinct `CsrMatrix<true>` for algorithms that explicitly
+/// handle stored NaNs. It cannot be passed as finite [`Features`].
+///
+/// ```compile_fail
+/// use sklearn_rust::csr::{CsrMatrix, Features};
+/// let x = CsrMatrix::with_missing((1, 1), vec![0, 1], vec![0], vec![f64::NAN]).unwrap();
+/// let finite = Features::Sparse(&x);
+/// ```
 #[derive(Clone, Debug)]
-pub struct CsrMatrix {
+pub struct CsrMatrix<const ALLOW_NAN: bool = false> {
     width: usize,
     offsets: Vec<usize>,
     indices: Vec<usize>,
@@ -16,6 +26,29 @@ impl CsrMatrix {
     /// Offsets start at zero and end at `values.len()`. Equal successive
     /// offsets indicate an empty row. Explicit zeros are allowed.
     pub fn new(
+        shape: (usize, usize),
+        offsets: Vec<usize>,
+        indices: Vec<usize>,
+        values: Vec<f64>,
+    ) -> Result<Self> {
+        Self::checked(shape, offsets, indices, values)
+    }
+
+    /// Like [`Self::new`], but a stored NaN marks a missing observation.
+    /// An absent entry still represents an observed zero. Infinities are
+    /// invalid in both representations.
+    pub fn with_missing(
+        shape: (usize, usize),
+        offsets: Vec<usize>,
+        indices: Vec<usize>,
+        values: Vec<f64>,
+    ) -> Result<CsrMatrix<true>> {
+        CsrMatrix::checked(shape, offsets, indices, values)
+    }
+}
+
+impl<const ALLOW_NAN: bool> CsrMatrix<ALLOW_NAN> {
+    fn checked(
         shape: (usize, usize),
         offsets: Vec<usize>,
         indices: Vec<usize>,
@@ -41,7 +74,11 @@ impl CsrMatrix {
         {
             return Err("expected sorted, unique CSR column indices in range");
         }
-        if values.iter().any(|v| !v.is_finite()) {
+        if ALLOW_NAN {
+            if values.iter().any(|v| v.is_infinite()) {
+                return Err("CSR values must not contain infinity");
+            }
+        } else if values.iter().any(|v| !v.is_finite()) {
             return Err("CSR values must be finite");
         }
         Ok(Self {

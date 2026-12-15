@@ -527,6 +527,25 @@ theorem observed_scatter (xs : List (Option Int)) (m : Int) :
   | cons x xs ih =>
     cases x <;> simp at * <;> grind
 
+-- One CSR column holds stored observations (including explicit zeros)
+-- and stored missing readings. Only the second group is removed from
+-- the population. The remaining rows are implicit, observed zeros.
+theorem sparse_observation_count (stored : List (Option Int)) (rows : Nat)
+    (valid : stored.length ≤ rows) :
+    let missing := stored.countP Option.isNone
+    let zeros := rows - stored.length
+    let seen := (stored.filterMap id).length
+    rows - missing = seen + zeros ∧
+    (rows - missing = 0 ↔ stored.length = rows ∧ seen = 0) := by
+  have parts : stored.length =
+      stored.countP Option.isNone + (stored.filterMap id).length := by
+    induction stored with
+    | nil => simp
+    | cons x xs ih =>
+      cases x <;> simp at * <;> omega
+  dsimp
+  omega
+
 -- At cutoff zero, the measured variance must be positive AND the
 -- training column must contain distinct values. Even if the calculated
 -- variance of a constant is positive, its observed range is zero.

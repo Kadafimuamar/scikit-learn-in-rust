@@ -1,6 +1,6 @@
 //! Matrix-free PCA on compressed observations. Store the Krylov basis on
 //! the smaller side, and use one scratch vector on the larger side.
-use super::{DMatrix, PCA, Projection, Rank, axes, decompose, orient};
+use super::{DMatrix, PCA, Projection, Rank, decompose, orient};
 use crate::{Axis, Matrix, Result, Vector, csr::CsrMatrix, krylov};
 use ndarray::{ArrayView1, ArrayViewMut1, s};
 use rayon::prelude::*;
@@ -17,14 +17,24 @@ pub(super) fn project(fit: &Projection, x: &CsrMatrix) -> Matrix {
         .enumerate()
         .filter_map(|(j, m)| (m.abs() > spread).then_some(j))
         .collect();
+    // Use the same contiguous reduction as a row-major projection, even
+    // when the loadings are packed by feature for the sparse row scan.
+    let offset = |mean: &Vector| {
+        Vector::from_iter(
+            axes.rows()
+                .into_iter()
+                .map(|a| a.as_standard_layout().dot(mean)),
+        )
+    };
     if explicit.is_empty() {
-        return x.dot_transposed(axes) - &axes.dot(&fit.mean);
+        let shift = offset(&fit.mean);
+        return x.dot_transposed(axes) - &shift;
     }
     let mut remaining = fit.mean.clone();
     for &j in &explicit {
         remaining[j] = 0.;
     }
-    let offset = axes.dot(&remaining);
+    let offset = offset(&remaining);
     let mut scores = Matrix::zeros((x.shape().0, axes.nrows()));
     scores
         .axis_iter_mut(Axis(0))
@@ -54,7 +64,7 @@ struct Centered<'a> {
     x: &'a CsrMatrix,
     // A fully stored column can have a large shared offset. Subtract its
     // first reading before accumulating, so small variations survive.
-    origin: Vector,
+    origin: Option<Vector>,
     mean: Vector,
     scatter: f64,
 }
@@ -66,20 +76,29 @@ impl<'a> Centered<'a> {
         for (j, _) in x.entries() {
             implicit[j] -= 1;
         }
-        let mut origin = Vector::zeros(p);
-        for (j, v) in x.row(0) {
-            if implicit[j] == 0 {
-                origin[j] = v;
+        // In text data every column has gaps. Keep the common products
+        // to one indirect load per entry instead of reading a zero vector.
+        let origin = implicit.contains(&0).then(|| {
+            let mut shift = Vector::zeros(p);
+            for (j, v) in x.row(0) {
+                if implicit[j] == 0 {
+                    shift[j] = v;
+                }
             }
-        }
+            shift
+        });
+        let shifted = || {
+            x.entries()
+                .map(|(j, v)| (j, origin.as_ref().map_or(v, |s| v - s[j])))
+        };
         let mut mean = Vector::zeros(p);
-        for (j, v) in x.entries() {
-            mean[j] += v - origin[j];
+        for (j, v) in shifted() {
+            mean[j] += v;
         }
         mean /= n as f64;
         let mut scatter = 0.;
-        for (j, v) in x.entries() {
-            scatter += (v - origin[j] - mean[j]).powi(2);
+        for (j, v) in shifted() {
+            scatter += (v - mean[j]).powi(2);
         }
         for (zeros, &m) in implicit.into_iter().zip(&mean) {
             if zeros != 0 {
@@ -100,22 +119,40 @@ impl<'a> Centered<'a> {
     // A v = X v − 1 (meanᵀ v), where X is already shifted by origin.
     fn apply(&self, v: ArrayView1<'_, f64>, mut out: ArrayViewMut1<'_, f64>) {
         let offset = self.mean.dot(&v);
-        for (i, value) in out.iter_mut().enumerate() {
-            *value = self
-                .x
-                .row(i)
-                .map(|(j, a)| (a - self.origin[j]) * v[j])
-                .sum::<f64>()
-                - offset;
+        let score = |(i, value): (usize, &mut f64)| {
+            let row = self.x.row(i);
+            let product = match &self.origin {
+                Some(origin) => row.map(|(j, a)| (a - origin[j]) * v[j]).sum::<f64>(),
+                None => row.map(|(j, a)| a * v[j]).sum::<f64>(),
+            };
+            *value = product - offset;
+        };
+        // Each output row is independent. Keep the addition order inside
+        // a row and leave small inputs on the calling thread.
+        let out = out.as_slice_mut().expect("contiguous solver output");
+        if self.x.nnz() >= 131_072 {
+            out.par_iter_mut()
+                .with_min_len(1024)
+                .enumerate()
+                .for_each(score);
+        } else {
+            out.iter_mut().enumerate().for_each(score);
         }
     }
 
     // Aᵀ u = Xᵀ u − mean (1ᵀ u). Each stored entry contributes once.
     fn transpose(&self, u: ArrayView1<'_, f64>, mut out: ArrayViewMut1<'_, f64>) {
         out.fill(0.);
+        let dst = out.as_slice_mut().expect("contiguous solver output");
         for (i, &value) in u.iter().enumerate() {
-            for (j, a) in self.x.row(i) {
-                out[j] += (a - self.origin[j]) * value;
+            if let Some(origin) = &self.origin {
+                for (j, a) in self.x.row(i) {
+                    dst[j] += (a - origin[j]) * value;
+                }
+            } else {
+                for (j, a) in self.x.row(i) {
+                    dst[j] += a * value;
+                }
             }
         }
         out.scaled_add(-u.sum(), &self.mean);
@@ -164,7 +201,13 @@ impl<'a> Centered<'a> {
                 }
             }
             let (singular, vt) = decompose(compressed)?;
-            Ok((singular, axes(&vt, k)))
+            // nalgebra already packs the k loadings for each input term
+            // together. Reuse its allocation for contiguous CSR updates.
+            let mut components = Matrix::from_shape_vec((p, k), vt.data.into())
+                .map_err(|_| "unexpected sparse SVD dimensions")?
+                .reversed_axes();
+            orient(&mut components);
+            Ok((singular, components))
         }
     }
 }
@@ -186,9 +229,13 @@ impl PCA {
         if !residual.is_finite() {
             return Err("variance overflow; rescale features");
         }
+        let mut mean = centered.mean;
+        if let Some(origin) = centered.origin {
+            mean += &origin;
+        }
         Ok(Projection {
             components,
-            mean: centered.origin + centered.mean,
+            mean,
             singular_values,
             explained_variance_ratio: &explained_variance / total,
             explained_variance,

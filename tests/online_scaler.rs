@@ -64,6 +64,46 @@ fn learning_the_spike_first_masks_its_size() -> Result<()> {
 }
 
 #[test]
+fn adjacent_values_recover_their_variance_for_every_frequency_and_layout() -> Result<()> {
+    let lo = 1e15_f64;
+    let hi = lo.next_up();
+    // Column k has k high values. No intermediate mean is representable
+    // except at the two ends, but every expected variance is dyadic.
+    let x = Matrix::from_shape_fn((64, 65), |(i, k)| if i < k { hi } else { lo });
+    let expected = Vector::from_shape_fn(65, |k| {
+        (k * (64 - k)) as f64 * (hi - lo).powi(2) / (64. * 64.)
+    });
+    let reversed = x
+        .t()
+        .as_standard_layout()
+        .into_owned()
+        .reversed_axes()
+        .slice_move(s![..;-1, ..]);
+    for rows in [&x, &reversed] {
+        let fit = StandardScaler::fit(rows)?;
+        assert_eq!(fit.variance(), expected);
+        assert_eq!(fit.scale(), Vector::ones(65));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_finite_correction_can_have_an_overflowing_numerator() -> Result<()> {
+    let lo = 2_f64.powi(562);
+    let hi = lo.next_up();
+    let step = hi - lo;
+    assert!((4. * step).powi(2).is_infinite());
+    let x = Matrix::from_shape_fn((8, 2), |(i, j)| {
+        let value = if i % 2 == 0 { lo } else { hi };
+        if j == 0 { value } else { -value }
+    });
+    let fit = StandardScaler::fit(&x)?;
+    assert_eq!(fit.variance(), Vector::from_elem(2, (step / 2.).powi(2)));
+    assert_eq!(fit.scale(), array![1., 1.]);
+    Ok(())
+}
+
+#[test]
 fn the_same_spread_can_cross_the_precision_bound_as_count_grows() -> Result<()> {
     let m = 2_f64.powi(50);
     let pair = array![[m - 0.75, -m - 0.75, -0.75], [m + 0.75, -m + 0.75, 0.75],];

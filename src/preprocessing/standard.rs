@@ -1,9 +1,9 @@
 //! Incremental standardization. Keep moments separate from the choice of divisor.
-use crate::{Axis, Matrix, Result, Vector, check, check_shape, linear_model::LinearModel};
+use crate::{Matrix, Result, Vector, linear_model::LinearModel};
 use ndarray::{ArrayView1, ArrayViewMut1, Zip};
-use rayon::prelude::*;
 
 mod matrix;
+mod moments;
 
 // The smallest possible divisor is sqrt(the least positive f64) = 2^-537.
 // Multiplication by that power of two is exact.
@@ -76,49 +76,6 @@ impl StandardScaler {
             mean: row.to_owned(),
             m2: Vector::zeros(row.len()),
         })
-    }
-
-    pub fn fit(x: &Matrix) -> Result<Self> {
-        check_shape(x, x.ncols())?;
-        // NaN or infinity necessarily makes a chunk mean non-finite. The
-        // moment checks below catch both; only rescan on failure to distinguish
-        // bad input from overflow on finite values.
-        Self::fit_chunks(x).or_else(|_| {
-            check(x, x.ncols())?;
-            Err("feature moments overflow")
-        })
-    }
-
-    fn fit_chunks(x: &Matrix) -> Result<Self> {
-        let rows = (65536 / x.ncols()).max(1);
-        let parts: Vec<_> = x
-            .axis_chunks_iter(Axis(0), rows)
-            .into_par_iter()
-            .map(|chunk| {
-                let mean = chunk.mean_axis(Axis(0)).unwrap();
-                let mut m2 = Vector::zeros(chunk.ncols());
-                for row in chunk.rows() {
-                    Zip::from(&mut m2)
-                        .and(row)
-                        .and(&mean)
-                        .for_each(|sum, &v, &m| *sum += (v - m).powi(2));
-                }
-                Self {
-                    count: chunk.nrows(),
-                    mean,
-                    m2,
-                }
-            })
-            .collect();
-        let mut parts = parts.into_iter();
-        let mut stats = parts.next().unwrap();
-        if stats.mean.iter().chain(&stats.m2).any(|v| !v.is_finite()) {
-            return Err("feature moments overflow");
-        }
-        for part in parts {
-            stats.merge(&part)?;
-        }
-        Ok(stats)
     }
 
     pub fn merge(&mut self, other: &Self) -> Result<()> {

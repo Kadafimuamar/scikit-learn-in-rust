@@ -477,6 +477,27 @@ theorem warning_counts (rows : List (Nat × Nat)) (short long : Nat)
     simp only [List.filter_cons, decide_eq_true_eq]
     split <;> split <;> split <;> grind
 
+-- An approximate center m leaves a residual sum that need not be zero.
+private theorem residual_sums (xs : List Int) (m : Int) :
+    (xs.map (fun x => x-m)).sum = xs.sum - xs.length*m ∧
+    (xs.map (fun x => (x-m)*(x-m))).sum =
+      (xs.map (fun x => x*x)).sum - 2*m*xs.sum + xs.length*m*m := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    grind
+
+-- Subtracting (sum of residuals)^2 / n makes the scatter independent
+-- of the chosen center. Multiply through by n to avoid division.
+theorem corrected_scatter (xs : List Int) (m : Int) :
+    let residuals := xs.map (fun x => x-m)
+    (xs.length : Int)*(residuals.map (fun d => d*d)).sum - residuals.sum*residuals.sum =
+      (xs.length : Int)*(xs.map (fun x => x*x)).sum - xs.sum*xs.sum := by
+  obtain ⟨h₁, h₂⟩ := residual_sums xs m
+  simp only [List.map_map, Function.comp_def, h₁, h₂]
+  grind
+
 -- Exact form of the near-constant test for epsilon = 1/D, after clearing
 -- D². A change of measurement units multiplies the mean by k and the
 -- variance by k²; it cannot change the decision in exact arithmetic.

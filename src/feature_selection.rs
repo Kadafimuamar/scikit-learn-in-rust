@@ -67,7 +67,7 @@ impl VarianceThreshold {
         if !self.0.is_finite() || self.0 < 0. {
             return Err("threshold must be finite and nonnegative");
         }
-        let mut variances = crate::preprocessing::StandardScaler::fit(x)?.variance();
+        let mut variances = crate::preprocessing::StandardScaler::fit_uncorrected(x)?.variance();
         let mut indices = Vec::new();
         for (j, v) in variances.iter_mut().enumerate() {
             // A constant such as 0.1 can differ from its accumulated mean.

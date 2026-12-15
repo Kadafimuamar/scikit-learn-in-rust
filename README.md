@@ -9,7 +9,6 @@
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-ff875a?logo=rust)](Cargo.toml)
 [![Lean 4](https://img.shields.io/badge/Lean-4.36-91e8d0)](proofs/Streaming.lean)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Support via Stripe](https://img.shields.io/badge/Support-Stripe-635bff?logo=stripe&logoColor=white)](https://buy.stripe.com/8x200i8bSgVe3Vl3g8bfO00)
 
 **An experimental, open-source Rust project for exploring the science behind machine learning.**
 
@@ -1131,10 +1130,5 @@ estimators remain available via `sklearn_rust::neighbors::backend`.
   The proofs cover mathematical properties, not Rust floating-point execution.
 - [Contributing](CONTRIBUTING.md) · Next: more reference datasets, sparse classifiers
   and additional bindings. Changes land by feature.
-
-## ❤️ Support
-
-[Donate via Stripe](https://buy.stripe.com/8x200i8bSgVe3Vl3g8bfO00) to support
-new lessons, experiments and maintenance. The library and playbook are free.
 
 [MIT](LICENSE) · Independent project, unaffiliated with scikit-learn.

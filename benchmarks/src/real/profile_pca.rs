@@ -9,7 +9,7 @@ use sklearn_bench::{
     builds::{Builds, hash_values, hashes},
     measure,
 };
-use sklearn_rust::{Matrix, decomposition::PCA};
+use sklearn_rust::{Matrix, csr::CsrMatrix, decomposition::PCA};
 use std::{
     env,
     fs::File,
@@ -19,6 +19,7 @@ use std::{
 };
 
 const RANK: usize = 8;
+const SINGLE_ROWS: usize = 256;
 
 #[derive(Parser)]
 #[command(
@@ -53,7 +54,20 @@ struct Outcome {
 struct Trial {
     fit: Phase,
     transform: Phase,
+    singles: Phase,
     outcome: Outcome,
+}
+
+/// A separate call per document, in file order. Build the input rows
+/// outside the clock, but include allocating each one-row result.
+fn single_queries(x: &CsrMatrix) -> Result<Vec<CsrMatrix>> {
+    (0..SINGLE_ROWS)
+        .map(|i| {
+            let (indices, values): (Vec<_>, Vec<_>) = x.row(i).unzip();
+            CsrMatrix::new((1, x.shape().1), vec![0, indices.len()], indices, values)
+                .map_err(Error::msg)
+        })
+        .collect()
 }
 
 pub fn worker() -> Result<()> {
@@ -72,6 +86,22 @@ pub fn worker() -> Result<()> {
     })?;
     let axes = model.components();
     ensure!(axes.dim() == (RANK, job.features) && scores.dim() == (job.test, RANK));
+    let rows = single_queries(&query)?;
+    let (singles, one_by_one) = measure(SINGLE_ROWS, job.repeats, || {
+        let mut results = Vec::with_capacity(SINGLE_ROWS * RANK);
+        for row in &rows {
+            results.extend(model.transform(row).map_err(Error::msg)?);
+        }
+        Ok(results)
+    })?;
+    ensure!(
+        one_by_one.len() == SINGLE_ROWS * RANK
+            && one_by_one
+                .iter()
+                .zip(&scores)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+        "single queries disagree with the batch"
+    );
     let max_orthogonality_error = (axes.dot(&axes.t()) - Matrix::eye(RANK))
         .iter()
         .fold(0_f64, |a, v| a.max(v.abs()));
@@ -118,6 +148,7 @@ pub fn worker() -> Result<()> {
         &Trial {
             fit,
             transform,
+            singles,
             outcome,
         },
     )?;
@@ -169,10 +200,11 @@ pub fn run() -> Result<()> {
                 reference = Some(trial.outcome);
             }
             println!(
-                "{name} {build} round {round}: {:.2} ms fit, {:.2} ms transform",
-                trial.fit.median_ms, trial.transform.median_ms
+                "{name} {build} round {round}: {:.2} ms fit, {:.2} ms transform, {:.3} ms singles",
+                trial.fit.median_ms, trial.transform.median_ms, trial.singles.median_ms
             );
-            runs.push(json!({"round": round, "build": build, "fit": trial.fit, "transform": trial.transform}));
+            runs.push(json!({"round": round, "build": build, "fit": trial.fit,
+                "transform": trial.transform, "singles": trial.singles}));
         }
         order.reverse();
     }
@@ -180,7 +212,7 @@ pub fn run() -> Result<()> {
         hashes(&builds)? == before,
         "a worker changed during the run"
     );
-    let report = json!({"dataset": name, "components": RANK, "job": request.job,
+    let report = json!({"dataset": name, "components": RANK, "single_rows": SINGLE_ROWS, "job": request.job,
         "builds": before, "results": reference, "runs": runs});
     let text = serde_json::to_string_pretty(&report)?;
     if let Some(path) = args.builds.output {

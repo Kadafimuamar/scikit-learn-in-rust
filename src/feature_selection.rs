@@ -1,8 +1,9 @@
 //! Univariate and model-based feature selection.
 use crate::{
-    Axis, Matrix, Result, Vector, check,
+    Matrix, Result, Vector,
     csr::{CsrMatrix, Features},
 };
+mod projection;
 mod scores;
 mod selectors;
 mod variance;
@@ -72,8 +73,7 @@ pub struct Selected {
 }
 impl Selected {
     pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
-        check(x, self.scores.len())?;
-        Ok(x.select(Axis(1), &self.indices))
+        projection::project(x, self.scores.len(), &self.indices)
     }
 
     /// Keep the input sparse, including explicitly stored zeros. CSR requires
@@ -83,6 +83,7 @@ impl Selected {
         if p != self.scores.len() || self.indices.is_empty() {
             return Err("expected matching widths and a nonempty CSR selection");
         }
+        projection::check_indices(p, &self.indices)?;
         let mut remap = vec![usize::MAX; p];
         for (to, &from) in self.indices.iter().enumerate() {
             remap[from] = to;
@@ -105,6 +106,7 @@ impl Selected {
         if z.nrows() == 0 || z.ncols() != self.indices.len() || z.iter().any(|v| !v.is_finite()) {
             return Err("expected a finite matrix with one column per selected feature");
         }
+        projection::check_indices(self.scores.len(), &self.indices)?;
         let mut x = Matrix::zeros((z.nrows(), self.scores.len()));
         for (j, &col) in self.indices.iter().enumerate() {
             x.column_mut(col).assign(&z.column(j));

@@ -1,4 +1,74 @@
-use sklearn_rust::{Result, array, csr::Features, feature_selection::*};
+use ndarray::s;
+use sklearn_rust::{Axis, Matrix, Result, Vector, array, csr::Features, feature_selection::*};
+
+#[test]
+fn dense_masks_preserve_order_across_layouts_and_a_short_last_block() -> Result<()> {
+    let padded = Matrix::from_shape_fn((8195, 18), |(i, j)| match j {
+        17 => f64::NAN,
+        0 => -0.,
+        _ => (i * 17 + j) as f64,
+    })
+    .slice_move(s![.., ..17]);
+    let packed = padded.as_standard_layout().into_owned();
+    let transposed = packed.t().as_standard_layout().into_owned().reversed_axes();
+    let mask = FeatureSelection {
+        indices: vec![16, 0, 7, 7, 1],
+        ranking: vec![1; 17],
+        cv_scores: vec![],
+    };
+    for x in [
+        packed.clone(),
+        padded.slice_move(s![..;-1, ..]),
+        transposed,
+        packed.slice_move(s![.., ..;-1]),
+    ] {
+        let selected = mask.transform(&x)?;
+        let expected = x.select(Axis(1), &mask.indices);
+        assert_eq!(selected.dim(), expected.dim());
+        assert!(
+            selected
+                .iter()
+                .zip(&expected)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn discarded_columns_are_validated_even_when_the_mask_is_empty() -> Result<()> {
+    let mut mask = GenericUnivariateSelect::KBest(1).select(Vector::ones(9), Vector::ones(9))?;
+    let mut held = Matrix::zeros((16_385, 10)).slice_move(s![.., ..9]);
+    let rows = held.nrows();
+    mask.indices = vec![3];
+    held[[rows - 1, 0]] = f64::INFINITY;
+    assert!(mask.transform(&held).is_err());
+    mask.indices.clear();
+    assert!(mask.transform(&held).is_err());
+    held[[rows - 1, 0]] = 4.;
+    assert_eq!(mask.transform(&held)?.dim(), (rows, 0));
+    Ok(())
+}
+
+#[test]
+fn out_of_range_public_indices_return_errors() -> Result<()> {
+    let held = Matrix::ones((2, 9));
+    let mut mask = GenericUnivariateSelect::KBest(1).select(Vector::ones(9), Vector::ones(9))?;
+    mask.indices = vec![9];
+    assert!(mask.transform(&held).is_err());
+    assert!(
+        mask.transform_sparse(&Features::Dense(&held).to_csr()?)
+            .is_err()
+    );
+    assert!(mask.inverse_transform(&Matrix::ones((2, 1))).is_err());
+    let malformed = FeatureSelection {
+        indices: vec![usize::MAX],
+        ranking: vec![1; 9],
+        cv_scores: vec![],
+    };
+    assert!(malformed.transform(&held).is_err());
+    Ok(())
+}
 
 #[test]
 fn anova_and_chi_square_use_distinct_evidence() -> Result<()> {

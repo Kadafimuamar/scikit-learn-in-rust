@@ -1,5 +1,5 @@
 use super::{RFE, RFECV, SelectFromModel, SequentialFeatureSelector};
-use crate::{Axis, Matrix, Result, Vector, check, supervised};
+use crate::{Axis, Matrix, Result, Vector, supervised};
 
 /// A fitted selection. Indices are in original column order; rank 1 is selected.
 pub struct FeatureSelection {
@@ -13,8 +13,7 @@ pub struct FeatureSelection {
 impl FeatureSelection {
     /// Select columns from a finite dense matrix with the training width.
     pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
-        check(x, self.ranking.len())?;
-        Ok(x.select(Axis(1), &self.indices))
+        super::projection::project(x, self.ranking.len(), &self.indices)
     }
 }
 

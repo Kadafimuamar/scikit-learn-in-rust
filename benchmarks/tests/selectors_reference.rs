@@ -1,7 +1,7 @@
 #![cfg(feature = "reference")]
 
 use anyhow::Result;
-use numpy::IntoPyArray;
+use numpy::{IntoPyArray, ToPyArray};
 use pyo3::{prelude::*, types::PyDict};
 use sklearn_rust::{
     Matrix, Vector,
@@ -82,6 +82,12 @@ fn compare(kind: &str) -> Result<()> {
             .filter_map(|(i, &v)| v.then_some(i))
             .collect();
         assert_eq!(native.indices, selected);
+        // Use enough held-out rows to cross the parallel projection boundary.
+        let query = Matrix::from_shape_fn((50_000, 3), |(i, j)| (3 * i + j) as f64 / 16.);
+        let actual = native.transform(&query).map_err(anyhow::Error::msg)?;
+        let expected = model.call_method1("transform", (query.to_pyarray(py),))?;
+        py.import("numpy.testing")?
+            .call_method1("assert_array_equal", (actual.to_pyarray(py), expected))?;
         Ok(())
     })
 }

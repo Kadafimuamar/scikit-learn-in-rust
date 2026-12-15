@@ -519,6 +519,15 @@ theorem variance_range_prefix (v a b lo hi : Int)
     (left : lo ≤ a) (right : b ≤ hi) (covered : v ≤ b-a) :
     min v (hi-lo) = v := by omega
 
+-- A fitted mask is a list of training-column indices. Collecting disjoint
+-- row blocks in order preserves row and column order, even for an empty
+-- mask or repeated indices. Each row supplies a value at every valid index.
+theorem projection_blocks {α : Type} {width : Nat}
+    (blocks : List (List (Fin width → α))) (indices : List (Fin width)) :
+    (blocks.map (fun rows => rows.map (fun row => indices.map row))).flatten =
+      blocks.flatten.map (fun row => indices.map row) := by
+  rw [List.map_flatten]
+
 -- Exact form of the near-constant test for epsilon = 1/D, after clearing
 -- D². A change of measurement units multiplies the mean by k and the
 -- variance by k²; it cannot change the decision in exact arithmetic.

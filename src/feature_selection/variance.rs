@@ -1,5 +1,5 @@
 //! Unsupervised column selection. Only a zero cutoff needs a range check.
-use crate::{Axis, Matrix, Result, Vector, check, preprocessing::StandardScaler};
+use crate::{Axis, Matrix, Result, Vector, preprocessing::StandardScaler};
 use ndarray::{ArrayView2, Zip};
 use rayon::prelude::*;
 
@@ -59,8 +59,7 @@ impl VarianceMask {
     }
     /// Apply the learned selection to finite rows with the training width.
     pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
-        check(x, self.variances.len())?;
-        Ok(x.select(Axis(1), &self.indices))
+        super::projection::project(x, self.variances.len(), &self.indices)
     }
 }
 

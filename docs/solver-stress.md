@@ -3,6 +3,8 @@
 `Err` means the fit failed. Check the input dimensions, finite values,
 weights and solver settings first. Sample weights must be nonnegative with
 positive mass; logistic regression requires positive mass in every class.
+scikit-learn accepts negative weights in several of these estimators, but
+only `DBSCAN` accepts them here.
 An error can also indicate numerical overflow or a failed factorization.
 
 An iterative fit can return `Ok` with a useful last iterate before reaching

@@ -2,7 +2,7 @@
 import numpy as np
 
 from . import _native
-from ._base import _array, _Estimator, _features, _integer, _seed, _unpack
+from ._base import _array, _Estimator, _features, _integer, _seed, _unpack, _weight_vector
 from .manifold import _spectral
 
 
@@ -141,7 +141,9 @@ class DBSCAN(_Estimator):
 
     def fit(self, X, y=None, sample_weight=None):
         x = _array(X)
-        weights = None if sample_weight is None else _array(sample_weight)
+        if x.ndim != 2:
+            raise ValueError("Expected a two-dimensional input")
+        weights = _weight_vector(sample_weight, len(x))
         minimum = _integer(self.min_samples, "min_samples", 1)
         labels, core, centers, count = _native.dbscan(x, self.eps, minimum, weights)
         self.labels_, self.components_, self.n_clusters_ = labels, centers, count

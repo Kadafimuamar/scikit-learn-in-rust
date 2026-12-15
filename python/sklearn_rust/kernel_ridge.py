@@ -2,7 +2,7 @@
 import numpy as np
 
 from . import _native, metrics
-from ._base import _array, _features, _integer, _Estimator
+from ._base import _array, _features, _integer, _Estimator, _weight_vector
 
 
 class KernelRidge(_Estimator):
@@ -25,9 +25,10 @@ class KernelRidge(_Estimator):
         single = targets.ndim == 1
         if single:
             targets = targets[:, None]
-        w = None if sample_weight is None else _array(sample_weight)
-        if w is not None and w.ndim == 0:
-            w = np.full(len(targets), w.item())
+        # sklearn sends Python floats directly to the solver, including
+        # 0.0. Integer zero goes through the all-zero vector check.
+        w = (sample_weight if isinstance(sample_weight, float)
+             else _weight_vector(sample_weight, len(targets)))
         opts = (self.kernel, self.gamma, _integer(self.degree, "degree", 0), self.coef0)
         model = _native.DualRidge(_features(x), targets, opts, alpha.tolist(), w)
         coef = model.coefficients()

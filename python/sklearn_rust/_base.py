@@ -1,4 +1,6 @@
 """Shared estimator conventions and dense input conversion."""
+from numbers import Number
+
 import numpy as np
 
 from . import _native, metrics
@@ -6,6 +8,20 @@ from . import _native, metrics
 
 def _array(x):
     return np.asarray(x, dtype=np.float64)
+
+
+def _weight_vector(value, rows):
+    """Broadcast a number without allocating a second vector before Rust copies it."""
+    if value is None:
+        return None
+    if isinstance(value, Number):
+        return None if value == 1 else np.broadcast_to(_array(value), (rows,))
+    weights = _array(value)
+    if weights.ndim == 0:
+        raise TypeError("Sample weight arrays must have at least one dimension")
+    if weights.ndim != 1:
+        raise ValueError("Sample weights must be a 1D array or scalar")
+    return weights
 
 
 def _require_full(name):

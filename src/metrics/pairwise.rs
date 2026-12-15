@@ -238,16 +238,6 @@ impl Pairs<'_> {
 
 impl Kernel {
     pub(crate) fn validate(self, x: Features<'_>) -> Result<()> {
-        let nonnegative = matches!(self, Self::Chi2(_) | Self::AdditiveChi2);
-        x.validate(|v| !nonnegative || *v >= 0.)
-    }
-
-    fn prepare<'a>(self, x: Features<'a>, y: Features<'a>) -> Result<Pairs<'a>> {
-        self.validate(x)?;
-        self.validate(y)?;
-        if x.shape().1 != y.shape().1 {
-            return Err("kernel feature count mismatch");
-        }
         let valid = match self {
             Self::Rbf(g) | Self::Laplacian(g) | Self::Chi2(g) => g.is_finite() && g >= 0.,
             Self::Polynomial {
@@ -260,6 +250,16 @@ impl Kernel {
         };
         if !valid {
             return Err("invalid kernel parameters");
+        }
+        let nonnegative = matches!(self, Self::Chi2(_) | Self::AdditiveChi2);
+        x.validate(|v| !nonnegative || *v >= 0.)
+    }
+
+    fn prepare<'a>(self, x: Features<'a>, y: Features<'a>) -> Result<Pairs<'a>> {
+        self.validate(x)?;
+        self.validate(y)?;
+        if x.shape().1 != y.shape().1 {
+            return Err("kernel feature count mismatch");
         }
         let norms = (self == Self::Cosine).then(|| cosine::Norms::new(x, y));
         Ok(Pairs {
@@ -294,18 +294,36 @@ impl Kernel {
         Ok(k)
     }
 
+    pub(crate) fn validate_training(self, x: Features<'_>) -> Result<()> {
+        self.validate(x)?;
+        if self != Self::Precomputed {
+            return Ok(());
+        }
+        let (n, width) = x.shape();
+        if width != n {
+            return Err("precomputed kernel width must match training rows");
+        }
+        // Check both relative tolerances even when the transpose entry
+        // is an implicit zero. A sparse kernel need not be expanded first.
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-10 * (1. + a.abs().min(b.abs()));
+        let symmetric = match x {
+            Features::Dense(a) => (0..n).all(|i| (0..i).all(|j| close(a[[i, j]], a[[j, i]]))),
+            Features::Sparse(a) => (0..n).all(|i| a.row(i).all(|(j, v)| close(v, a.value(j, i)))),
+        };
+        if !symmetric {
+            return Err("precomputed training kernel must be symmetric");
+        }
+        Ok(())
+    }
+
     /// Training kernels are symmetric, including when supplied by the caller.
     pub fn gram<'a>(self, x: impl Into<Features<'a>>) -> Result<Matrix> {
         let x = x.into();
-        let gram = self.matrix(x, x)?;
-        if self == Self::Precomputed
-            && gram
-                .indexed_iter()
-                .any(|((i, j), v)| (*v - gram[[j, i]]).abs() > 1e-10 * (1. + v.abs()))
-        {
-            return Err("precomputed training kernel must be symmetric");
+        if self == Self::Precomputed {
+            self.validate_training(x)?;
+            return Ok(dense(x));
         }
-        Ok(gram)
+        self.matrix(x, x)
     }
 
     pub(crate) fn project(self, x: Features<'_>, basis: &Basis, coef: &Matrix) -> Result<Matrix> {

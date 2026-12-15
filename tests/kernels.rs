@@ -65,6 +65,77 @@ fn kernel_ridge_rejects_weights_without_positive_mass() {
 }
 
 #[test]
+fn uniform_weight_broadcasts_and_zero_still_checks_training_inputs() -> Result<()> {
+    let x = array![[0., 1.], [1., 2.], [4., -1.]];
+    let y = array![[1., -1.], [2., 3.], [-1., 4.]];
+    let q = array![[2., 1.], [0., -1.]];
+    let ridge = KernelRidge::new(0.2);
+    for weight in [1., 0.25, 3.] {
+        let scalar = ridge.fit_targets_with_uniform_weight(&x, &y, weight, None)?;
+        let rows = ridge.fit_targets(&x, &y, Some(&array![weight, weight, weight]), None)?;
+        assert_eq!(scalar.dual_coef, rows.dual_coef);
+        assert_eq!(scalar.predict_targets(&q)?, rows.predict_targets(&q)?);
+    }
+    let mut zero = ridge.fit_targets_with_uniform_weight(&x, &y, -0., None)?;
+    assert!(zero.predict_targets(&array![[1.]]).is_err());
+    assert!(zero.predict_targets(&array![[1., f64::NAN]]).is_err());
+    assert_eq!(zero.predict_targets(&q)?, array![[0., 0.], [0., 0.]]);
+    // Public coefficients remain editable even after a zero fit.
+    zero.dual_coef[[0, 0]] = 2.;
+    assert_eq!(zero.predict_targets(&q)?, array![[2., 0.], [-2., 0.]]);
+    for bad in [f64::INFINITY, f64::NAN, -0.01] {
+        assert!(
+            ridge
+                .fit_targets_with_uniform_weight(&x, &y, bad, None)
+                .is_err()
+        );
+    }
+    for kernel in [Kernel::Chi2(1.), Kernel::Rbf(-1.), Kernel::Precomputed] {
+        assert!(
+            ridge
+                .with_kernel(kernel)
+                .fit_targets_with_uniform_weight(&x, &y, 0., None)
+                .is_err()
+        );
+    }
+    assert!(
+        ridge
+            .fit_targets_with_uniform_weight(&x, &y, 0., Some(&[-1.]))
+            .is_err()
+    );
+    let mut invalid = x;
+    invalid[[2, 1]] = f64::NAN;
+    assert!(
+        ridge
+            .fit_targets_with_uniform_weight(&invalid, &y, 0., None)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn precomputed_symmetry_includes_implicit_zeros_even_at_zero_weight() -> Result<()> {
+    let ridge = KernelRidge::default().with_kernel(Kernel::Precomputed);
+    let y = array![[2.], [4.]];
+    // The tolerance must hold from both sides of the diagonal.
+    for delta in [1e-10, 1e-10_f64.next_up(), 1.] {
+        let gram = array![[1., delta], [0., 1.]];
+        let sparse = Features::from(&gram).to_csr()?;
+        for input in [Features::Dense(&gram), Features::Sparse(&sparse)] {
+            let ok = delta == 1e-10;
+            assert_eq!(ridge.kernel.gram(input).is_ok(), ok);
+            assert_eq!(
+                ridge
+                    .fit_targets_with_uniform_weight(input, &y, 0., None)
+                    .is_ok(),
+                ok
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn all_landmarks_reconstruct_the_rbf_kernel() -> Result<()> {
     let x = array![[0., 1.], [1., 0.], [3., 2.], [4., 0.]];
     let kernel = Kernel::Rbf(0.4);

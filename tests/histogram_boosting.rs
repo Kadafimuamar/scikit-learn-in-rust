@@ -180,6 +180,29 @@ fn zero_weight_class_keeps_its_column_through_stratified_early_stopping() -> Res
 }
 
 #[test]
+fn one_label_retains_a_negative_margin_and_two_probability_columns() -> Result<()> {
+    let x = array![[1.], [2.], [f64::NAN], [4.]];
+    let y = Labels::from_elem(4, 71);
+    let cfg = HistGradientBoostingClassifier::new().with_max_iter(2);
+    let model = cfg.fit(&x, &y)?;
+    assert_eq!(model.classes(), &[71]);
+    assert_eq!(model.predict(&x)?, y);
+    assert_eq!(model.n_trees_per_iteration(), 1);
+    assert!(model.decision_function(&x)?.iter().all(|&z| z < 0.));
+    let p = model.predict_proba(&x)?;
+    assert_eq!(p.dim(), (4, 2));
+    close(p[[0, 1]] / f64::EPSILON, 10.);
+    for stage in model.staged_predict_proba(x.clone())? {
+        assert_eq!(stage, p);
+    }
+    assert!(
+        cfg.fit_with_sample_weight(&x, &y, &Vector::zeros(4))
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn zero_mass_binary_prior_is_clipped_and_holdout_needs_two_contributing_sets() -> Result<()> {
     let x = array![[0.], [0.], [1.], [1.]];
     let y = array![9, 9, 2, 2];
@@ -419,7 +442,7 @@ fn reject_invalid_shapes_nonfinite_data_overflow_and_invalid_limits() -> Result<
         assert!(fit.predict(&array![[v]]).is_err());
     }
     let cls = HistGradientBoostingClassifier::new();
-    assert!(cls.fit(&x, &array![1, 1]).is_err());
+    assert!(cls.fit(&Matrix::zeros((0, 1)), &Labels::zeros(0)).is_err());
     assert!(
         cls.with_early_stopping(true)
             .fit(&x, &array![1, 2])

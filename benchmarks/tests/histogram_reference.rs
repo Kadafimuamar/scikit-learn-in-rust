@@ -203,6 +203,45 @@ fn stopping_partitions_precede_weighting_and_bin_sampling() -> PyResult<()> {
 
 #[test]
 #[ignore = "requires the pinned scikit-learn reference environment"]
+fn single_observed_label_uses_the_binary_link() -> PyResult<()> {
+    let x = array![[0.], [1.], [f64::NAN], [4.]];
+    let y = Labels::from_elem(4, 71);
+    Python::initialize();
+    Python::attach(|py| {
+        let kw = PyDict::new(py);
+        kw.set_item("max_iter", 2)?;
+        kw.set_item("min_samples_leaf", 1)?;
+        let fit = py
+            .import("sklearn.ensemble")?
+            .getattr("HistGradientBoostingClassifier")?
+            .call((), Some(&kw))?
+            .call_method1("fit", (x.to_pyarray(py), y.to_pyarray(py)))?;
+        let classes: Vec<usize> = fit.getattr("classes_")?.extract()?;
+        let labels: Vec<usize> = fit
+            .call_method1("predict", (x.to_pyarray(py),))?
+            .extract()?;
+        let expected: PyReadonlyArray2<'_, f64> = fit
+            .call_method1("predict_proba", (x.to_pyarray(py),))?
+            .extract()?;
+        let reference = expected.as_array();
+        let model = HistGradientBoostingClassifier::new()
+            .with_max_iter(2)
+            .with_min_samples_leaf(1)
+            .fit(&x, &y)
+            .unwrap();
+        assert_eq!(model.classes(), classes);
+        assert_eq!(model.predict(&x).unwrap().to_vec(), labels);
+        let probs = model.predict_proba(&x).unwrap();
+        assert_eq!(probs.dim(), reference.dim());
+        for (&a, &b) in probs.iter().zip(reference) {
+            assert!((a - b).abs() <= b * 1e-12, "{a} vs {b}");
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
 fn zero_weight_labels_still_select_the_loss_and_probability_width() -> PyResult<()> {
     // Unknown at fit time vs. encountered at zero weight are different.
     // Make the masked class the *middle* code to catch shifted columns.

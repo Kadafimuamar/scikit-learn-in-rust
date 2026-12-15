@@ -97,8 +97,10 @@ impl HistBoostingOptions {
 
 /// Histogram gradient boosting for binary and multiclass log loss.
 /// Classes are sorted by label, including labels observed only at zero
-/// weight. NaNs learn a direction at each split; without missing training
-/// values, NaNs follow the larger child.
+/// weight. A single observed label still uses the binary link: prediction
+/// returns that label, and probabilities have two columns. NaNs learn a
+/// direction at each split; without missing training values, NaNs follow
+/// the larger child.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HistGradientBoostingClassifier {
     pub options: HistBoostingOptions,
@@ -248,7 +250,7 @@ impl FittedHistGradientBoostingClassifier {
     pub fn predict(&self, x: &Matrix) -> Result<Labels> {
         Ok(self.scores(x)?.map_axis(Axis(1), |r| {
             self.classes[if r.len() == 1 {
-                usize::from(r[0] > 0.)
+                usize::from(self.classes.len() == 2 && r[0] > 0.)
             } else {
                 argmax(r)
             }]
@@ -298,11 +300,11 @@ impl Target<'_> {
                 Vector::from_vec(vec![origin + offset])
             }
             Self::Classes(y, k) => {
-                let mut priors = Vector::zeros(k);
+                let mut priors = Vector::zeros(k.max(2));
                 for i in contributors {
                     priors[y[i]] += weight(w, i);
                 }
-                if k == 2 {
+                if k <= 2 {
                     // The binomial link uses a wider boundary than softmax.
                     let eps = 10. * f64::EPSILON;
                     let p = (priors[1] / mass).clamp(eps, 1. - eps);
@@ -342,7 +344,7 @@ impl Target<'_> {
                     grad.current[i] = (wi * g, wi);
                     0.5 * g * g
                 }
-                Self::Classes(y, 2) => {
+                Self::Classes(y, 1 | 2) => {
                     // A correct but infinite binary margin has zero log loss;
                     // reject the overflow before the stable loss can mask it.
                     if !scores[i].is_finite() {
@@ -571,8 +573,8 @@ impl HistGradientBoostingClassifier {
         classes.sort_unstable();
         classes.dedup();
         classes.shrink_to_fit();
-        if classes.len() < 2 {
-            return Err("expected at least two classes");
+        if classes.is_empty() {
+            return Err("expected at least one class");
         }
         let codes = y.mapv(|v| classes.binary_search(&v).unwrap());
         let model = train(

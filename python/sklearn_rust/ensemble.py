@@ -171,22 +171,6 @@ def _clone(est):
     return copy.deepcopy(est)
 
 
-def _kfold_indices(n, n_splits):
-    if n_splits < 2 or n_splits > n:
-        raise ValueError("cv must satisfy 2 <= cv <= n_samples")
-    fold_sizes = np.full(n_splits, n // n_splits, dtype=np.intp)
-    fold_sizes[:n % n_splits] += 1
-    current = 0
-    splits = []
-    all_idx = np.arange(n)
-    for size in fold_sizes:
-        test = all_idx[current:current + size]
-        train = np.concatenate([all_idx[:current], all_idx[current + size:]])
-        splits.append((train, test))
-        current += size
-    return splits
-
-
 class _Stacking(_Transformer):
     _params = ("estimators", "final_estimator", "cv")
 

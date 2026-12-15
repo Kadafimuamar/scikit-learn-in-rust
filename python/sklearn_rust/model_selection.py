@@ -7,16 +7,6 @@ from . import metrics
 from ._base import _array, _Classifier, _Estimator, _estimator_type_of, _integer, _seed, _tags_of
 
 
-def _is_classifier(est):
-    if isinstance(est, _Classifier):
-        return True
-    if hasattr(est, "steps") and est.steps:
-        return _is_classifier(est.steps[-1][1])
-    if hasattr(est, "estimator"):
-        return _is_classifier(est.estimator)
-    return False
-
-
 def _kfold_splits(n, cv, y=None, stratified=False):
     if hasattr(cv, "split"):
         return None
@@ -24,7 +14,8 @@ def _kfold_splits(n, cv, y=None, stratified=False):
     if k > n:
         raise ValueError("cv cannot exceed n_samples")
     all_idx = np.arange(n)
-    if stratified and y is not None:
+    # As in scikit-learn's check_cv, only single-output labels are stratified.
+    if stratified and y is not None and np.ndim(y) == 1:
         _, codes = np.unique(np.asarray(y), return_inverse=True)
         n_classes = int(codes.max()) + 1
         folds = [[] for _ in range(k)]
@@ -63,7 +54,7 @@ class _BaseSearchCV(_Estimator):
         splits = (
             list(self.cv.split(x, y_arr))
             if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), self.cv, y=y_arr, stratified=_is_classifier(self.estimator))
+            else _kfold_splits(len(x), self.cv, y=y_arr, stratified=_estimator_type_of(self.estimator) == "classifier")
         )
         results = {"params": [], "mean_test_score": [], "rank_test_score": []}
         best_score = -np.inf

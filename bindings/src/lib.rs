@@ -89,6 +89,19 @@ impl Scale {
             .map_err(invalid)?;
         Ok(x.into_pyarray(py))
     }
+    fn inverse_transform<'py>(
+        &self,
+        py: Python<'py>,
+        x: X<'_>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let mut x = x.as_array().to_owned();
+        py.detach(|| self.0.inverse_transform_inplace(&mut x))
+            .map_err(invalid)?;
+        Ok(x.into_pyarray(py))
+    }
+    fn count(&self) -> usize {
+        self.0.count()
+    }
     fn mean(&self) -> Vec<f64> {
         self.0.mean().to_vec()
     }

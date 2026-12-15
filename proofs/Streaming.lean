@@ -504,6 +504,23 @@ theorem variance_bound_sensor :
   unfold within_variance_bound
   decide
 
+-- A score is the rational p/q. Decoding with a new snapshot (n,t)
+-- rather than (m,s) introduces a shift and a scale-dependent error.
+theorem scaler_snapshot_error (x y m n s t p q : Int)
+    (encode : p*s = q*(x-m)) (decode : q*y = p*t + q*n) :
+    q*(y-x) = q*(n-m) + p*(t-s) := by grind
+
+-- With the same snapshot, every decoded score gives the original value.
+-- This includes s = 1 for a numerically constant feature.
+theorem scaler_round_trip (x y m s p q : Int) (denom : q ≠ 0)
+    (encode : p*s = q*(x-m)) (decode : q*y = p*s + q*m) :
+    y = x := by
+  have h := scaler_snapshot_error x y m m s s p q encode decode
+  by_cases eq : y = x
+  · exact eq
+  · have nz := Int.mul_ne_zero denom (show y - x ≠ 0 by omega)
+    grind
+
 -- Re-express a linear prediction after changing the scaler. Before:
 -- w * (x-m)/s + b. After: v * (x-n)/t + c. Clear the denominators.
 theorem rebase_coordinate (w v b c m n s t x : Int)

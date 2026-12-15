@@ -3,6 +3,14 @@ use crate::{Axis, Matrix, Result, Vector, check, check_shape, linear_model::Line
 use ndarray::{ArrayView1, ArrayViewMut1, Zip};
 use rayon::prelude::*;
 
+mod matrix;
+
+// The smallest possible divisor is sqrt(the least positive f64) = 2^-537.
+// Multiplication by that power of two is exact.
+fn safe_delta_limit() -> f64 {
+    f64::MAX * f64::from_bits(1).sqrt()
+}
+
 /// Running per-feature means and population variances.
 ///
 /// In an ordered stream, transform the current row using only past observations,
@@ -312,11 +320,9 @@ impl StandardScaler {
         if row.len() != self.mean.len() || out.len() != row.len() {
             return Err("row and output must match the feature count");
         }
-        // The smallest possible divisor is sqrt(the least positive f64) =
-        // 2^-537. Multiplying MAX by that power of two is exact. Only larger
-        // differences need an actual division to rule out overflow before
-        // writing to the caller's buffer. NaN also fails the <= check.
-        let limit = f64::MAX * f64::from_bits(1).sqrt();
+        // Only larger differences need a trial division before writing to
+        // the caller's buffer. NaN also fails the <= check.
+        let limit = safe_delta_limit();
         let centered = Zip::from(row).and(&self.mean);
         let safe = centered.fold(true, |ok, &x, &m| ok & ((x - m).abs() <= limit));
         let standardize = |x: f64, m: f64, m2: f64| (x - m) / self.divisor(m, m2);
@@ -335,30 +341,6 @@ impl StandardScaler {
             .and(&self.mean)
             .and(&self.m2)
             .for_each(|v, &x, &m, &m2| *v = standardize(x, m, m2));
-        Ok(())
-    }
-
-    pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
-        check(x, self.mean.len())?;
-        let scale = self.scale();
-        let values = Zip::from(x).and_broadcast(&self.mean).and_broadcast(&scale);
-        let standardize = |&v: &f64, &mean: &f64, &scale: &f64| (v - mean) / scale;
-        Ok(if x.len() < 16_384 {
-            values.map_collect(standardize)
-        } else {
-            values.par_map_collect(standardize)
-        })
-    }
-
-    pub fn transform_inplace(&self, x: &mut Matrix) -> Result<()> {
-        check(x, self.mean.len())?;
-        let scale = self.scale();
-        x.axis_chunks_iter_mut(Axis(0), 1024)
-            .into_par_iter()
-            .for_each(|mut chunk| {
-                chunk -= &self.mean;
-                chunk /= &scale;
-            });
         Ok(())
     }
 }

@@ -206,6 +206,7 @@ class StandardScaler(_Transformer):
     """Population standard deviation, with mergeable training statistics."""
 
     def _stats(self):
+        self.n_samples_seen_ = self._model.count()
         self.mean_ = np.asarray(self._model.mean())
         self.scale_ = np.asarray(self._model.scale())
         self.var_ = np.asarray(self._model.variance())
@@ -222,8 +223,7 @@ class StandardScaler(_Transformer):
         return self._stats()
 
     def inverse_transform(self, X):
-        self._fitted()
-        return _array(X) * self.scale_ + self.mean_
+        return self._fitted().inverse_transform(_array(X))
 
 
 class _ScaleFeatures(_Transformer):

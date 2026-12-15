@@ -66,6 +66,31 @@ def test_strided_scaling_and_independent_batches(data):
     assert_allclose(scaler.inverse_transform(z), query[:, ::2], atol=1e-12)
 
 
+def test_scaler_inverse_checks_width_and_tracks_only_accepted_samples():
+    scaler = rust.StandardScaler()
+    reference = preprocessing.StandardScaler()
+    x = np.array([[8., 7.], [12., 7.], [5., 7.], [11., 8.]])
+    scores = np.array([[0., -2.], [1.5, 0.5], [-3., 4.]])[::-1, ::-1]
+    copy = scores.copy()
+    with pytest.raises(ValueError):
+        scaler.inverse_transform(scores)
+    for count, batch in [(2, x[:2]), (4, x[2:])]:
+        reference.partial_fit(batch)
+        scaler.partial_fit(batch)
+        assert scaler.n_samples_seen_ == reference.n_samples_seen_ == count
+        with pytest.raises(ValueError):
+            scaler.partial_fit([[1., 2.], [3., np.inf]])
+        for model in (reference, scaler):
+            with pytest.raises(ValueError):
+                model.inverse_transform([[1.], [-2.]])
+        assert scaler.n_samples_seen_ == count
+        assert_allclose(scaler.inverse_transform(scores), reference.inverse_transform(scores))
+        assert_array_equal(scores, copy)
+    scaler.fit(x[:1])
+    assert scaler.n_samples_seen_ == 1
+    assert_array_equal(scaler.inverse_transform([[1., -2.]]), [[9., 5.]])
+
+
 @pytest.mark.parametrize("alpha", [0.05, 10, 1000])
 def test_streaming_ridge(data, alpha):
     x, y, query = data

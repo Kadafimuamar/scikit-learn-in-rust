@@ -10,6 +10,17 @@ from sklearn.metrics import pairwise_distances
 import sklearn_rust as rust
 
 
+@pytest.mark.parametrize("unit,rows", [(1e200, [0, 1, 3]), (1e-200, [0, 3, 4])])
+def test_sparse_linkage_matches_dendrogram_in_safe_units(unit, rows):
+    x = np.asarray(rows, dtype=float)[:, None]
+    options = dict(linkage="single", compute_distances=True)
+    expected = cluster.AgglomerativeClustering(**options).fit(x)
+    actual = rust.AgglomerativeClustering(**options).fit(sparse.csr_matrix(x * unit))
+    assert_array_equal(actual.children_, expected.children_)
+    assert_array_equal(actual.labels_, expected.labels_)
+    assert_allclose(actual.distances_ / unit, expected.distances_, rtol=1e-14)
+
+
 @pytest.mark.parametrize("linkage,metric", [("ward", "euclidean")] + [
     (link, metric) for link in ("single", "average", "complete")
     for metric in ("euclidean", "manhattan", "cosine", "precomputed")

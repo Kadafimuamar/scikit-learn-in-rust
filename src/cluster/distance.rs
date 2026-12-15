@@ -3,8 +3,7 @@
 use crate::{
     Result, Vector,
     csr::Features,
-    euclidean,
-    metrics::pairwise::{squared_distance, sum},
+    metrics::pairwise::{row_distance, sum},
     neighbors::{Graph, Index, NearestNeighbors, finish_neighbors, push_neighbor},
 };
 use rayon::prelude::*;
@@ -81,10 +80,7 @@ impl<'a> Distances<'a> {
         let (x, y) = (self.x, other.x);
         let d = match self.metric {
             DistanceMetric::Precomputed => return Err("expected features for cross distances"),
-            DistanceMetric::Euclidean => match (x, y) {
-                (Features::Dense(a), Features::Dense(b)) => euclidean(a.row(i), b.row(j)),
-                _ => squared_distance(x, i, y, j).sqrt(),
-            },
+            DistanceMetric::Euclidean | DistanceMetric::Minkowski(2.) => row_distance(x, i, y, j),
             DistanceMetric::Manhattan => sum(x, i, y, j, |a, b| (a - b).abs()),
             DistanceMetric::Minkowski(p) => {
                 sum(x, i, y, j, |a, b| (a - b).abs().powf(p)).powf(1. / p)

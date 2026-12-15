@@ -1,6 +1,70 @@
 use sklearn_rust::{Result, array, csr::Features, naive_bayes::GaussianNB, semi_supervised::*};
 
 #[test]
+fn knn_extreme_units_preserve_both_graphs_and_mixed_queries() -> Result<()> {
+    let train = array![[0., 0.], [1., 0.], [0., 2.], [9., 0.], [9., 3.], [12., 2.]];
+    let y = array![2, UNLABELED, UNLABELED, UNLABELED, 9, UNLABELED];
+    let q = array![[0., 1.], [11., 0.]];
+    let kernel = Affinity::Knn(3);
+    let fit = |x: Features<'_>| -> Result<_> {
+        Ok([
+            LabelPropagation {
+                kernel,
+                ..Default::default()
+            }
+            .fit(x, &y)?,
+            LabelSpreading {
+                kernel,
+                ..Default::default()
+            }
+            .fit(x, &y)?,
+        ])
+    };
+    let expected = fit(Features::from(&train))?;
+    for scale in [1e-200, 1e200] {
+        let x = &train * scale;
+        let xs = Features::from(&x).to_csr()?;
+        let query = &q * scale;
+        let qs = Features::from(&query).to_csr()?;
+        for input in [Features::from(&xs), Features::from(&x)] {
+            for (actual, reference) in fit(input)?.iter().zip(&expected) {
+                assert_eq!(
+                    actual.label_distributions(),
+                    reference.label_distributions()
+                );
+                assert_eq!(actual.transduction(), array![2, 2, 2, 9, 9, 9]);
+                assert_eq!(actual.n_iter, reference.n_iter);
+                for test in [Features::from(&qs), Features::from(&query)] {
+                    assert_eq!(actual.predict_proba(test)?, reference.predict_proba(&q)?);
+                    assert_eq!(actual.predict(test)?, array![2, 9]);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn knn_ties_compare_rounded_lengths_then_row_ids() -> Result<()> {
+    // 1 + 2^-52 is larger than 1, but both square roots round to 1.
+    let x = array![[1., 2_f64.powi(-26)], [1., 0.], [0., 3.], [0., 1.]];
+    let y = array![8, 7, 6, 5];
+    let q = array![[0., 0.]];
+    let cfg = LabelPropagation {
+        kernel: Affinity::Knn(1),
+        ..Default::default()
+    };
+    let xs = Features::from(&x).to_csr()?;
+    let qs = Features::from(&q).to_csr()?;
+    for input in [Features::from(&x), Features::from(&xs)] {
+        let model = cfg.fit(input, &y)?;
+        assert_eq!(model.predict(&q)?, array![8]);
+        assert_eq!(model.predict(&qs)?, array![8]);
+    }
+    Ok(())
+}
+
+#[test]
 fn radial_diffusion_matches_reference_distributions() -> Result<()> {
     // scikit-learn 1.10: fit on all six observations, labeling only the ends.
     let x = array![[0.], [0.15], [0.4], [0.6], [0.7], [1.]];

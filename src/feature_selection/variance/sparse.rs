@@ -2,13 +2,64 @@
 //! are observed zeros. Only explicitly stored NaNs reduce the divisor.
 use crate::{Result, Vector, csr::CsrMatrix, preprocessing::correct_scatter};
 
-// Each random column lookup brings the state for both passes together.
-#[derive(Clone, Default)]
-struct Column {
+// Keep the fields accessed together in each pass in one cache-friendly
+// record. The extrema are no longer needed once the range is known.
+#[derive(Clone)]
+struct Readings {
+    sum: f64,
+    present: usize,
+    lo: f64,
+    hi: f64,
+}
+
+impl Readings {
+    fn range(&self, rows: usize) -> f64 {
+        if self.present < rows {
+            self.hi.max(0.) - self.lo.min(0.)
+        } else {
+            self.hi - self.lo
+        }
+    }
+
+    fn center(self, count: usize) -> Centered {
+        Centered {
+            mean: if count == 0 {
+                0.
+            } else {
+                self.sum / count as f64
+            },
+            zeros: count - self.present,
+            residual: 0.,
+            scatter: 0.,
+        }
+    }
+}
+
+struct Centered {
     mean: f64,
-    stored: usize,
+    zeros: usize,
     residual: f64,
     scatter: f64,
+}
+
+impl Centered {
+    fn statistic(mut self, count: usize, bound: f64) -> Result<f64> {
+        if count == 0 {
+            return Ok(f64::NAN);
+        }
+        // Add the implicit residuals in one step. When the column is
+        // fully stored, avoid 0 * mean²: the square alone can overflow.
+        if self.zeros != 0 {
+            self.residual -= self.zeros as f64 * self.mean;
+            self.scatter += self.zeros as f64 * self.mean.powi(2);
+        }
+        let n = count as f64;
+        let variance = correct_scatter(self.scatter, self.residual, n) / n;
+        if !variance.is_finite() {
+            return Err("feature moments overflow");
+        }
+        Ok(variance.min(bound))
+    }
 }
 
 pub(super) fn variances<const ALLOW_NAN: bool>(
@@ -16,75 +67,60 @@ pub(super) fn variances<const ALLOW_NAN: bool>(
     cap: bool,
 ) -> Result<Vector> {
     let (rows, width) = x.shape();
-    let mut columns = vec![Column::default(); width];
+    let empty = Readings {
+        sum: 0.,
+        present: 0,
+        lo: f64::INFINITY,
+        hi: f64::NEG_INFINITY,
+    };
+    let mut columns = vec![empty; width];
     let mut missing = if ALLOW_NAN {
         vec![0usize; width]
     } else {
         Vec::new()
     };
-    let mut ranges = cap.then(|| vec![(f64::INFINITY, f64::NEG_INFINITY); width]);
     for (j, v) in x.entries() {
-        let col = &mut columns[j];
-        col.stored += 1;
         if ALLOW_NAN && v.is_nan() {
             missing[j] += 1;
             continue;
         }
-        col.mean += v;
-        if let Some(ranges) = &mut ranges {
-            let (lo, hi) = &mut ranges[j];
-            *lo = lo.min(v);
-            *hi = hi.max(v);
+        let col = &mut columns[j];
+        col.present += 1;
+        col.sum += v;
+        if cap {
+            col.lo = col.lo.min(v);
+            col.hi = col.hi.max(v);
         }
     }
     let observed = |j: usize| if ALLOW_NAN { rows - missing[j] } else { rows };
-    for (j, col) in columns.iter_mut().enumerate() {
-        let count = observed(j);
-        if count != 0 {
-            col.mean /= count as f64;
-        }
-    }
+    // Store the range in the output until we have the variance. A missing
+    // observation makes the range undefined, so leave the cap unbounded.
+    let mut output = vec![f64::INFINITY; width];
+    let mut centered: Vec<_> = columns
+        .into_iter()
+        .enumerate()
+        .map(|(j, col)| {
+            let count = observed(j);
+            if cap && count == rows {
+                output[j] = col.range(rows);
+            }
+            col.center(count)
+        })
+        .collect();
     for (j, v) in x.entries() {
-        if ALLOW_NAN && v.is_nan() {
-            continue;
-        }
-        let col = &mut columns[j];
-        let d = v - col.mean;
+        let col = &mut centered[j];
+        // A stored NaN contributes zero *residual*, not the residual
+        // of an observed zero. Keep the two sums in storage order.
+        let d = if ALLOW_NAN && v.is_nan() {
+            0.
+        } else {
+            v - col.mean
+        };
         col.residual += d;
         col.scatter += d * d;
     }
-    let mut output = Vec::with_capacity(width);
-    for (j, mut col) in columns.into_iter().enumerate() {
-        let count = observed(j);
-        if count == 0 {
-            output.push(f64::NAN);
-            continue;
-        }
-        let n = count as f64;
-        // Add the implicit residuals in one step. When the column is
-        // fully stored, avoid 0 * mean²: the square alone can overflow.
-        let zeros = rows - col.stored;
-        if zeros != 0 {
-            col.residual -= zeros as f64 * col.mean;
-            col.scatter += zeros as f64 * col.mean.powi(2);
-        }
-        let mut variance = correct_scatter(col.scatter, col.residual, n) / n;
-        if !variance.is_finite() {
-            return Err("feature moments overflow");
-        }
-        // One missing observation makes the range undefined. The pinned
-        // selector then takes the variance of just the observed values.
-        if count == rows
-            && let Some(ranges) = &ranges
-        {
-            let (mut lo, mut hi) = ranges[j];
-            if zeros != 0 {
-                lo = lo.min(0.);
-                hi = hi.max(0.);
-            }
-            variance = variance.min(hi - lo);
-        }
-        output.push(variance);
+    for (j, col) in centered.into_iter().enumerate() {
+        output[j] = col.statistic(observed(j), output[j])?;
     }
     Ok(output.into())
 }

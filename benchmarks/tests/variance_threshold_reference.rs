@@ -81,12 +81,15 @@ fn dense_variance_follows_reduction_order_across_layouts() -> PyResult<()> {
             .getattr("VarianceThreshold")?;
         let equal = py.import("numpy.testing")?.getattr("assert_array_equal")?;
         // Four columns put the former 65,536-element block boundary at
-        // 16,384 rows. The second cutoff separates the two layouts.
+        // 16,384 rows. A first NaN in the final row exercises recovery
+        // from a saved, nonzero prefix without restarting the sum.
         for rows in [127, 128, 129, 16_383, 16_384, 16_385, 100_000, 100_003] {
-            for missing in [false, true] {
+            for first_missing in [None, Some(0), Some(rows - 1)] {
                 let reading = |i: usize, j| match j {
-                    0 if missing && i + 1 == rows => f64::NAN,
-                    1 if missing && i.is_multiple_of(31) => f64::NAN,
+                    0 if first_missing.is_some() && i + 1 == rows => f64::NAN,
+                    1 if first_missing.is_some_and(|k| i >= k && (i - k).is_multiple_of(31)) => {
+                        f64::NAN
+                    }
                     0 => 0.1,
                     1 => 1e12 + (i % 2) as f64,
                     2 => (i % 37) as f64 / 10.,
@@ -102,7 +105,7 @@ fn dense_variance_follows_reduction_order_across_layouts() -> PyResult<()> {
                         let expected = selector.call1((cutoff,))?.call_method1("fit", (&data,))?;
                         let actual = VarianceThreshold(cutoff).fit(&x).unwrap();
                         let context = format!(
-                            "rows={rows} F={columns_first} missing={missing} cutoff={cutoff}"
+                            "rows={rows} F={columns_first} first_missing={first_missing:?} cutoff={cutoff}"
                         );
                         equal.call1((
                             actual.variances().to_pyarray(py),

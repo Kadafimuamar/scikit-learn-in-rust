@@ -1,7 +1,7 @@
 //! NumPy's nanvar sums each column twice. Changing the order of either
 //! reduction can move the result across a strict cutoff.
 use crate::{Axis, Matrix, Result, Vector, check_shape, reduction::column_sums};
-use ndarray::{ArrayView1, Zip};
+use ndarray::{ArrayView1, ArrayView2, Zip};
 use rayon::prelude::*;
 
 pub(super) fn variances(x: &Matrix, cap: bool) -> Result<Vector> {
@@ -55,8 +55,8 @@ fn column_variance(x: ArrayView1<'_, f64>, cap: bool) -> Result<f64> {
 // Keep each accumulator in a register for four successive updates. The
 // columns are independent; the additions *within* one column are ordered.
 fn fold_rows<T>(
-    x: &Matrix,
-    sums: &mut Vector,
+    x: ArrayView2<'_, f64>,
+    sums: &mut [f64],
     aux: &mut [T],
     step: impl Fn(&mut f64, &mut T, f64),
 ) {
@@ -85,17 +85,24 @@ fn fold_rows<T>(
 
 fn row_variances(x: &Matrix, cap: bool) -> Result<Vector> {
     let mut counts = vec![x.nrows(); x.ncols()];
-    let mut means = Vector::zeros(x.ncols());
-    // On complete data neither pass needs a mask. A NaN always spoils
-    // its column sum; sampling the prefix just avoids a common retry.
-    let mut missing = x.iter().take(256).any(|v| v.is_nan());
-    if !missing {
-        fold_rows(x, &mut means, &mut counts, |s, _, v| *s += v);
-        missing = means.iter().any(|m| m.is_nan());
-    }
-    if missing {
-        means.fill(0.);
-        fold_rows(x, &mut means, &mut counts, |sum, n, value| {
+    let mut means = vec![0.; x.ncols()];
+    let mut v = vec![0.; x.ncols()];
+    // A NaN always spoils the plain sum. Save the running sums in the
+    // output buffer, so even a late NaN only retries one block. Never
+    // start the next block at zero: it continues the same ordered fold.
+    let mut missing = false;
+    let rows = (65_536 / x.ncols()).max(256);
+    for block in x.axis_chunks_iter(Axis(0), rows) {
+        if !missing {
+            v.copy_from_slice(&means);
+            fold_rows(block, &mut means, &mut counts, |s, _, v| *s += v);
+            if !means.iter().any(|s| s.is_nan()) {
+                continue;
+            }
+            means.copy_from_slice(&v);
+            missing = true;
+        }
+        fold_rows(block, &mut means, &mut counts, |sum, n, value| {
             *sum += if value.is_nan() { 0. } else { value };
             *n -= usize::from(value.is_nan());
         });
@@ -108,15 +115,14 @@ fn row_variances(x: &Matrix, cap: bool) -> Result<Vector> {
             *mean /= n as f64;
         }
     }
-    let mut v = Vector::zeros(x.ncols());
-    let centers = means.as_slice_mut().unwrap();
+    v.fill(0.);
     if missing {
-        fold_rows(x, &mut v, centers, |sum, mean, value| {
+        fold_rows(x.view(), &mut v, &mut means, |sum, mean, value| {
             let d = if value.is_nan() { 0. } else { value - *mean };
             *sum += d * d;
         });
     } else {
-        fold_rows(x, &mut v, centers, |sum, mean, value| {
+        fold_rows(x.view(), &mut v, &mut means, |sum, mean, value| {
             *sum += (value - *mean).powi(2)
         });
     }
@@ -129,7 +135,49 @@ fn row_variances(x: &Matrix, cap: bool) -> Result<Vector> {
     // np.ptp propagates NaNs. The minimum with an undefined range
     // therefore leaves that column's observed variance alone.
     if cap && counts.contains(&x.nrows()) {
-        super::cap_at_range(x, &mut v, &counts);
+        cap_at_range(x, &mut v, &counts);
     }
-    Ok(v)
+    Ok(Vector::from_vec(v))
+}
+
+// Unlike the sums, extrema can be computed independently on row blocks.
+fn extrema(x: ArrayView2<'_, f64>) -> (Vec<f64>, Vec<f64>) {
+    let mut lo = vec![f64::INFINITY; x.ncols()];
+    let mut hi = vec![f64::NEG_INFINITY; x.ncols()];
+    fold_rows(x, &mut lo, &mut hi, |a, b, v| {
+        *a = a.min(v);
+        *b = b.max(v);
+    });
+    (lo, hi)
+}
+
+fn cap_at_range(x: &Matrix, variances: &mut [f64], observed: &[usize]) {
+    let complete = |j: usize| observed[j] == x.nrows();
+    let rows = (65_536 / x.ncols()).max(1);
+    let (lo, hi) = if x.nrows() <= rows.max(32) {
+        extrema(x.view())
+    } else {
+        // A prefix range is a lower bound on the full range. Often it
+        // already covers every variance, so no further reads are needed.
+        let (lo, hi) = extrema(x.slice_axis(Axis(0), (..32).into()));
+        if (0..x.ncols()).all(|j| !complete(j) || variances[j] <= hi[j] - lo[j]) {
+            return;
+        }
+        x.axis_chunks_iter(Axis(0), rows)
+            .into_par_iter()
+            .map(extrema)
+            .reduce_with(|(mut lo, mut hi), (a, b)| {
+                for j in 0..lo.len() {
+                    lo[j] = lo[j].min(a[j]);
+                    hi[j] = hi[j].max(b[j]);
+                }
+                (lo, hi)
+            })
+            .unwrap()
+    };
+    for (j, v) in variances.iter_mut().enumerate() {
+        if complete(j) {
+            *v = v.min(hi[j] - lo[j]);
+        }
+    }
 }

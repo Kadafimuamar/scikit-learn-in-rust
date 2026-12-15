@@ -1,12 +1,10 @@
 //! Unsupervised column selection. Only a zero cutoff needs a range check.
 use super::projection;
 use crate::{
-    Axis, Matrix, Result, Vector,
+    Matrix, Result, Vector,
     csr::{CsrMatrix, Features},
     pipeline::{FitTransform, Transform},
 };
-use ndarray::{ArrayView2, Zip};
-use rayon::prelude::*;
 mod dense;
 mod sparse;
 
@@ -140,51 +138,5 @@ impl Transform<Matrix> for VarianceMask {
     type Output = Matrix;
     fn transform(&self, x: &Matrix) -> Result<Matrix> {
         self.transform(x)
-    }
-}
-
-// Scan rows together: checking every constant column separately can read
-// the same cache lines many times. Only complete columns use these bounds.
-fn extrema(x: ArrayView2<'_, f64>) -> (Vector, Vector) {
-    let mut lo = x.row(0).to_owned();
-    let mut hi = lo.clone();
-    for row in x.rows().into_iter().skip(1) {
-        Zip::from(&mut lo)
-            .and(&mut hi)
-            .and(row)
-            .for_each(|a, b, &v| {
-                *a = a.min(v);
-                *b = b.max(v);
-            });
-    }
-    (lo, hi)
-}
-
-fn cap_at_range(x: &Matrix, variances: &mut Vector, observed: &[usize]) {
-    let complete = |j: usize| observed[j] == x.nrows();
-    let rows = (65_536 / x.ncols()).max(1);
-    let (lo, hi) = if x.nrows() <= rows.max(32) {
-        extrema(x.view())
-    } else {
-        // A prefix range is a lower bound on the full range. Often it
-        // already covers every variance, so no further reads are needed.
-        let (lo, hi) = extrema(x.slice_axis(Axis(0), (..32).into()));
-        if (0..x.ncols()).all(|j| !complete(j) || variances[j] <= hi[j] - lo[j]) {
-            return;
-        }
-        x.axis_chunks_iter(Axis(0), rows)
-            .into_par_iter()
-            .map(extrema)
-            .reduce_with(|(mut lo, mut hi), (a, b)| {
-                lo.zip_mut_with(&a, |v, &w| *v = v.min(w));
-                hi.zip_mut_with(&b, |v, &w| *v = v.max(w));
-                (lo, hi)
-            })
-            .unwrap()
-    };
-    for (j, v) in variances.iter_mut().enumerate() {
-        if complete(j) {
-            *v = v.min(hi[j] - lo[j]);
-        }
     }
 }

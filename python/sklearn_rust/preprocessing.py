@@ -345,7 +345,7 @@ class LabelEncoder(_Transformer):
         seq, dtype = _to_seq_list(y)
         model = _native.LabelEnc(seq)
         self._dtype = dtype
-        self.classes_ = np.asarray(model.classes(), dtype=dtype if dtype.kind in "iuSU" else None)
+        self.classes_ = np.asarray(model.classes(), dtype=dtype)
         self._model = model
         return self
 

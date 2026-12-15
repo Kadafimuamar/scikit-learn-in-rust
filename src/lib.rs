@@ -60,7 +60,9 @@ pub mod svm;
 pub mod tree;
 pub mod workflow;
 
-use folds::{check_folds, kfold, stratified_folds, stratified_ids, validation_range};
+use folds::{
+    check_folds, kfold, stratified_folds, stratified_ids, stratified_kfold, validation_range,
+};
 
 #[cfg(feature = "full")]
 mod catalog;
@@ -126,13 +128,4 @@ fn classes(x: &Matrix, y: &Labels) -> Result<Vec<usize>> {
 
 fn argmax(scores: ndarray::ArrayView1<f64>) -> usize {
     (1..scores.len()).fold(0, |best, j| if scores[j] > scores[best] { j } else { best })
-}
-
-fn folds(n: usize, count: usize) -> Result<Vec<(Vec<usize>, Vec<usize>)>> {
-    if count < 2 || count > n {
-        return Err("require 2 <= folds <= n_samples");
-    }
-    Ok((0..count)
-        .map(|f| (0..n).partition(|&i| i % count != f))
-        .collect())
 }

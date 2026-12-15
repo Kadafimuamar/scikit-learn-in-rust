@@ -33,6 +33,15 @@ pub(crate) fn kfold(n: usize, count: usize) -> Result<Vec<Fold>> {
         .collect())
 }
 
+/// Unshuffled `StratifiedKFold`. A class may have fewer members than folds
+/// as long as some class has at least `count`; scikit-learn only warns there.
+pub(crate) fn stratified_kfold(y: &Labels, count: usize) -> Result<Vec<Fold>> {
+    let ids = stratified_ids(y, count, None, false)?;
+    Ok((0..count)
+        .map(|f| (0..y.len()).partition(|&i| ids[i] != f))
+        .collect())
+}
+
 // Distribute the sorted class blocks round-robin, then take a contiguous
 // slice of each class in original row order. First appearance determines
 // the class order, so renaming a label never changes the split.
@@ -126,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn stratified_ids_match_scikit_learn_assignment() -> Result<()> {
+    fn stratified_kfold_matches_scikit_learn_assignment() -> Result<()> {
         // sklearn 1.10.0: test_folds from StratifiedKFold(k).split(X, y); all
         // but the third case warn that a class has fewer than k members.
         let cases = [
@@ -162,16 +171,25 @@ mod tests {
             ),
         ];
         for (y, count, expected) in cases {
-            assert_eq!(stratified_ids(&y, count, None, false)?.to_vec(), expected);
+            let folds = stratified_kfold(&y, count)?;
+            let mut ids = vec![usize::MAX; y.len()];
+            for (f, (train, test)) in folds.iter().enumerate() {
+                for &i in test {
+                    ids[i] = f;
+                }
+                let rest: Vec<_> = (0..y.len()).filter(|i| !test.contains(i)).collect();
+                assert_eq!(*train, rest);
+            }
+            assert_eq!(ids, expected);
         }
         // sklearn: n_splits=3 cannot be greater than the number of members in each class.
         assert_eq!(
-            stratified_ids(&array![0, 0, 1, 1, 2, 2], 3, None, false),
+            stratified_kfold(&array![0, 0, 1, 1, 2, 2], 3),
             Err("insufficient observations per class for stratification")
         );
         // sklearn: Cannot have number of splits n_splits=3 greater than the number of samples.
         assert_eq!(
-            stratified_ids(&array![0, 1], 3, None, false),
+            stratified_kfold(&array![0, 1], 3),
             Err("require 2 <= folds <= n_samples")
         );
         Ok(())

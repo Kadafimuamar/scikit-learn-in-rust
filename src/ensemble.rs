@@ -41,7 +41,10 @@ pub use crate::tree::{
         Forest, ForestOptions, OutOfBag, RandomForestClassifier, RandomForestRegressor,
     },
 };
-use crate::{Array1, Axis, Labels, Matrix, Result, Vector, check, classes, folds, supervised};
+use crate::{
+    Array1, Axis, Labels, Matrix, Result, Vector, check, classes, folds::Fold, kfold,
+    stratified_kfold, supervised,
+};
 pub use embedding::{FittedRandomTreesEmbedding, RandomTreesEmbedding};
 #[cfg(feature = "full")]
 pub use ferrolearn_tree as backend;
@@ -153,12 +156,17 @@ impl FittedVotingRegressor {
     }
 }
 
+/// Base predictions come from unshuffled `KFold(folds)`, like scikit-learn's
+/// integer `cv`.
 pub struct StackingRegressor {
     pub folds: usize,
     pub base: Vec<Trainer<f64>>,
     pub final_estimator: Trainer<f64>,
 }
 
+/// Base predictions come from unshuffled `StratifiedKFold(folds)`, like
+/// scikit-learn's integer `cv`. Hard predictions are one-hot encoded, where
+/// scikit-learn's `stack_method="predict"` passes one label column.
 pub struct StackingClassifier {
     pub folds: usize,
     pub base: Vec<Trainer<usize>>,
@@ -177,7 +185,7 @@ type Encoder<T> = Box<dyn Fn(&Array1<T>) -> Result<Matrix> + Send + Sync>;
 fn stack<T: Clone>(
     x: &Matrix,
     y: &Array1<T>,
-    n: usize,
+    splits: Vec<Fold>,
     base: &[Trainer<T>],
     meta: &Trainer<T>,
     encode: Encoder<T>,
@@ -186,7 +194,6 @@ fn stack<T: Clone>(
         return Err("empty ensemble");
     }
     let mut models = Vec::new();
-    let splits = folds(x.nrows(), n)?;
     let cols = encode(y)?.ncols();
     let mut z = Matrix::zeros((x.nrows(), cols * base.len()));
     for (j, train) in base.iter().enumerate() {
@@ -234,7 +241,7 @@ impl StackingRegressor {
         stack(
             x,
             y,
-            self.folds,
+            kfold(x.nrows(), self.folds)?,
             &self.base,
             &self.final_estimator,
             Box::new(|pred| Ok(pred.clone().insert_axis(Axis(1)))),
@@ -243,11 +250,8 @@ impl StackingRegressor {
 }
 
 impl StackingClassifier {
-    /// One-hot encode hard predictions. Interleave each class for stratified folds.
     pub fn fit(&self, x: &Matrix, y: &Labels) -> Result<Stack<usize>> {
         let labels = classes(x, y)?;
-        let mut order: Vec<_> = (0..y.len()).collect();
-        order.sort_by_key(|&i| y[i]);
         let encode = move |pred: &Labels| {
             let mut block = Matrix::zeros((pred.len(), labels.len()));
             for (i, v) in pred.iter().enumerate() {
@@ -259,9 +263,9 @@ impl StackingClassifier {
             Ok(block)
         };
         stack(
-            &x.select(Axis(0), &order),
-            &y.select(Axis(0), &order),
-            self.folds,
+            x,
+            y,
+            stratified_kfold(y, self.folds)?,
             &self.base,
             &self.final_estimator,
             Box::new(encode),

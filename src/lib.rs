@@ -52,6 +52,7 @@ pub mod naive_bayes;
 pub mod neighbors;
 pub mod neural_network;
 mod parallel;
+mod patience;
 pub mod pipeline;
 pub mod preprocessing;
 pub mod random_projection;

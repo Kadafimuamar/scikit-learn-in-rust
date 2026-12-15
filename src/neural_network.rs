@@ -1,7 +1,10 @@
 //! Dense multilayer perceptrons trained with deterministic minibatch SGD.
 //!
 //! See `docs/mlp.md` for options, continuation semantics and an example.
-use crate::{Array1, Labels, Matrix, Result, Vector, check, classes, mt19937::Mt19937, supervised};
+use crate::{
+    Array1, Labels, Matrix, Result, Vector, check, classes, mt19937::Mt19937, patience::Patience,
+    supervised,
+};
 use ndarray::{ArrayView2, Axis};
 
 pub mod rbm;
@@ -89,8 +92,7 @@ struct Network {
     rng: Mt19937,
     options: MlpOptions,
     loss_curve: Vec<f64>,
-    best_loss: f64,
-    no_change: usize,
+    patience: Option<Patience>,
 }
 
 impl Network {
@@ -119,8 +121,7 @@ impl Network {
             rng,
             options: options.clone(),
             loss_curve: Vec::new(),
-            best_loss: f64::INFINITY,
-            no_change: 0,
+            patience: options.tol.map(Patience::new),
         }
     }
 
@@ -267,18 +268,10 @@ impl Network {
                 return Err("non-finite MLP loss during training");
             }
             self.loss_curve.push(loss);
-            if let Some(tol) = self.options.tol {
-                // As in scikit-learn, a loss exactly `tol` below the best counts
-                // as an improvement, so a flat loss with `tol=0` resets the count.
-                if loss > self.best_loss - tol {
-                    self.no_change += 1;
-                } else {
-                    self.no_change = 0;
-                }
-                self.best_loss = self.best_loss.min(loss);
-                if self.no_change >= self.options.n_iter_no_change {
-                    break;
-                }
+            if let Some(patience) = &mut self.patience
+                && patience.observe(loss) >= self.options.n_iter_no_change
+            {
+                break;
             }
         }
         Ok(())

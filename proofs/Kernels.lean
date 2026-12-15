@@ -274,23 +274,40 @@ theorem gp_factor_energy (idx : List Nat) (L : Nat → Nat → Int) (a v y : Nat
   have square (x : Int) : x^2 = x*x := by grind
   simpa [forward, backward, zeros, square] using h
 
--- At one site, n independent readings with unit noise give K + I = J + I
--- (J is all ones). Each row of the solve with query covariance k says
--- wᵢ + sum w = k. Clear the denominator in the posterior variance.
-theorem gp_repeat_variance (ws : List Int) (prior k : Int)
-    (solve : ∀ w ∈ ws, w + ws.sum = k) :
-    (ws.length + 1 : Int) * (prior - k * ws.sum) =
-      (ws.length + 1 : Int) * prior - ws.length * k^2 := by
-  have uniform (xs : List Int) (v : Int) (h : ∀ w ∈ xs, w = v) :
-      xs.sum = xs.length * v := by
+-- At one site J is all ones. Sum the rows of (d I + J) w = k 𝟙.
+-- Integer inputs can represent a scaled right-hand side and solution.
+private theorem gp_repeat_solve (ws : List Int) (d k : Int)
+    (solve : ∀ w ∈ ws, d*w + ws.sum = k) :
+    (ws.length + d : Int) * ws.sum = ws.length * k := by
+  have sum (xs : List Int) (h : ∀ w ∈ xs, d*w + ws.sum = k) :
+      d * xs.sum = xs.length * (k - ws.sum) := by
     induction xs with
     | nil => simp
     | cons w xs ih =>
       simp only [List.forall_mem_cons] at h
-      simp only [List.sum_cons, List.length_cons, Int.natCast_add, Int.natCast_one, ih h.2]
+      simp only [List.sum_cons, List.length_cons, Int.natCast_add, Int.natCast_one]
+      have := ih h.2
       grind
-  have sum := uniform ws (k - ws.sum) (by intro w hw; have := solve w hw; omega)
+  have := sum ws solve
+  grind
+
+-- Independent readings with unit noise give d = 1. Clear the
+-- denominator in the posterior variance.
+theorem gp_repeat_variance (ws : List Int) (prior k : Int)
+    (solve : ∀ w ∈ ws, w + ws.sum = k) :
+    (ws.length + 1 : Int) * (prior - k * ws.sum) =
+      (ws.length + 1 : Int) * prior - ws.length * k^2 := by
+  have sum := gp_repeat_solve ws 1 k (by simpa using solve)
   have := congrArg (fun a => k * a) sum
+  grind
+
+-- Equally many positive and negative labels at one site give mode zero,
+-- so W = I/4. For a unit prior the Laplace variance is 4/(n+4).
+-- Scale the solve and the variance by `scale` to avoid fractions.
+theorem laplace_balanced_variance (ws : List Int) (scale : Int)
+    (solve : ∀ w ∈ ws, 4*w + ws.sum = scale) :
+    (ws.length + 4 : Int) * (scale - ws.sum) = 4 * scale := by
+  have := gp_repeat_solve ws 4 scale solve
   grind
 
 -- For training covariance L Lᵀ and cross covariance k, let v solve

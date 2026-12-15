@@ -2,7 +2,7 @@
 //! Held-out checks against scikit-learn via the benchmark interpreter.
 
 use numpy::{
-    IntoPyArray, PyReadonlyArray1, PyReadonlyArray2,
+    IntoPyArray, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3,
     ndarray::{ArrayView, Dimension},
 };
 use pyo3::{prelude::*, types::PyDict};
@@ -127,6 +127,68 @@ fn multiclass_one_vs_rest() -> PyResult<()> {
 
 #[test]
 #[ignore]
+fn balanced_repeats_check_the_laplace_factor() -> PyResult<()> {
+    // At the mode, every observation has curvature 1/4. The system is
+    // I + 1/4 J, so the variance is 4/(4+n) at the training site.
+    Python::initialize();
+    Python::attach(|py| {
+        let gp = py.import("sklearn.gaussian_process")?;
+        let np = py.import("numpy")?;
+        let la = py.import("scipy.linalg")?;
+        let options = PyDict::new(py);
+        options.set_item("lower", true)?;
+        for n in [24, 72, 256] {
+            let x = Matrix::zeros((n, 1));
+            let y = Labels::from_shape_fn(n, |i| i % 2);
+            let q = array![[0.], [1.]];
+            let fit = GaussianProcessClassifier::default().fit(&x, &y).unwrap();
+            let (mean, var) = fit.latent_mean_and_variance(&q).unwrap();
+            let exact = 4. / (4. + n as f64);
+            assert!(mean.iter().all(|m| m.abs() < 1e-12));
+            assert!((var[[0, 0]] - exact).abs() < 1e-12);
+            assert!((var[[1, 0]] - (1. - (1. - exact) * (-1_f64).exp())).abs() < 1e-12);
+
+            let model = gp.getattr("GaussianProcessClassifier")?.call0()?;
+            model.call_method1("fit", (x.into_pyarray(py), y.into_pyarray(py)))?;
+            let (m, raw): (PyReadonlyArray1<'_, f64>, PyReadonlyArray1<'_, f64>) = model
+                .call_method1("latent_mean_and_variance", (q.into_pyarray(py),))?
+                .extract()?;
+            close(mean.column(0), m.as_array(), 1e-12);
+            let factor = model.getattr("base_estimator_")?.getattr("L_")?;
+            let upper = np.call_method1("triu", (&factor, 1))?;
+            let count: usize = np.call_method1("count_nonzero", (upper,))?.extract()?;
+            if count == 0 {
+                close(var.column(0), raw.as_array(), 1e-12);
+            } else {
+                // Some SciPy builds leave workspace above the diagonal (#192).
+                // Validate the lower triangle and solve against it independently,
+                // without replacing the reference model's stored factor.
+                let lower: PyReadonlyArray2<'_, f64> =
+                    np.call_method1("tril", (&factor,))?.extract()?;
+                let l = lower.as_array();
+                close(l.dot(&l.t()).view(), (Matrix::eye(n) + 0.25).view(), 1e-12);
+                let rhs = Vector::from_elem(n, 0.5).into_pyarray(py);
+                let v: PyReadonlyArray1<'_, f64> = la
+                    .call_method("solve_triangular", (&factor, rhs), Some(&options))?
+                    .extract()?;
+                let v = v.as_array();
+                let reduction = v.dot(&v);
+                for (row, k2) in [1., (-1_f64).exp()].into_iter().enumerate() {
+                    assert!((var[[row, 0]] - (1. - k2 * reduction)).abs() < 1e-12);
+                }
+            }
+            eprintln!(
+                "n={n} nonzero_upper={count} raw={:.9} Rust={:.9} exact={exact:.9}",
+                raw.as_array()[0],
+                var[[0, 0]]
+            );
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore]
 fn normalized_regression_with_ard_and_white_noise() -> PyResult<()> {
     let (x, query) = features();
     let y = array![4.1, 4.7, 4.3, 5.8, 6.2, 5.1, 3.8, 3.4, 4.2];
@@ -199,10 +261,17 @@ fn shared_factor_multi_target_posterior() -> PyResult<()> {
         assert!((fit.log_marginal_likelihood - value).abs() < 1e-9);
         assert!((lml - value).abs() < 1e-9);
         close(Vector::from(gradient).view(), grad.as_array(), 1e-8);
+        let (joint_mean, joint_cov) = fit.predict_cov_targets(&query).unwrap();
+        let query = query.into_pyarray(py);
+        let (m, cov): (PyReadonlyArray2<'_, f64>, PyReadonlyArray3<'_, f64>) = reference
+            .call_method1("predict", (&query, false, true))?
+            .extract()?;
+        close(joint_mean.view(), m.as_array(), 1e-10);
+        close(joint_cov.view(), cov.as_array(), 1e-10);
         let kwargs = PyDict::new(py);
         kwargs.set_item("return_std", true)?;
         let (m, s): (PyReadonlyArray2<'_, f64>, PyReadonlyArray2<'_, f64>) = reference
-            .call_method("predict", (query.into_pyarray(py),), Some(&kwargs))?
+            .call_method("predict", (query,), Some(&kwargs))?
             .extract()?;
         close(mean.view(), m.as_array(), 1e-10);
         close(std.view(), s.as_array(), 1e-10);

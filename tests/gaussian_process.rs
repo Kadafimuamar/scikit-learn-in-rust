@@ -410,6 +410,51 @@ fn two_targets_share_one_kernel() -> Result<()> {
 }
 
 #[test]
+fn each_covariance_uses_its_targets_original_units() -> Result<()> {
+    let x = array![[0.], [0.5], [1.], [1.5]];
+    let q = array![[-1.], [0.], [0.75]];
+    let y = array![[1., 2., 3.], [-1., 8., 3.], [1., 2., 3.], [-1., 8., 3.]];
+    let noise = array![0.4, 0.3, 0.2, 0.1];
+    let kernel = Kernel::rbf(0.5) + Kernel::white(0.125);
+    let config = GaussianProcessRegressor {
+        kernel: Some(kernel.clone()),
+        normalize_y: true,
+        optimize: false,
+        ..Default::default()
+    };
+    let fit = config.fit_targets(&x, &y, Some(&noise))?;
+    let mut gram = kernel.covariance(&x)?;
+    assert_eq!(gram.diag(), kernel.prior_variance(&x)?);
+    assert_eq!(kernel.matrix(&x, &x)?.diag(), Vector::ones(x.nrows()));
+    gram.diag_mut().scaled_add(1., &noise);
+    let l = fit.cholesky_factor();
+    assert!(l[[0, 1]] == 0. && l[[1, 0]] > 0.);
+    assert!((l.dot(&l.t()) - &gram).iter().all(|e| e.abs() < 1e-12));
+    assert_eq!(fit.training_inputs(), &x);
+    assert!(
+        (gram.dot(&fit.alpha) - fit.training_targets())
+            .iter()
+            .all(|e| e.abs() < 1e-12)
+    );
+    let (mean, cov) = fit.predict_cov_targets(&q)?;
+    let (same, std) = fit.predict_std_targets(&q)?;
+    assert_eq!(mean, same);
+    assert_eq!(cov.dim(), (3, 3, 3));
+    for ((i, j, t), &v) in cov.indexed_iter() {
+        assert!((v - cov[[i, j, 0]] * [1., 9., 1.][t]).abs() < 1e-12);
+        if i == j {
+            assert!((v - std[[i, t]].powi(2)).abs() < 1e-12);
+        }
+    }
+    let theta = [0., -1.];
+    assert_eq!(
+        fit.log_marginal_likelihood_value_at(&theta)?,
+        fit.log_marginal_likelihood_at(&theta)?.0
+    );
+    Ok(())
+}
+
+#[test]
 fn invalid_kernels_and_inputs_are_rejected() -> Result<()> {
     let x = array![[0.], [0.], [1.]];
     let y = array![1., 1., 0.];

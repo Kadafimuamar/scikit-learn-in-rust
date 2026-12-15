@@ -5,7 +5,8 @@
 //! initial kernel and from seeded restarts drawn uniformly within the bounds.
 //! Starts whose training kernel is not positive definite are skipped.
 use crate::{Axis, Matrix, Result, Vector, check, mt19937::Mt19937};
-use nalgebra::{DMatrix, DMatrixViewMut};
+use nalgebra::DMatrix;
+use ndarray::ArrayView2;
 use std::ops::{Add, Mul};
 
 #[cfg(feature = "full")]
@@ -13,6 +14,7 @@ pub use ferrolearn_kernel as backend;
 
 mod classifier;
 mod posterior;
+mod prediction;
 pub use classifier::{
     FittedGaussianProcessClassifier, GaussianProcessClassifier, LaplaceDiagnostics,
 };
@@ -248,11 +250,25 @@ impl Kernel {
 
     /// Cross covariance between the rows of `x` and `y`.
     pub fn matrix(&self, x: &Matrix, y: &Matrix) -> Result<Matrix> {
-        if x.ncols() != y.ncols() {
-            return Err("expected matching feature counts");
-        }
+        check(x, x.ncols())?;
+        check(y, x.ncols())?;
         self.validate(x.ncols())?;
         Ok(self.cross(x, y))
+    }
+
+    /// Joint prior covariance. Unlike `matrix(x, x)`, this includes any
+    /// white-noise term on the diagonal. Training `alpha` is separate.
+    pub fn covariance(&self, x: &Matrix) -> Result<Matrix> {
+        check(x, x.ncols())?;
+        self.validate(x.ncols())?;
+        Ok(self.gram(x, false).0)
+    }
+
+    /// Checked prior variances without constructing a square matrix.
+    pub fn prior_variance(&self, x: &Matrix) -> Result<Vector> {
+        check(x, x.ncols())?;
+        self.validate(x.ncols())?;
+        Ok(self.diag(x))
     }
 
     fn cross(&self, x: &Matrix, y: &Matrix) -> Matrix {
@@ -517,82 +533,42 @@ impl GaussianProcessRegressor {
 }
 
 impl GaussianProcessFit {
+    /// Training features in the original row order.
+    pub fn training_inputs(&self) -> &Matrix {
+        &self.x_train
+    }
+
+    /// Targets used in the solve, standardized if `normalize_y` was enabled.
+    pub fn training_targets(&self) -> &Matrix {
+        &self.y_train
+    }
+
+    /// Borrow the lower triangular factor without copying its square buffer.
+    pub fn cholesky_factor(&self) -> ArrayView2<'_, f64> {
+        ArrayView2::from_shape(self.chol_l.shape(), self.chol_l.as_slice())
+            .expect("square, column-major training factor")
+            .reversed_axes()
+    }
+
+    /// Evaluate just the likelihood, avoiding the inverse and kernel derivatives.
+    pub fn log_marginal_likelihood_value_at(&self, theta: &[f64]) -> Result<f64> {
+        self.likelihood_at(theta, None)
+    }
+
     /// Log marginal likelihood and its gradient at other log hyperparameters
     /// of the fitted kernel, on the stored (normalized) training targets.
     pub fn log_marginal_likelihood_at(&self, theta: &[f64]) -> Result<(f64, Vec<f64>)> {
-        let kernel = self.kernel.with_theta(theta)?;
         let mut g = vec![0.; theta.len()];
-        let value = Posterior::evaluate(
-            kernel,
-            &self.x_train,
-            &self.y_train,
-            &self.noise,
-            Some(&mut g),
-        )
-        .map_or(f64::NEG_INFINITY, |p| p.likelihood);
+        let value = self.likelihood_at(theta, Some(&mut g))?;
         Ok((value, g))
     }
 
-    // Each row of the cross covariance is already one contiguous column
-    // of the transposed right-hand side. Overwrite it with L⁻¹ k.
-    fn solve_lower(&self, mut cross: Matrix) -> Result<Matrix> {
-        let (queries, n) = cross.dim();
-        let mut rhs = DMatrixViewMut::from_slice(
-            cross.as_slice_mut().expect("packed kernel rows"),
-            n,
-            queries,
-        );
-        if !self.chol_l.solve_lower_triangular_mut(&mut rhs) {
-            return Err("singular training factor");
-        }
-        Ok(cross)
-    }
-
-    fn cross(&self, x: &Matrix) -> Result<Matrix> {
-        check(x, self.x_train.ncols())?;
-        Ok(self.kernel.cross(x, &self.x_train))
-    }
-
-    /// Predictive means, one column per target.
-    pub fn predict_targets(&self, x: &Matrix) -> Result<Matrix> {
-        Ok(self.cross(x)?.dot(&self.alpha) * &self.y_std + &self.y_mean)
-    }
-    pub fn predict(&self, x: &Matrix) -> Result<Vector> {
-        if self.alpha.ncols() != 1 {
-            return Err("use predict_targets for multi-output regression");
-        }
-        Ok(self.predict_targets(x)?.remove_axis(Axis(1)))
-    }
-    /// Predictive means and standard deviations, one column per target.
-    pub fn predict_std_targets(&self, x: &Matrix) -> Result<(Matrix, Matrix)> {
-        let k_trans = self.cross(x)?;
-        let mean = k_trans.dot(&self.alpha) * &self.y_std + &self.y_mean;
-        let v = self.solve_lower(k_trans)?;
-        let prior = self.kernel.diag(x);
-        let var = Vector::from_shape_fn(x.nrows(), |i| {
-            (prior[i] - v.row(i).iter().map(|e| e * e).sum::<f64>()).max(0.)
-        });
-        let std =
-            Matrix::from_shape_fn(mean.dim(), |(i, j)| (var[i] * self.y_std[j].powi(2)).sqrt());
-        Ok((mean, std))
-    }
-    pub fn predict_std(&self, x: &Matrix) -> Result<(Vector, Vector)> {
-        if self.alpha.ncols() != 1 {
-            return Err("use predict_std_targets for multi-output regression");
-        }
-        let (mean, std) = self.predict_std_targets(x)?;
-        Ok((mean.remove_axis(Axis(1)), std.remove_axis(Axis(1))))
-    }
-    /// Predictive mean and joint covariance of a single target.
-    pub fn predict_cov(&self, x: &Matrix) -> Result<(Vector, Matrix)> {
-        if self.alpha.ncols() != 1 {
-            return Err("predict_cov supports a single target");
-        }
-        let k_trans = self.cross(x)?;
-        let mean = (k_trans.dot(&self.alpha) * &self.y_std + &self.y_mean).remove_axis(Axis(1));
-        let v = self.solve_lower(k_trans)?;
-        let (prior, _) = self.kernel.gram(x, false);
-        Ok((mean, (prior - v.dot(&v.t())) * self.y_std[0].powi(2)))
+    fn likelihood_at(&self, theta: &[f64], gradient: Option<&mut [f64]>) -> Result<f64> {
+        let kernel = self.kernel.with_theta(theta)?;
+        Ok(
+            Posterior::evaluate(kernel, &self.x_train, &self.y_train, &self.noise, gradient)
+                .map_or(f64::NEG_INFINITY, |p| p.likelihood),
+        )
     }
 }
 

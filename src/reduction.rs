@@ -1,8 +1,17 @@
-//! NumPy-compatible sums along the fast axis of a dense array.
+//! Compensation for scalar sums and NumPy-compatible fast-axis reductions.
 //! StandardTargetScaler and the fast-axis path of VarianceThreshold
 //! need the same addition order for a packed or strided logical column.
 use ndarray::ArrayView1;
 use std::array;
+
+/// Neumaier's correction for a rounded `sum = a + b` (also for `a + (-b)`).
+pub(crate) fn roundoff(a: f64, b: f64, sum: f64) -> f64 {
+    if a.abs() >= b.abs() {
+        (a - sum) + b
+    } else {
+        (b - sum) + a
+    }
+}
 
 fn add<const N: usize>(a: [f64; N], b: [f64; N]) -> [f64; N] {
     array::from_fn(|i| a[i] + b[i])

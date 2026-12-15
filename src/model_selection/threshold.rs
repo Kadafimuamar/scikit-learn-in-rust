@@ -1,4 +1,4 @@
-use super::{CandidateResult, Direction, Split, cross_fit};
+use super::{CandidateResult, Direction, Split, best_candidate, cross_fit};
 use crate::{Labels, Matrix, Result, Vector, check, classes};
 
 /// Binary classification with an inclusive cutoff. Defaults to 0.5 and the
@@ -156,38 +156,18 @@ impl TunedThresholdClassifierCV {
         let mut candidates: Vec<_> = self
             .thresholds
             .iter()
-            .map(|_| CandidateResult {
-                fold_scores: Vec::with_capacity(self.splits.len()),
-                mean_score: 0.,
-            })
+            .map(|_| CandidateResult::new(self.splits.len()))
             .collect();
         cross_fit(x, y, &self.splits, 2, &fit, |model, test, actual, _| {
             let scores = response(&model, test)?;
             validate_scores(&scores, test.nrows())?;
             for (&threshold, candidate) in self.thresholds.iter().zip(&mut candidates) {
-                let value = score(actual, &classify(&scores, threshold, labels))?;
-                if !value.is_finite() {
-                    return Err("scorer must return a finite value");
-                }
-                candidate.fold_scores.push(value);
-                candidate.mean_score += value / self.splits.len() as f64;
+                let predicted = classify(&scores, threshold, labels);
+                candidate.record(score(actual, &predicted)?)?;
             }
             Ok(())
         })?;
-        let mut best_index = 0;
-        for (i, candidate) in candidates.iter().enumerate() {
-            let mean = candidate.mean_score;
-            if !mean.is_finite() {
-                return Err("mean score must be finite");
-            }
-            let best = candidates[best_index].mean_score;
-            if match self.direction {
-                Direction::Minimize => mean < best,
-                Direction::Maximize => mean > best,
-            } {
-                best_index = i;
-            }
-        }
+        let best_index = best_candidate(&mut candidates, self.direction)?;
         Ok(TunedThresholdResult {
             candidates,
             best_index,

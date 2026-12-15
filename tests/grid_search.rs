@@ -4,8 +4,8 @@ use sklearn_rust::{
     impute::Strategy,
     linear_model::Ridge,
     model_selection::{
-        Direction, GridSearchCV, SelectRows, Split, group_k_fold, stratified_k_fold,
-        time_series_split,
+        Direction, GridSearchCV, SelectRows, Split, TunedThresholdClassifierCV, group_k_fold,
+        stratified_k_fold, time_series_split,
     },
     pipeline::Pipeline,
 };
@@ -56,6 +56,122 @@ fn scores_selection_ties_and_refit() {
         .fit(&x, &y, fit, predict, mse)
         .unwrap();
     assert_eq!(max.best_index, 1);
+}
+
+const ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
+fn leave_one_out(order: &[usize]) -> Vec<Split> {
+    order
+        .iter()
+        .map(|&i| Split {
+            train: (0..order.len()).filter(|&j| i != j).collect(),
+            test: vec![i],
+        })
+        .collect()
+}
+
+#[test]
+fn cancellation_cannot_flip_the_refit_when_folds_move() {
+    let x = array![0usize, 1, 2];
+    let y = array![0., 0., 0.];
+    let scores = [1e16, 1., -1e16];
+    for order in ORDERS {
+        for (direction, winner) in [(Direction::Maximize, 1), (Direction::Minimize, 0)] {
+            let grid = GridSearchCV::new(
+                vec![scores, [0.4; 3], [0.4; 3]],
+                direction,
+                leave_one_out(&order),
+            );
+            let result = grid
+                .fit(
+                    &x,
+                    &y,
+                    |c, train, _| Ok((*c, train.len())),
+                    |(c, _), test| Ok(c[test[0]]),
+                    |_, score| Ok(*score),
+                )
+                .unwrap();
+            assert_eq!(result.best_index, winner);
+            assert_eq!(result.best_estimator, (grid.candidates[winner], 3));
+            assert_eq!(result.candidates[0].fold_scores, order.map(|i| scores[i]));
+            assert_eq!(result.candidates[0].mean_score, 1. / 3.);
+            assert_eq!(result.candidates[1].mean_score, 0.4);
+        }
+    }
+}
+
+#[test]
+fn cutoff_search_uses_the_same_fold_mean() {
+    // The three validation pairs have 0, 1 and 2 positives respectively.
+    // A constant response lets the scorer distinguish the two decision rules.
+    let x = Array2::from_elem((6, 1), 0.5);
+    let y = array![0, 0, 0, 1, 1, 1];
+    let scores = [1e16, 1., -1e16];
+    for order in ORDERS {
+        let splits = order
+            .iter()
+            .map(|&i| Split {
+                train: (0..6).filter(|&j| j / 2 != i).collect(),
+                test: vec![2 * i, 2 * i + 1],
+            })
+            .collect();
+        let search = TunedThresholdClassifierCV::new(vec![0.25, 0.75], Direction::Maximize, splits);
+        let result = search
+            .fit(
+                &x,
+                &y,
+                |train, _| Ok(train.nrows()),
+                |_, test| Ok(test.column(0).to_owned()),
+                |truth, pred| {
+                    Ok(if pred[0] == 1 {
+                        scores[truth.sum()]
+                    } else {
+                        0.4
+                    })
+                },
+            )
+            .unwrap();
+        assert_eq!(result.best_threshold(), 0.75);
+        assert_eq!(result.best_estimator.estimator, 6);
+        assert_eq!(result.candidates[0].fold_scores, order.map(|i| scores[i]));
+        assert_eq!(result.candidates[0].mean_score, 1. / 3.);
+    }
+}
+
+#[test]
+fn finite_scores_can_have_an_unrepresentable_sum() {
+    let x = array![0usize, 1, 2, 3, 4];
+    let y = Vector::zeros(5);
+    let run = |scores: [f64; 5]| {
+        GridSearchCV::new(
+            vec![scores],
+            Direction::Maximize,
+            leave_one_out(&[0, 1, 2, 3, 4]),
+        )
+        .fit(
+            &x,
+            &y,
+            |c, _, _| Ok(*c),
+            |c, test| Ok(c[test[0]]),
+            |_, score| Ok(*score),
+        )
+        .map(|r| r.candidates[0].mean_score)
+    };
+    for value in [f64::MAX, -f64::MAX, f64::from_bits(1)] {
+        assert_eq!(run([value; 5]), Ok(value));
+    }
+    let m = f64::MAX;
+    assert_eq!(run([m, m, -m, -m, 1.]), Ok(0.2));
+    for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(run([0., 0., invalid, 0., 0.]).is_err());
+    }
 }
 
 #[test]

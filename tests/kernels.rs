@@ -57,6 +57,15 @@ fn zero_weight_removes_a_landmark_and_precomputed_predictions_agree() -> Result<
 }
 
 #[test]
+fn kernel_ridge_rejects_weights_without_positive_mass() {
+    // scikit-learn 1.10 raises instead of fitting all-zero dual coefficients.
+    let x = array![[0.], [1.], [3.]];
+    let y = array![[1.], [2.], [-1.]];
+    let fit = KernelRidge::new(0.2).fit_targets(&x, &y, Some(&array![0., 0., 0.]), None);
+    assert_eq!(fit.err(), Some("sample weights must have positive mass"));
+}
+
+#[test]
 fn all_landmarks_reconstruct_the_rbf_kernel() -> Result<()> {
     let x = array![[0., 1.], [1., 0.], [3., 2.], [4., 0.]];
     let kernel = Kernel::Rbf(0.4);

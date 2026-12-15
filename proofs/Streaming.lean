@@ -616,6 +616,18 @@ theorem mlp_shuffle_resume {α : Type} (rows : List α)
     have rest := ih (f rows) (fun g hg => valid g (by simp [hg]))
     exact rest.trans (valid f (by simp) rows)
 
+-- Corrupting one visible bit changes each hidden logit by one scaled
+-- column entry. All other visible terms and the hidden bias cancel.
+theorem rbm_flip_logit (rest bias x w : Int) :
+    rest + (1-x)*w + bias = (rest + x*w + bias) + (1-2*x)*w := by
+  grind
+
+-- With momentum a/b the extra displacement in a Nesterov step due
+-- to retaining the previous velocity v is (a/b)^2 v. Multiply by b².
+theorem mlp_nesterov_restart (a b v step : Int) :
+    (a*(a*v-b*step)-b*b*step) - (a*(-b*step)-b*b*step) = a*a*v := by
+  grind
+
 -- A sorted class list has exactly one slot for the observed label.
 -- Read its score directly and subtract one unit only at that slot.
 -- Scores may be clipped log probabilities; the delta uses raw p.

@@ -1,6 +1,5 @@
 //! Seeded validation membership and row order, before weighting or binning.
-use super::Target;
-use crate::{Result, mt19937::Mt19937};
+use crate::{Labels, Result, mt19937::Mt19937};
 
 // Allocate the largest fractional remainders first, shuffling equal
 // remainders in class order. This is the stratified shuffle split's
@@ -30,19 +29,20 @@ fn quotas(counts: &[usize], draws: usize, rng: &mut Mt19937) -> Vec<usize> {
     sizes
 }
 
-pub(super) fn split(
+/// Split encoded labels, or shuffle without stratifying when `None`.
+/// Borrow the stream: some callers initialize parameters before splitting.
+pub(crate) fn split(
     train: &mut Vec<usize>,
-    y: Target<'_>,
+    classes: Option<(&Labels, usize)>,
     fraction: f64,
-    seed: u32,
+    rng: &mut Mt19937,
 ) -> Result<Vec<usize>> {
-    let mut rng = Mt19937::new(seed);
     let n = train.len();
     let count = (fraction * n as f64).ceil() as usize;
     if count >= n {
         return Err("validation split leaves no training rows");
     }
-    let Target::Classes(labels, k) = y else {
+    let Some((labels, k)) = classes else {
         rng.shuffle(train);
         return Ok(train.drain(..count).collect());
     };
@@ -57,13 +57,13 @@ pub(super) fn split(
     if counts.contains(&1) {
         return Err("stratified holdout requires two samples per class");
     }
-    let take = quotas(&counts, n - count, &mut rng);
+    let take = quotas(&counts, n - count, rng);
     for (c, used) in counts.iter_mut().zip(&take) {
         *c -= used;
     }
     // Even when all remaining rows are held out, rounding in the second
     // quota pass can consume tie draws before the class permutations.
-    let held_sizes = quotas(&counts, count, &mut rng);
+    let held_sizes = quotas(&counts, count, rng);
     let mut held = Vec::with_capacity(count);
     for (j, mut group) in groups.into_iter().enumerate() {
         rng.shuffle(&mut group);

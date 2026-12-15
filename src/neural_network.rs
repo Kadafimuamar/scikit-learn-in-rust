@@ -1,17 +1,25 @@
-//! Dense multilayer perceptrons trained with deterministic minibatch SGD.
+//! Dense and sparse multilayer perceptrons with seeded minibatch training.
 //!
 //! See `docs/mlp.md` for options, continuation semantics and an example.
 use crate::{
-    Array1, Labels, Matrix, Result, Vector, check, check_shape, classes, finite_matrix,
-    mt19937::Mt19937, patience::Patience, supervised,
+    Array1, Axis, Labels, Matrix, Result, Vector,
+    csr::Features,
+    finite_matrix,
+    mt19937::Mt19937,
+    patience::Patience,
+    sample_weight::{self, Rules},
 };
-use ndarray::{ArrayView2, Axis};
+use batch::Batch;
+use optimizer::Optimizer;
 use std::borrow::Cow;
 
+mod batch;
+mod optimizer;
 pub mod rbm;
 /// The original FerroLearn neural-network backend.
 #[cfg(feature = "full")]
 pub use ferrolearn_neural as backend;
+pub use optimizer::{MlpSchedule, MlpSolver, MlpTraining};
 pub use rbm::{RbmFit, RbmOptions};
 
 /// Bernoulli restricted Boltzmann machine; see [`rbm`] for inputs and limits.
@@ -94,18 +102,58 @@ enum Targets<'a> {
 }
 
 impl Targets<'_> {
+    fn validate(self, n: usize, weights: Option<&Vector>) -> Result<()> {
+        match self {
+            Self::Regression(y) if y.len() != n || y.iter().any(|v| !v.is_finite()) => {
+                return Err("expected one finite target per sample");
+            }
+            Self::Classes(y) if y.len() != n => return Err("expected one label per sample"),
+            _ => {}
+        }
+        sample_weight::check(
+            weights,
+            n,
+            Rules {
+                negative: true,
+                ..Rules::FINITE_MASS
+            },
+        )?;
+        Ok(())
+    }
+
     // Visit targets in the same order as the input batch. Reuse the
     // output buffer for the unscaled gradient of the final layer.
-    fn loss_and_delta(self, output: &mut Matrix, rows: impl Iterator<Item = usize>) -> f64 {
-        let n = output.nrows() as f64;
+    fn loss_and_delta(
+        self,
+        output: &mut Matrix,
+        rows: impl Iterator<Item = usize>,
+        weights: Option<&Vector>,
+        n: f64,
+    ) -> f64 {
+        let weight = |i| weights.map_or(1., |w| w[i]);
         match self {
             Self::Regression(y) => {
                 let mut squared = 0.;
                 for (value, i) in output.column_mut(0).iter_mut().zip(rows) {
                     *value -= y[i];
-                    squared += value.powi(2);
+                    squared += weight(i) * value.powi(2);
+                    *value *= weight(i);
                 }
                 0.5 * (squared / n)
+            }
+            Self::Classes(indices) if output.ncols() == 1 => {
+                let mut loss = 0.;
+                for (p, i) in output.column_mut(0).iter_mut().zip(rows) {
+                    let clipped = p.clamp(f64::EPSILON, 1. - f64::EPSILON);
+                    let correct = if indices[i] == 1 {
+                        clipped
+                    } else {
+                        1. - clipped
+                    };
+                    loss -= weight(i) * correct.ln();
+                    *p = (*p - indices[i] as f64) * weight(i);
+                }
+                loss / n
             }
             Self::Classes(indices) => {
                 let mut log_likelihood = 0.;
@@ -113,8 +161,11 @@ impl Targets<'_> {
                     // Only the observed class contributes to cross-entropy
                     // and only that entry changes in p − one_hot(y).
                     let p = &mut row[indices[i]];
-                    log_likelihood += p.clamp(f64::EPSILON, 1. - f64::EPSILON).ln();
+                    log_likelihood += weight(i) * p.clamp(f64::EPSILON, 1. - f64::EPSILON).ln();
                     *p -= 1.;
+                    if let Some(w) = weights {
+                        row *= w[i];
+                    }
                 }
                 -log_likelihood / n
             }
@@ -132,15 +183,19 @@ struct Network {
     options: MlpOptions,
     loss_curve: Vec<f64>,
     patience: Option<Patience>,
+    training: MlpTraining,
+    optimizer: Optimizer,
+    samples: usize,
+    validation_scores: Vec<f64>,
 }
 
 impl Network {
-    fn new(inputs: usize, outputs: usize, options: &MlpOptions) -> Self {
+    fn new(inputs: usize, outputs: usize, options: &MlpOptions, training: MlpTraining) -> Self {
         let mut rng = Mt19937::new(options.seed);
         let mut widths = vec![inputs];
         widths.extend(&options.hidden_layer_sizes);
         widths.push(outputs);
-        let layers = widths
+        let layers: Vec<_> = widths
             .windows(2)
             .map(|w| {
                 let factor = if options.activation == Activation::Logistic {
@@ -156,6 +211,10 @@ impl Network {
             })
             .collect();
         Self {
+            optimizer: Optimizer::new(training.solver, options.learning_rate, &layers),
+            training,
+            samples: 0,
+            validation_scores: Vec::new(),
             layers,
             rng,
             order: Vec::new(),
@@ -166,7 +225,7 @@ impl Network {
     }
 
     // The input is borrowed: only the layer outputs are needed by backprop.
-    fn forward(&self, x: ArrayView2<'_, f64>, softmax: bool) -> Vec<Matrix> {
+    fn forward(&self, x: Batch<'_>, classification: bool, cache: bool) -> Vec<Matrix> {
         let mut activations: Vec<Matrix> = Vec::with_capacity(self.layers.len());
         for (i, layer) in self.layers.iter().enumerate() {
             let mut z = match activations.last() {
@@ -176,13 +235,18 @@ impl Network {
             z += &layer.biases;
             if i + 1 < self.layers.len() {
                 z.mapv_inplace(|v| activate(v, self.options.activation));
-            } else if softmax {
+            } else if classification && z.ncols() == 1 {
+                z.mapv_inplace(|v| activate(v, Activation::Logistic));
+            } else if classification {
                 for mut row in z.rows_mut() {
                     let max = row.iter().copied().fold(f64::NEG_INFINITY, f64::max);
                     row.mapv_inplace(|v| (v - max).exp());
                     let sum = row.sum();
                     row.mapv_inplace(|v| v / sum);
                 }
+            }
+            if !cache {
+                activations.clear();
             }
             activations.push(z);
         }
@@ -203,18 +267,22 @@ impl Network {
 
     fn backprop(
         &self,
-        x: ArrayView2<'_, f64>,
+        x: Batch<'_>,
         y: Targets<'_>,
-        rows: impl Iterator<Item = usize>,
+        rows: impl Iterator<Item = usize> + Clone,
+        sample_weights: Option<&Vector>,
     ) -> (f64, Vec<Layer>) {
-        let mut acts = self.forward(x, matches!(y, Targets::Classes(_)));
+        let mut acts = self.forward(x, matches!(y, Targets::Classes(_)), true);
         let mut delta = acts.pop().unwrap();
-        let n = x.nrows() as f64;
-        let loss = y.loss_and_delta(&mut delta, rows) + self.penalty(n);
+        let n = sample_weights.map_or_else(
+            || delta.nrows() as f64,
+            |w| rows.clone().map(|i| w[i]).sum(),
+        );
+        let loss = y.loss_and_delta(&mut delta, rows, sample_weights, n) + self.penalty(n);
         let mut gradients = Vec::with_capacity(self.layers.len());
         for i in (0..self.layers.len()).rev() {
             let mut weights = if i == 0 {
-                x.t().dot(&delta)
+                x.transpose_dot(&delta)
             } else {
                 acts[i - 1].t().dot(&delta)
             };
@@ -232,55 +300,9 @@ impl Network {
         gradients.reverse();
         (loss, gradients)
     }
-
-    fn train(&mut self, x: &Matrix, y: Targets<'_>) -> Result<()> {
-        if self.options.shuffle && self.order.len() != x.nrows() {
-            self.order = (0..x.nrows()).collect();
-        }
-        for _ in 0..self.options.max_iter {
-            let mut total = 0.;
-            if self.options.shuffle {
-                self.rng.shuffle(&mut self.order);
-            }
-            for start in (0..x.nrows()).step_by(self.options.batch_size) {
-                let rows = start..start.saturating_add(self.options.batch_size).min(x.nrows());
-                let count = rows.len();
-                let (loss, gradients) = if self.options.shuffle {
-                    let batch = &self.order[rows];
-                    self.backprop(x.select(Axis(0), batch).view(), y, batch.iter().copied())
-                } else {
-                    self.backprop(x.slice_axis(Axis(0), rows.clone().into()), y, rows)
-                };
-                // The final batch may be shorter than batch_size.
-                total += loss * count as f64;
-                if !total.is_finite() {
-                    return Err("non-finite MLP loss during training");
-                }
-                for (layer, grad) in self.layers.iter_mut().zip(gradients) {
-                    layer
-                        .weights
-                        .scaled_add(-self.options.learning_rate, &grad.weights);
-                    layer
-                        .biases
-                        .scaled_add(-self.options.learning_rate, &grad.biases);
-                }
-                if self.layers.iter().any(|l| {
-                    !finite_matrix(l.weights.view()) || l.biases.iter().any(|v| !v.is_finite())
-                }) {
-                    return Err("non-finite MLP parameters during training");
-                }
-            }
-            let loss = total / x.nrows() as f64;
-            self.loss_curve.push(loss);
-            if let Some(patience) = &mut self.patience
-                && patience.observe(loss) > self.options.n_iter_no_change
-            {
-                break;
-            }
-        }
-        Ok(())
-    }
 }
+
+mod train;
 
 fn activate(x: f64, activation: Activation) -> f64 {
     match activation {
@@ -326,20 +348,40 @@ pub struct MlpRegressorFit {
 }
 
 impl MLPRegressor {
-    pub fn fit(&self, x: &Matrix, y: &Vector) -> Result<MlpRegressorFit> {
-        self.options.validate()?;
-        supervised(x, y)?;
-        let mut network = Network::new(x.ncols(), 1, &self.options);
-        network.train(x, Targets::Regression(y))?;
+    pub fn fit<'a>(&self, x: impl Into<Features<'a>>, y: &Vector) -> Result<MlpRegressorFit> {
+        self.fit_with_training(x, y, None, MlpTraining::default())
+    }
+
+    /// Fit a scalar response with optional weights and solver settings.
+    pub fn fit_with_training<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Vector,
+        weights: Option<&Vector>,
+        training: MlpTraining,
+    ) -> Result<MlpRegressorFit> {
+        let network = Network::fit(
+            x.into(),
+            Targets::Regression(y),
+            weights,
+            1,
+            &self.options,
+            training,
+        )?;
         Ok(MlpRegressorFit { network })
     }
 }
 
 impl MlpRegressorFit {
-    pub fn predict(&self, x: &Matrix) -> Result<Vector> {
-        check(x, self.network.layers[0].weights.nrows())?;
-        let a = self.network.forward(x.view(), false);
-        let result = a.last().unwrap().column(0).to_owned();
+    pub fn predict<'a>(&self, x: impl Into<Features<'a>>) -> Result<Vector> {
+        let x = x.into();
+        batch::validate(x, self.network.layers[0].weights.nrows())?;
+        let result = self
+            .network
+            .forward(x.into(), false, false)
+            .pop()
+            .unwrap()
+            .index_axis_move(Axis(1), 0);
         if result.iter().any(|v| !v.is_finite()) {
             return Err("non-finite MLP prediction");
         }
@@ -347,13 +389,44 @@ impl MlpRegressorFit {
     }
     /// Continue with the original options for up to `max_iter` additional epochs.
     /// On error the original fitted model is unchanged.
-    pub fn warm_start(&mut self, x: &Matrix, y: &Vector) -> Result<()> {
-        supervised(x, y)?;
-        check_shape(x, self.network.layers[0].weights.nrows())?;
-        let mut network = self.network.clone();
-        network.train(x, Targets::Regression(y))?;
-        self.network = network;
-        Ok(())
+    pub fn warm_start<'a>(&mut self, x: impl Into<Features<'a>>, y: &Vector) -> Result<()> {
+        self.network.resume(
+            x.into(),
+            Targets::Regression(y),
+            None,
+            train::Resume::Continue,
+        )
+    }
+    /// One epoch with a fresh index order, retaining the optimizer.
+    pub fn partial_fit<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        y: &Vector,
+        weights: Option<&Vector>,
+        options: &MlpOptions,
+    ) -> Result<()> {
+        self.network.resume(
+            x.into(),
+            Targets::Regression(y),
+            weights,
+            train::Resume::Partial(options),
+        )
+    }
+    /// Refit with a new optimizer, initialized at the learned parameters.
+    pub fn refit<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        y: &Vector,
+        weights: Option<&Vector>,
+        options: &MlpOptions,
+        training: MlpTraining,
+    ) -> Result<()> {
+        self.network.resume(
+            x.into(),
+            Targets::Regression(y),
+            weights,
+            train::Resume::Refit(options, training),
+        )
     }
     pub fn layers(&self) -> &[Layer] {
         &self.network.layers
@@ -361,6 +434,12 @@ impl MlpRegressorFit {
     /// Row-weighted mean of the pre-update batch losses for each epoch.
     pub fn loss_curve(&self) -> &[f64] {
         &self.network.loss_curve
+    }
+    pub fn validation_scores(&self) -> &[f64] {
+        &self.network.validation_scores
+    }
+    pub fn samples_seen(&self) -> usize {
+        self.network.samples
     }
 }
 
@@ -390,16 +469,54 @@ fn class_indices<'a>(y: &'a Labels, classes: &[usize]) -> Result<Cow<'a, Labels>
 }
 
 impl MLPClassifier {
-    pub fn fit(&self, x: &Matrix, y: &Labels) -> Result<MlpClassifierFit> {
-        self.options.validate()?;
-        let mut labels = classes(x, y)?;
-        if labels.len() < 2 {
-            return Err("MLP classifier requires at least two classes");
+    pub fn fit<'a>(&self, x: impl Into<Features<'a>>, y: &Labels) -> Result<MlpClassifierFit> {
+        self.fit_with_training(x, y, None, MlpTraining::default())
+    }
+
+    pub fn fit_with_training<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        weights: Option<&Vector>,
+        training: MlpTraining,
+    ) -> Result<MlpClassifierFit> {
+        let mut labels = y.to_vec();
+        labels.sort_unstable();
+        labels.dedup();
+        self.fit_with_classes(x, y, &labels, weights, training)
+    }
+
+    /// Declare the output columns even if the first batch lacks a class.
+    pub fn fit_with_classes<'a>(
+        &self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        classes: &[usize],
+        weights: Option<&Vector>,
+        training: MlpTraining,
+    ) -> Result<MlpClassifierFit> {
+        let mut labels = classes.to_vec();
+        labels.sort_unstable();
+        if labels.is_empty()
+            || (labels.len() == 1 && !training.binary_logit)
+            || labels.windows(2).any(|w| w[0] == w[1])
+        {
+            return Err("MLP classifier requires distinct classes");
         }
-        labels.shrink_to_fit();
         let indices = class_indices(y, &labels)?;
-        let mut network = Network::new(x.ncols(), labels.len(), &self.options);
-        network.train(x, Targets::Classes(&indices))?;
+        let outputs = if training.binary_logit && labels.len() <= 2 {
+            1
+        } else {
+            labels.len()
+        };
+        let network = Network::fit(
+            x.into(),
+            Targets::Classes(&indices),
+            weights,
+            outputs,
+            &self.options,
+            training,
+        )?;
         Ok(MlpClassifierFit {
             network,
             classes: labels,
@@ -408,16 +525,26 @@ impl MLPClassifier {
 }
 
 impl MlpClassifierFit {
-    pub fn predict_proba(&self, x: &Matrix) -> Result<Matrix> {
-        check(x, self.network.layers[0].weights.nrows())?;
-        let result = self.network.forward(x.view(), true).pop().unwrap();
-        if result.iter().any(|v| !v.is_finite()) {
+    pub fn predict_proba<'a>(&self, x: impl Into<Features<'a>>) -> Result<Matrix> {
+        let x = x.into();
+        batch::validate(x, self.network.layers[0].weights.nrows())?;
+        let result = self.network.forward(x.into(), true, false).pop().unwrap();
+        if !finite_matrix(result.view()) {
             return Err("non-finite MLP prediction");
+        }
+        if result.ncols() == 1 {
+            return Ok(Matrix::from_shape_fn((result.nrows(), 2), |(i, j)| {
+                let p = result[[i, 0]];
+                if j == 0 { 1. - p } else { p }
+            }));
         }
         Ok(result)
     }
-    pub fn predict(&self, x: &Matrix) -> Result<Labels> {
+    pub fn predict<'a>(&self, x: impl Into<Features<'a>>) -> Result<Labels> {
         let p = self.predict_proba(x)?;
+        if self.classes.len() == 1 {
+            return Ok(Labels::from_elem(p.nrows(), self.classes[0]));
+        }
         Ok(Array1::from_iter(
             p.rows()
                 .into_iter()
@@ -425,16 +552,47 @@ impl MlpClassifierFit {
         ))
     }
     /// Continue training; labels not seen in the original fit are rejected.
-    pub fn warm_start(&mut self, x: &Matrix, y: &Labels) -> Result<()> {
-        check(x, self.network.layers[0].weights.nrows())?;
-        if x.nrows() != y.len() {
-            return Err("expected one label per sample");
-        }
+    pub fn warm_start<'a>(&mut self, x: impl Into<Features<'a>>, y: &Labels) -> Result<()> {
         let indices = class_indices(y, &self.classes)?;
-        let mut network = self.network.clone();
-        network.train(x, Targets::Classes(&indices))?;
-        self.network = network;
-        Ok(())
+        self.network.resume(
+            x.into(),
+            Targets::Classes(&indices),
+            None,
+            train::Resume::Continue,
+        )
+    }
+    /// One epoch with a fresh index order, retaining the optimizer.
+    pub fn partial_fit<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        weights: Option<&Vector>,
+        options: &MlpOptions,
+    ) -> Result<()> {
+        let indices = class_indices(y, &self.classes)?;
+        self.network.resume(
+            x.into(),
+            Targets::Classes(&indices),
+            weights,
+            train::Resume::Partial(options),
+        )
+    }
+    /// Refit with a new optimizer, initialized at the learned parameters.
+    pub fn refit<'a>(
+        &mut self,
+        x: impl Into<Features<'a>>,
+        y: &Labels,
+        weights: Option<&Vector>,
+        options: &MlpOptions,
+        training: MlpTraining,
+    ) -> Result<()> {
+        let indices = class_indices(y, &self.classes)?;
+        self.network.resume(
+            x.into(),
+            Targets::Classes(&indices),
+            weights,
+            train::Resume::Refit(options, training),
+        )
     }
     pub fn classes(&self) -> &[usize] {
         &self.classes
@@ -445,6 +603,12 @@ impl MlpClassifierFit {
     /// Row-weighted mean of the pre-update batch losses for each epoch.
     pub fn loss_curve(&self) -> &[f64] {
         &self.network.loss_curve
+    }
+    pub fn validation_scores(&self) -> &[f64] {
+        &self.network.validation_scores
+    }
+    pub fn samples_seen(&self) -> usize {
+        self.network.samples
     }
 }
 
@@ -469,7 +633,12 @@ mod tests {
                     alpha: 0.2,
                     ..Default::default()
                 };
-                let mut net = Network::new(2, if classification { 2 } else { 1 }, &options);
+                let mut net = Network::new(
+                    2,
+                    if classification { 2 } else { 1 },
+                    &options,
+                    MlpTraining::default(),
+                );
                 let labels = array![0, 1, 0];
                 let values = array![0.1, -0.2, 0.4];
                 let targets = if classification {
@@ -477,9 +646,12 @@ mod tests {
                 } else {
                     Targets::Regression(&values)
                 };
-                let (_, grad) = net.backprop(x.view(), targets, 0..x.nrows());
+                let (_, grad) = net.backprop(Batch::Dense(x.view()), targets, 0..x.nrows(), None);
                 let loss = |net: &Network| {
-                    let output = net.forward(x.view(), classification).pop().unwrap();
+                    let output = net
+                        .forward(Batch::Dense(x.view()), classification, false)
+                        .pop()
+                        .unwrap();
                     let data = if classification {
                         -output[[0, 0]].ln() - output[[1, 1]].ln() - output[[2, 0]].ln()
                     } else {
@@ -519,8 +691,8 @@ mod tests {
             hidden_layer_sizes: vec![],
             ..Default::default()
         };
-        let mut net = Network::new(1, 2, &options);
-        let again = Network::new(1, 2, &options);
+        let mut net = Network::new(1, 2, &options, MlpTraining::default());
+        let again = Network::new(1, 2, &options, MlpTraining::default());
         assert_eq!(net.layers[0].weights, again.layers[0].weights);
         let bound = (6.0_f64 / 3.).sqrt();
         assert!(
@@ -533,11 +705,18 @@ mod tests {
         net.layers[0].weights.fill(0.);
         net.layers[0].biases = array![1000., -1000.];
         let x = array![[1.]];
-        let (loss, grad) = net.backprop(x.view(), Targets::Classes(&array![1]), 0..1);
+        let (loss, grad) = net.backprop(
+            Batch::Dense(x.view()),
+            Targets::Classes(&array![1]),
+            0..1,
+            None,
+        );
         assert_eq!(loss, -f64::EPSILON.ln());
         assert_eq!(grad[0].biases, array![1., -1.]);
         assert_eq!(
-            net.forward(x.view(), true).last().unwrap(),
+            net.forward(Batch::Dense(x.view()), true, false)
+                .last()
+                .unwrap(),
             &array![[1., 0.]]
         );
     }

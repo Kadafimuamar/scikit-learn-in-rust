@@ -34,6 +34,7 @@ pub mod feature_selection;
 mod folds;
 pub mod frozen;
 pub mod gaussian_process;
+mod holdout;
 pub mod impute;
 pub mod isotonic;
 pub mod kernel_approximation;

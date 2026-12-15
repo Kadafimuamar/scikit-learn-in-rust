@@ -6,7 +6,8 @@ use sklearn_rust::{
     Matrix, Vector, array,
     csr::Features,
     neural_network::{
-        Activation, BernoulliRBM, MLPClassifier, MLPRegressor, MlpOptions, RbmOptions,
+        Activation, BernoulliRBM, MLPClassifier, MLPRegressor, MlpOptions, MlpSchedule, MlpSolver,
+        MlpTraining, RbmOptions,
     },
 };
 
@@ -491,5 +492,117 @@ fn mlp_saturated_classes_clip_only_the_reported_loss() -> PyResult<()> {
             expected.into_iter(),
         );
         compare_curve(&reference, model.loss_curve())
+    })
+}
+
+#[test]
+#[ignore = "requires pinned scikit-learn"]
+fn mlp_weighted_adam_and_nesterov_with_held_out_queries() -> PyResult<()> {
+    use rand::{Rng, SeedableRng, rngs::StdRng};
+    Python::initialize();
+    Python::attach(|py| {
+        let mut rng = StdRng::seed_from_u64(158);
+        let mut rows = |n| {
+            Matrix::from_shape_fn((n, 23), |_| {
+                if rng.random_bool(0.2) {
+                    rng.random_range(-1.0..1.)
+                } else {
+                    0.
+                }
+            })
+        };
+        let (x, query) = (rows(4099), rows(1025));
+        let w = Vector::from_shape_fn(x.nrows(), |i| (1 + i % 7) as f64 / 4.);
+        let y = Vector::from_shape_fn(x.nrows(), |i| {
+            x[[i, 0]] - x[[i, 4]] + rng.random_range(-0.2..0.2)
+        });
+        let labels = y.mapv(|v| if v > 0. { 17usize } else { 2 });
+        let train = Features::from(&x).to_csr().unwrap();
+        let q = Features::from(&query).to_csr().unwrap();
+        let to_csr = py.import("scipy.sparse")?.getattr("csr_matrix")?;
+        let xp = to_csr.call1((x.to_pyarray(py),))?;
+        let qp = to_csr.call1((query.to_pyarray(py),))?;
+        let module = py.import("sklearn.neural_network")?;
+        let options = MlpOptions {
+            hidden_layer_sizes: vec![11, 5],
+            learning_rate: 0.008,
+            batch_size: 64,
+            max_iter: 5,
+            shuffle: true,
+            ..mlp_options()
+        };
+        let kwargs = mlp_kwargs(py)?;
+        kwargs.set_item("hidden_layer_sizes", (11, 5))?;
+        kwargs.set_item("learning_rate_init", options.learning_rate)?;
+        kwargs.set_item("batch_size", options.batch_size)?;
+        kwargs.set_item("max_iter", options.max_iter)?;
+        kwargs.set_item("shuffle", true)?;
+        kwargs.set_item("momentum", 0.8)?;
+        let reg = module.getattr("MLPRegressor")?.call((), Some(&kwargs))?;
+        reg.call_method1("fit", (&xp, y.to_pyarray(py), w.to_pyarray(py)))?;
+        let regression = MLPRegressor {
+            options: options.clone(),
+        }
+        .fit_with_training(
+            &train,
+            &y,
+            Some(&w),
+            MlpTraining {
+                solver: MlpSolver::Sgd {
+                    momentum: 0.8,
+                    nesterov: true,
+                    schedule: MlpSchedule::Constant,
+                },
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        compare_curve(&reg, regression.loss_curve())?;
+        let expected: Vec<f64> = reg.call_method1("predict", (&qp,))?.extract()?;
+        close(
+            regression.predict(&q).unwrap().into_iter(),
+            expected.into_iter(),
+        );
+
+        kwargs.set_item("solver", "adam")?;
+        kwargs.set_item("early_stopping", true)?;
+        kwargs.set_item("validation_fraction", 0.2)?;
+        let cls = module.getattr("MLPClassifier")?.call((), Some(&kwargs))?;
+        cls.call_method1("fit", (&xp, labels.to_pyarray(py), w.to_pyarray(py)))?;
+        let classifier = MLPClassifier { options }
+            .fit_with_training(
+                &train,
+                &labels,
+                Some(&w),
+                MlpTraining {
+                    solver: MlpSolver::Adam {
+                        beta_1: 0.9,
+                        beta_2: 0.999,
+                        epsilon: 1e-8,
+                    },
+                    validation_fraction: Some(0.2),
+                    binary_logit: true,
+                },
+            )
+            .unwrap();
+        compare_curve(&cls, classifier.loss_curve())?;
+        assert_eq!(
+            classifier.samples_seen(),
+            cls.getattr("t_")?.extract::<usize>()?
+        );
+        let scores: Vec<f64> = cls.getattr("validation_scores_")?.extract()?;
+        close(
+            classifier.validation_scores().iter().copied(),
+            scores.into_iter(),
+        );
+        let expected: Vec<f64> = cls
+            .call_method1("predict_proba", (&qp,))?
+            .call_method0("ravel")?
+            .extract()?;
+        close(
+            classifier.predict_proba(&q).unwrap().into_iter(),
+            expected.into_iter(),
+        );
+        Ok(())
     })
 }

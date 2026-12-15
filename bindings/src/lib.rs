@@ -39,6 +39,7 @@ mod manifold;
 mod metrics;
 #[cfg(feature = "full")]
 mod mixture;
+mod mlp;
 mod modes;
 mod naive_bayes;
 mod neighbors;
@@ -386,6 +387,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<gaussian_process::GpRegression>()?;
     m.add_class::<gaussian_process::GpClassification>()?;
     m.add_class::<rbm::Rbm>()?;
+    m.add_class::<mlp::Mlp>()?;
     #[cfg(feature = "full")]
     {
         m.add_class::<svm::FerroSvc>()?;

@@ -176,16 +176,19 @@ def test_gaussian_processes():
 
 
 @pytest.mark.skipif(not hasattr(sr._native, "FerroSvc"), reason="requires 'full' feature")
-def test_mixtures_and_neural():
+def test_mixtures():
     X = np.array([[0.0, 0.0], [0.1, -0.1], [-0.1, 0.1], [6.0, 6.0], [6.1, 5.9], [5.9, 6.1]])
-    y = np.array([0, 0, 0, 1, 1, 1])
-    y_reg = np.array([0.0, 0.1, -0.1, 6.0, 6.1, 5.9])
 
     for gm in [sr.GaussianMixture(n_components=2, random_state=0), sr.BayesianGaussianMixture(n_components=2, random_state=0)]:
         labels = gm.fit_predict(X)
         assert len(np.unique(labels)) == 2
         assert gm.predict_proba(X).shape == (6, 2)
 
+
+def test_neural_default_solvers():
+    X = np.array([[0.0, 0.0], [0.1, -0.1], [-0.1, 0.1], [6.0, 6.0], [6.1, 5.9], [5.9, 6.1]])
+    y = np.array([0, 0, 0, 1, 1, 1])
+    y_reg = np.array([0.0, 0.1, -0.1, 6.0, 6.1, 5.9])
     mlpc = sr.MLPClassifier(hidden_layer_sizes=(8,), max_iter=50, random_state=0).fit(X, y)
     assert mlpc.predict_proba(X).shape == (6, 2)
 

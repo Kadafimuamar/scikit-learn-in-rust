@@ -4,7 +4,6 @@
 //! child (right on a tie). Infinite features are ordered observations.
 mod batch;
 mod bins;
-mod holdout;
 mod tree;
 
 use crate::{
@@ -411,7 +410,11 @@ fn train(
     let mut rng = StdRng::seed_from_u64(cfg.random_state);
     let stopping = cfg.early_stopping.unwrap_or(rows.len() > 10_000);
     let held = if stopping && let Some(fraction) = cfg.validation_fraction {
-        holdout::split(&mut rows, y, fraction, split_seed)?
+        let classes = match y {
+            Target::Classes(labels, k) => Some((labels, k)),
+            Target::Numbers(_) => None,
+        };
+        crate::holdout::split(&mut rows, classes, fraction, &mut Mt19937::new(split_seed))?
     } else {
         Vec::new()
     };

@@ -111,7 +111,7 @@ to 0.5: each prediction now moves halfway from 3, to **1.5** and **6**.
 
 ### What determines the cut?
 
-1. [Set aside validation rows](../src/ensemble/histogram/holdout.rs)
+1. [Set aside validation rows](../src/holdout.rs)
    before fitting. Automatic stopping uses the original row count
    (more than 10,000); classification stratifies by observed labels.
 2. [Learn the cuts](../src/ensemble/histogram/bins.rs) from training

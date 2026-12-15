@@ -49,12 +49,8 @@ pub struct RbmFit {
 }
 
 fn sigmoid(x: f64) -> f64 {
-    if x >= 0. {
-        1. / (1. + (-x).exp())
-    } else {
-        let e = x.exp();
-        e / (1. + e)
-    }
+    let tail = (-x.abs()).exp();
+    (if x >= 0. { 1. } else { tail }) / (1. + tail)
 }
 
 fn validate(x: Features<'_>, width: usize) -> Result<()> {
@@ -67,8 +63,12 @@ fn validate(x: Features<'_>, width: usize) -> Result<()> {
 
 fn sample(mut probabilities: Matrix, rng: &mut Mt19937) -> Matrix {
     // Draw in logical row order, even for column-major dot products.
-    for v in &mut probabilities {
-        *v = f64::from(rng.uniform() < *v);
+    if let Some(slice) = probabilities.as_slice_mut() {
+        rng.sample_bits(slice);
+    } else {
+        for v in &mut probabilities {
+            *v = f64::from(rng.uniform() < *v);
+        }
     }
     probabilities
 }
@@ -183,9 +183,10 @@ impl RbmFit {
         let mut rng = self.rng.clone();
         let vn = visibles(&self.chain, &self.components, &self.visible_bias, &mut rng);
         let hn = self.hidden((&vn).into(), 0..vn.nrows());
-        weights -= &hn.t().dot(&vn);
-        weights *= rate;
-        weights += &self.components;
+        ndarray::Zip::from(&mut weights)
+            .and(&self.components)
+            .and(&hn.t().dot(&vn))
+            .for_each(|pos, &old, &neg| *pos = old + rate * (*pos - neg));
         let mut hidden = hp.sum_axis(Axis(0)) - hn.sum_axis(Axis(0));
         hidden *= rate;
         hidden += &self.hidden_bias;

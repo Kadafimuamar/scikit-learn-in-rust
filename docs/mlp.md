@@ -20,8 +20,9 @@ With `shuffle=true` each epoch shuffles row indices, then processes chunks of at
 `batch_size`; the last chunk may be shorter. Each batch gradient averages its
 data loss and adds `alpha / batch_size` times the weights. The recorded epoch
 loss is the full-data mean plus `alpha * sum(weights²) / (2 * n_samples)`.
-Stopping occurs after `n_iter_no_change` consecutive epochs without an
-improvement greater than `tol` over the best loss. Set `tol=None` for exactly
+Stopping occurs after `n_iter_no_change` consecutive epochs whose loss exceeds
+the best loss minus `tol`; as in scikit-learn, a tie with `tol=0` resets the
+count. Set `tol=None` for exactly
 `max_iter` epochs. `loss_curve()` records post-update full-data losses.
 
 `fit` starts from scratch. Calling `warm_start` on a fitted model runs up to

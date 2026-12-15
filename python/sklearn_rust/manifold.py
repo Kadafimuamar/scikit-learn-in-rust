@@ -4,7 +4,7 @@ from importlib.util import find_spec
 import numpy as np
 
 from . import _native
-from ._base import _Estimator, _array, _features, _integer, _seed, _unpack
+from ._base import _Estimator, _array, _features, _integer, _not_fitted, _seed, _unpack
 
 
 def _metric(name, params, p=2):
@@ -175,7 +175,7 @@ class TSNE(_Estimator):
 
     def get_feature_names_out(self, input_features=None):
         if not hasattr(self, "embedding_"):
-            raise ValueError("Call fit first")
+            raise _not_fitted()
         if input_features is not None and len(input_features) != self.n_features_in_:
             raise ValueError("Expected one name per input feature")
         return np.asarray([f"tsne{i}" for i in range(self.embedding_.shape[1])], dtype=object)

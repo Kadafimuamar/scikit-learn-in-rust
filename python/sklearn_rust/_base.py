@@ -105,6 +105,29 @@ def _tags_of(estimator: Any) -> Tags:
     return get_tags(estimator)
 
 
+class _MissingFit(ValueError, AttributeError):
+    """Keep learned attributes absent under hasattr even without scikit-learn."""
+
+
+def _not_fitted() -> ValueError:
+    try:
+        from sklearn.exceptions import NotFittedError  # type: ignore[import-untyped]
+    except ImportError:
+        return _MissingFit("Call fit first")
+    return NotFittedError("Call fit first")
+
+
+def _wrapped_is_fitted(estimator: Any) -> bool:
+    """For scikit-learn's fitted-state hook, including third-party steps."""
+    from sklearn.exceptions import NotFittedError  # type: ignore[import-untyped]
+    from sklearn.utils.validation import check_is_fitted  # type: ignore[import-untyped]
+    try:
+        check_is_fitted(estimator)
+    except NotFittedError:
+        return False
+    return True
+
+
 class _Estimator:
     _estimator_type: str | None = None
     _requires_y: bool | None = None
@@ -216,7 +239,7 @@ class _Estimator:
 
     def _fitted(self) -> Any:
         if not hasattr(self, "_model"):
-            raise ValueError("Call fit first")
+            raise _not_fitted()
         return self._model
 
     def _store(self: _E, model: Any, x: Any) -> _E:

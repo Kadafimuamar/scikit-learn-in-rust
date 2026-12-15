@@ -12,8 +12,11 @@ import sklearn_rust as rust
 pytest.importorskip("sklearn")
 from sklearn import ensemble, linear_model, multioutput, naive_bayes, preprocessing
 from sklearn.base import get_tags
+from sklearn.exceptions import NotFittedError
 from sklearn.model_selection import GridSearchCV, KFold, StratifiedKFold, cross_val_score
+from sklearn.pipeline import make_pipeline
 from sklearn.utils import all_estimators
+from sklearn.utils.validation import check_is_fitted
 
 REFERENCE = dict(all_estimators())
 
@@ -101,6 +104,61 @@ def test_tags_match_reference(name):
 def test_meta_estimators_report_inner_sparse_support(wrap):
     assert get_tags(wrap(rust.LogisticRegression())).input_tags.sparse
     assert not get_tags(wrap(rust.DecisionTreeClassifier())).input_tags.sparse
+
+
+def test_multioutput_classifier_pipeline_keeps_input_width_and_label_sets():
+    from sklearn.feature_selection import VarianceThreshold
+    from sklearn.neighbors import KNeighborsClassifier
+
+    x = [[0., 5.], [1., 5.], [2., 5.], [3., 5.]]
+    y = [[7, 2], [7, 8], [42, 2], [42, 8]]
+    q = [[0.9, 1e6], [2.2, -1e6]]
+    pipeline = rust.Pipeline([("keep", rust.VarianceThreshold()),
+                              ("vote", rust.KNeighborsClassifier(1))])
+    assert not hasattr(pipeline, "classes_")
+    ref = multioutput.MultiOutputClassifier(
+        make_pipeline(VarianceThreshold(), KNeighborsClassifier(1))
+    ).fit(x, y)
+    model = rust.MultiOutputClassifier(pipeline).fit(x, y)
+    assert_array_equal(model.predict(q), ref.predict(q))
+    for i, fitted in enumerate(model.estimators_):
+        assert_array_equal(fitted.classes_, ref.classes_[i])
+        assert fitted.n_features_in_ == 2
+        assert fitted.named_steps["vote"].n_features_in_ == 1
+    assert_array_equal(model.predict_proba(q), ref.predict_proba(q))
+    assert not hasattr(pipeline, "classes_")
+
+
+def test_pipeline_and_frozen_status_follow_the_wrapped_estimator():
+    classifier = rust.RidgeClassifier()
+    pipeline = rust.Pipeline([("model", classifier), ("skip", "passthrough")])
+    frozen = rust.FrozenEstimator(pipeline)
+    for wrapper in (pipeline, frozen):
+        with pytest.raises(NotFittedError):
+            check_is_fitted(wrapper)
+    classifier.fit([[0.], [1.]], [3, 7])
+    check_is_fitted(frozen)
+    check_is_fitted(pipeline)
+    check_is_fitted(rust.Pipeline([("skip", "passthrough")]))
+    assert not hasattr(pipeline, "classes_")
+    assert not hasattr(rust.Pipeline([]), "n_features_in_")
+    assert not hasattr(rust.Pipeline([("reg", rust.Ridge())]), "classes_")
+
+
+def test_missing_fit_is_catchable_and_learned_bayes_attributes_are_absent():
+    with pytest.raises(NotFittedError):
+        rust.Ridge().predict([[1.]])
+    with pytest.raises(NotFittedError):
+        rust.TSNE().get_feature_names_out()
+    with pytest.raises(NotFittedError):
+        rust.DictionaryLearning().transform([[1.]])
+    for cls in (rust.BernoulliNB, rust.CategoricalNB, rust.ComplementNB, rust.MultinomialNB):
+        model = cls()
+        fields = ["class_count_", "class_log_prior_"]
+        fields += ["n_categories_"] if cls is rust.CategoricalNB else ["feature_log_prob_", "feature_count_"]
+        assert not any(hasattr(model, field) for field in fields)
+        model.fit([[1, 0], [0, 1]], [5, 9])
+        assert all(hasattr(model, field) for field in fields)
 
 
 def test_grid_search_does_not_stratify_multioutput_targets():

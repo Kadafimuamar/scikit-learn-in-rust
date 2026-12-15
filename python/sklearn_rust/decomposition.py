@@ -4,7 +4,7 @@ import warnings
 import numpy as np
 
 from . import _native
-from ._base import _array, _features, _integer, _seed, _Transformer
+from ._base import _array, _features, _integer, _not_fitted, _seed, _Transformer
 
 
 class _Components(_Transformer):
@@ -127,7 +127,7 @@ class _Coding(_Transformer):
 
     def _atoms(self):
         if not hasattr(self, "components_"):
-            raise ValueError("Call fit first")
+            raise _not_fitted()
         return self.components_
 
     def transform(self, X, y=None):

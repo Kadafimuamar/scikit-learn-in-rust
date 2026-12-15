@@ -69,6 +69,25 @@ fn separated_clouds_and_degenerate_rows() -> Result<()> {
 }
 
 #[test]
+fn kmeans_rejects_seeds_that_do_not_fit_in_32_bits() -> Result<()> {
+    let x = array![[0., 0.], [0., 2.], [8., 0.], [8., 2.]];
+    // 1 << 32 used to fold onto seed 1, so distinct seeds gave one model.
+    for seed in [1_u64 << 32, (1_u64 << 32) | 1, u64::MAX] {
+        let cfg = KMeans {
+            seed,
+            ..KMeans::new(2)
+        };
+        assert_eq!(cfg.fit(&x).err(), Some("expected 32-bit seed"));
+    }
+    let cfg = KMeans {
+        seed: u64::from(u32::MAX),
+        ..KMeans::new(2)
+    };
+    assert_eq!(cfg.fit(&x)?.inertia, 4.);
+    Ok(())
+}
+
+#[test]
 fn lloyd_matches_strided_search_through_reassignments_and_ties() -> Result<()> {
     for p in [1, 2, 3, 7] {
         let x = Matrix::from_shape_fn((2049, p), |(i, j)| {

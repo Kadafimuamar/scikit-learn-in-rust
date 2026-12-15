@@ -144,7 +144,15 @@ impl TheilSenRegressor {
         let count = combinations(n, k, self.max_subpopulation);
         let population = count.unwrap_or(self.max_subpopulation);
         let mut rng = StdRng::seed_from_u64(self.seed);
-        let mut shuffle = Mt19937::new(self.seed as u32);
+        // Only the permutation path seeds MT19937, which takes a u32; the
+        // default sampler above uses all 64 bits and exhaustive enumeration
+        // uses no seed, so only that path rejects oversized seeds.
+        let shuffle_seed = if count.is_none() && options.permutation {
+            self.seed.try_into().map_err(|_| "expected 32-bit seed")?
+        } else {
+            0
+        };
+        let mut shuffle = Mt19937::new(shuffle_seed);
         let mut current: Vec<_> = (0..k).collect();
         let mut draw = || {
             if count.is_some() {

@@ -103,6 +103,32 @@ def test_meta_estimators_report_inner_sparse_support(wrap):
     assert not get_tags(wrap(rust.DecisionTreeClassifier())).input_tags.sparse
 
 
+@pytest.mark.parametrize("selector", ["RFE", "RFECV"])
+@pytest.mark.parametrize("model", ["LogisticRegression", "Ridge"])
+def test_recursive_selectors_predict_and_score_held_out_rows(selector, model):
+    x = np.array([[0., -2.], [0., -1.], [0., 1.], [0., 2.]] * 2)
+    query = np.array([[3., -1.5], [-2., 1.5]])
+    classifier = model == "LogisticRegression"
+    y = np.where(x[:, 1] > 0, "high", "low") if classifier else 2 * x[:, 1]
+    target = ["low", "low"] if classifier else [-3., 3.]
+    opts = {"cv": 2} if selector == "RFECV" else {"n_features_to_select": 1}
+    expected = REFERENCE[selector](getattr(linear_model, model)(), **opts).fit(x, y)
+    actual = getattr(rust, selector)(getattr(rust, model)(), **opts)
+    with pytest.raises(ValueError, match="fit"):
+        actual.predict(query)
+    actual.fit(x, y)
+    assert_array_equal(actual.get_support(), [False, True])
+    if classifier:
+        assert_array_equal(actual.classes_, expected.classes_)
+        assert_array_equal(actual.predict(query), expected.predict(query))
+    else:
+        assert not hasattr(actual, "classes_")
+        assert_allclose(actual.predict(query), expected.predict(query))
+    assert_allclose(actual.score(query, target), expected.score(query, target))
+    with pytest.raises(ValueError):
+        actual.predict(query[:, :1])
+
+
 def test_grid_search_does_not_stratify_multioutput_targets():
     rng = np.random.default_rng(4)
     x = rng.normal(size=(30, 3))

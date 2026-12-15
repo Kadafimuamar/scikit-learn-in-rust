@@ -1424,7 +1424,7 @@ pub fn lessons() -> Result<()> {
         const {validationChecks,planes,deletedFits,marginFits,logitFits,durationFits}=await import('./validation-data.js');
         const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits,batchChecks,batchFits}=await import('./online-data.js');
         const {nmfChecks,noteFits,pickupFits,topicChecks,topicFits}=await import('./nonnegative-data.js');
-        const {sparseChecks,brushFits,thermalFits}=await import('./sparse-data.js');
+        const {sparseChecks,brushFits,thermalFits,noteChecks,centeredFits}=await import('./sparse-data.js');
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
         const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits,varianceChecks,varianceFits,rfecvChecks,rfecvFits}=await import('./feature-data.js');
         const {sigmoidChecks,sigmoidFits}=await import('./kernel-data.js');
@@ -1450,7 +1450,8 @@ pub fn lessons() -> Result<()> {
                      ['select-fdr',fdrFits,fdrChecks],['weighted-dbscan',massFits,massChecks],
                      ['sigmoid-step',sigmoidFits,sigmoidChecks],
                      ['variance-layout',varianceFits,varianceChecks],
-                     ['batch-loss',batchFits,batchChecks],['rfecv-step',rfecvFits,rfecvChecks]];
+                     ['batch-loss',batchFits,batchChecks],['rfecv-step',rfecvFits,rfecvChecks],
+                     ['blank-note',centeredFits,noteChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

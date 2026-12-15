@@ -207,6 +207,51 @@
     },
     {
       "module": "decomposition",
+      "name": "PCA",
+      "source": ["src/decomposition/projection.rs", "src/decomposition/projection/sparse.rs", "src/krylov.rs"],
+      "tests": ["tests/decompose.rs", "tests/test_decomposition.py", "benchmarks/tests/pca_reference.rs"],
+      "theorems": [
+        {
+          "name": "split_projection_center",
+          "path": "proofs/Streaming.lean",
+          "scope": "In exact arithmetic, subtracting selected means before projection and the remaining projected means afterwards centers every coordinate, including implicit zeros."
+        },
+        {
+          "name": "sparse_centered_energy",
+          "path": "proofs/Streaming.lean",
+          "scope": "The squared length about the training mean equals the mean’s squared length plus a sum of corrections that vanish at zero entries."
+        },
+        {
+          "name": "blank_note_error",
+          "path": "proofs/Streaming.lean",
+          "scope": "For the notebook’s line through (4, 0) and (0, 3), the squared distance from the origin is at least 144/25, with equality at the perpendicular foot. The identity clears denominators."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference pca_reference",
+          "date": "2026-12-16",
+          "options": "CSR handwritten digits, eight whitened components, seed 183. Compare means, singular values, unit axes, variances, ratios and residual noise with ARPACK at atol and rtol 1e-9. Check scores and inverse projections for 397 dense and CSR queries at atol 1e-8 and rtol 1e-9.",
+          "report": "docs/reliability/runs/pca-2026-12-16.txt",
+          "samples": 1400,
+          "status": "passed",
+          "test": "pca_sparse_whitened_digits",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference pca_reference",
+          "date": "2026-12-16",
+          "options": "CSR signals with 1,024 features, a shared offset, five components and 73 independent queries. Check model statistics, loadings, scores and inverse projections against ARPACK with relative tolerance 1e-9 and absolute tolerance 1e-9 for the model, 1e-8 for the queries.",
+          "report": "docs/reliability/runs/pca-2026-12-16.txt",
+          "samples": 256,
+          "status": "passed",
+          "test": "pca_wide_sparse_signals",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "decomposition",
       "name": "IncrementalPCA",
       "tests": [
         "tests/decompose.rs",
@@ -1874,6 +1919,16 @@
           "samples": 512,
           "status": "passed",
           "test": "tsne_sparse_digit_neighborhoods",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference geometry_reference",
+          "date": "2026-12-16",
+          "options": "First 512 digits in CSR, Barnes–Hut, centered PCA start, seed 163, perplexity 20, 500 iteration limit. Require the reference learning rate, trustworthiness at ten neighbors above 0.95 and at most 0.03 below the independent fit.",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt",
+          "samples": 512,
+          "status": "passed",
+          "test": "tsne_sparse_pca_start",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]

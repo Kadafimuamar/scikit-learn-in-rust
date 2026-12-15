@@ -3,6 +3,7 @@ pub use sklearn_rust;
 use sklearn_rust::{
     Matrix, Vector,
     cluster::Clusters,
+    decomposition::Projection,
     feature_selection::{FeatureSelection, Selected, VarianceMask},
 };
 use std::fmt::Write;
@@ -541,5 +542,57 @@ pub fn rfecv_step(d: f64, fine: &FeatureSelection, coarse: &FeatureSelection) ->
     p.finish(format!(
         "At d = {d:.1}, validation R² for one, two and three sensors is {:.3}, {:.3} and {:.3}. Step one keeps {a}. Step two skips the middle width and keeps {b}.",
         fine.cv_scores[0], fine.cv_scores[1], fine.cv_scores[2]
+    ))
+}
+
+/// The two count axes share a scale: the segment to the reconstructed
+/// blank note should meet the principal line at a right angle.
+pub fn blank_note(extra: usize, fit: &Projection, score: f64, rebuilt: &Vector) -> Chart {
+    let mut p = Plot::default();
+    let point = |x: f64, y: f64| (45. + 51. * x, 218. - 51. * y);
+    let mean = fit.mean();
+    let axis = fit.components().row(0);
+    let line = |x| point(x, mean[1] + (x - mean[0]) * axis[1] / axis[0]);
+    let pair = |v: &Vector| format!("({:.2}, {:.2})", v[0], v[1]);
+    p.label(18., 29., "start", TEXT, "Word counts");
+    p.label(462., 29., "end", TEXT, &format!("Blank notes: {extra}"));
+    for j in 0..=4 {
+        let x = j as f64;
+        p.line(point(x, 0.), point(x, 3.), GRID, 1.);
+        p.label(point(x, 0.).0, 272., "middle", MUTED, &j.to_string());
+    }
+    for j in 0..=3 {
+        let y = j as f64;
+        p.line(point(0., y), point(4., y), GRID, 1.);
+        p.label(28., point(0., y).1 + 5., "end", MUTED, &j.to_string());
+    }
+    p.label(147., 295., "middle", MUTED, "sun →");
+    p.label(63., 64., "start", MUTED, "↑ rain");
+    p.line(line(0.), line(4.), ORANGE, 2.5);
+    let (a, b) = point(rebuilt[0], rebuilt[1]);
+    p.line(point(0., 0.), (a, b), MINT, 2.);
+    for (x, y) in [point(4., 0.), point(0., 3.), point(0., 0.)] {
+        p.dot(x, y, 5., TEXT);
+    }
+    let (x, y) = point(mean[0], mean[1]);
+    p.dot(x, y, 6., ORANGE);
+    p.dot(a, b, 6., MINT);
+    let error = rebuilt.dot(rebuilt).sqrt();
+    for (i, (name, value, color)) in [
+        ("Training mean", pair(mean), ORANGE),
+        ("Blank score", format!("{score:.3}"), TEXT),
+        ("Rebuilt note", pair(rebuilt), MINT),
+        ("Error length", format!("{error:.3}"), MINT),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let y = 73. + 61. * i as f64;
+        p.label(300., y, "start", MUTED, name);
+        p.label(300., y + 21., "start", color, &value);
+    }
+    p.finish(format!(
+        "With {extra} blank notes in training, the mean is {}. A new blank note scores {score:.3} and projects to {}, a distance of {error:.3}.",
+        pair(mean), pair(rebuilt)
     ))
 }

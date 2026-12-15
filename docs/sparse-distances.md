@@ -133,7 +133,10 @@ identical? And does the **result** preserve neighborhoods?
   maps. On 512 handwritten digits, trustworthiness at ten neighbors
   penalizes points that look close in two dimensions but were far apart
   in the original 64 pixels. The threshold is 0.95, with a maximum drop
-  of 0.03 from the reference.
+  of 0.03 from the reference. The [digit checks](../benchmarks/tests/geometry_reference.rs)
+  cover both random starts and the default [centered PCA start](centered-pca.md).
+  Dense full SVD and the compressed solver can differ by a few bits, so
+  use explicit common starting coordinates when testing layout equality.
 
 Try **Compare two maps** in the playbook. Then run the
 [million-column control](../BENCHMARKS.md#a-t-sne-map-of-sparse-rows)

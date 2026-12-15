@@ -16,6 +16,7 @@ figures first. **Save animation as SVG** gives you a replay for offline use.
 | [Can a copy change which sensor survives?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/variance-layout.html) | Two copies of the same readings crossing a variance cutoff differently as the running sum grows | [variance-layout.ipynb](variance-layout.ipynb) |
 | [Why does the loss curve say 4.83?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/batch-loss.html) | The predictions seen during training versus rescoring the same rows after the last update | [batch-loss.ipynb](batch-loss.ipynb) |
 | [Can a shortcut skip the best sensors?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/rfecv-step.html) | Which sensor combinations RFECV actually tests when a sensor changes direction each day | [rfecv-step.ipynb](rfecv-step.ipynb) |
+| [Can an empty row have a score?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/blank-note.html) | A blank note moving closer to the principal line as the training mean changes | [blank-note.ipynb](blank-note.ipynb) |
 
 ## Run in Jupyter
 

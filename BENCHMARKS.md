@@ -649,6 +649,40 @@ runtime and model overhead as well as CSR storage. Conversion into each
 library's CSR layout occurs before the clock and sampling. [Lean verifies
 that skipping zero terms preserves the exact dot product](proofs/Coordinate.lean).
 
+#### Centered PCA on Reuters documents
+
+Use the same [Reuters research data](#rcv1-v2-one-document-can-have-several-topics),
+without topic labels as features. The native [PCA profiler](benchmarks/src/real/profile_pca.rs)
+verifies all six files, fits eight axes on the official training split and
+transforms every held-out document. Then it transforms the first 256 test
+documents individually, checking every score against the batch by its bits.
+
+```sh
+cargo xtask dataset verify rcv1
+cargo xtask profile-pca --threads 4 --rounds 1 --repeats 3
+```
+
+To compare two revisions, freeze the older worker with
+`cargo xtask profile-pca --save-worker target/pca-before`. Build the new
+revision with its own Cargo target directory. Pass the path to the frozen
+worker in place of `target/pca-before` if using separate checkouts.
+
+```sh
+cargo xtask profile-pca --baseline target/pca-before --threads 4 --rounds 4 --repeats 3 --output target/pca-pairs.json
+cargo xtask reference pca_reference
+cargo xtask reference geometry_reference
+```
+
+The coordinator rejects identical executables and checks their hashes
+again after the last round. It requires identical SHA-256 digests for
+the fitted values and the 6,250,120 scores. File preparation, query
+construction, result hashing, orthogonality and retained-energy checks
+run outside the timers. Each phase samples RSS separately on the first
+call. For sparse projection that first call also prepares the offset;
+the timing trials reuse it. The singleton phase includes 256 result
+allocations, with the full query and batch scores still in memory.
+[Read the measurements and the independent checks](docs/centered-pca.md).
+
 #### NYC yellow taxis: predicting March trip duration at pickup
 
 ```sh

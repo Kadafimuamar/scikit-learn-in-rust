@@ -1,8 +1,9 @@
-//! Learn image patterns and identify the sensors behind a shared thermal signal.
+//! Learn image patterns, find thermal signals and compress sparse word counts.
 use serde_json::json;
 use sklearn_rust::{
     Matrix, Result, array,
-    decomposition::{DictionaryLearning, DictionaryMethod, SparseCoding, SparsePCA},
+    csr::Features,
+    decomposition::{DictionaryLearning, DictionaryMethod, PCA, SparseCoding, SparsePCA},
 };
 
 const CHECKS: [[usize; 2]; 5] = [[5, 21], [9, 14], [16, 16], [23, 9], [26, 24]];
@@ -99,11 +100,48 @@ fn heat() -> Result<()> {
     Ok(())
 }
 
+// Add notes containing neither tracked word. Only the first two rows
+// have stored counts. The others still change the mean and leading axis.
+fn blank_notes() -> Result<()> {
+    let checks = [
+        [0., 0.],
+        [1., 1.],
+        [1., 0.],
+        [0., 1.],
+        [0.5, 0.5],
+        [0.25, 0.75],
+    ];
+    let query = Matrix::from_shape_fn((checks.len(), 2), |(i, j)| checks[i][j] * [4., 3.][j]);
+    let csr = Features::from(&query).to_csr()?;
+    println!("export const noteChecks={}, centeredFits=[", json!(checks));
+    for extra in 0..=18 {
+        let mut train = Matrix::zeros((2 + extra, 2));
+        train[[0, 0]] = 4.;
+        train[[1, 1]] = 3.;
+        let fit = PCA::new(1).fit_matrix(&Features::from(&train).to_csr()?)?;
+        let z = fit.transform(&csr)?;
+        let residuals = &query - &fit.inverse_transform(&z)?;
+        let errors: Vec<_> = residuals.rows().into_iter().map(|r| r.dot(&r)).collect();
+        println!(
+            "{},",
+            json!([
+                fit.mean().to_vec(),
+                fit.components().row(0).to_vec(),
+                z[[0, 0]],
+                errors
+            ])
+        );
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     println!(
         "export const sparseChecks={};",
         json!(CHECKS.map(|p| p.map(|v| v as f64 / 32.)))
     );
     image()?;
-    heat()
+    heat()?;
+    blank_notes()
 }

@@ -233,6 +233,19 @@
           <a href="notebooks/rfecv-step.ipynb" download aria-label="Download the feature elimination notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-blank-note">
+        <div class="eyebrow">Centered PCA</div>
+        <h3>Can an empty row have a score?</h3>
+        <div class="chart" data-chart="blank-note">
+          <img src="notebooks/blank-note.svg" width="480" height="308" alt="A blank note scores −0.70. Its closest point on the orange line is 2.40 units from the origin.">
+        </div>
+        <p>Count two words. Compress a note containing neither of them. Add more blank notes and watch the fitted line turn.</p>
+        <div class="book-links">
+          <a href="notebooks/blank-note.html">Read notebook →</a>
+          <a href="#models/blank-note" data-lab="blank-note" aria-label="Open centered PCA on sparse rows in 3D">3D ↗</a>
+          <a href="notebooks/blank-note.ipynb" download aria-label="Download the centered PCA notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -369,6 +382,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="rfecv-step"><small>93</small>Skip a subset</button>
         <button aria-pressed="false"><small>94</small>Keep tiny gaps</button>
         <button aria-pressed="false" data-model="tsne"><small>95</small>Compare two maps</button>
+        <button aria-pressed="false" data-model="blank-note"><small>96</small>Score an empty row</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

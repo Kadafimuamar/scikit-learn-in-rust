@@ -13,7 +13,7 @@ import {atoms,pursuitFits,angleFits,readings,huberFits,stations,consensusFits} f
 import {planes,deletedFits,marginFits,logitFits,durationFits} from "./validation-data.js";
 import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits,batchChecks,batchFits} from "./online-data.js";
 import {noteFits,pickupFits,topicFits} from "./nonnegative-data.js";
-import {brushMarks,brushFits,thermalFits} from "./sparse-data.js";
+import {brushMarks,brushFits,thermalFits,noteChecks,centeredFits} from "./sparse-data.js";
 import {parcelFits,rainScale} from "./marginal-data.js";
 import {contourFits,gateCounts,reviews,cityMean,fdrFits,varianceChecks,varianceFits,rfecvChecks} from "./feature-data.js";
 
@@ -824,6 +824,18 @@ function rfecvStep(alpha) {
   };
 }
 
+function blankNote(extra) {
+  const [[a,b],[u,v],score]=centeredFits[extra];
+  // The discarded direction is perpendicular to the retained unit axis.
+  const probe=(x,z)=>((4*x-a)*v-(3*z-b)*u)**2;
+  const dots=noteChecks.slice(0,4);
+  return {
+    probe,height:(x,z)=>probe(x,z)/12,pitch:.68,dots,
+    pins:dots.slice(0,2).map(([x,z],i)=>[x,z,`${i?"BOTH":"BLANK"} · ${fmt(probe(x,z))}`]),
+    readout:`Blank score ${score.toFixed(3)} · squared error ${fmt(probe(0,0))} · training mean (${fmt(a)}, ${fmt(b)})`
+  };
+}
+
 function varianceLayout(thousands) {
   const [center,variance,kept]=varianceFits[thousands/5-1];
   const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
@@ -1342,5 +1354,11 @@ export const models = [
     title:"What does dropping two sensors at once cost?",
     text:"Sensor A has strength 3. The axes vary B’s strength from 1.2 to 2.8 and C’s daily reversal from 0 to 3. Height is the validation R² lost when we drop two sensors at once and skip testing A with B. At the crest, keeping all three ties with keeping A alone. Change the ridge penalty to move that boundary.",
     label:"Ridge penalty α",range:[1,24,1,1]
+  },
+  {
+    id:"blank-note",name:"PCA on sparse rows",build:blankNote,
+    title:"What does PCA put in a blank note?",
+    text:"One note says “sun” four times. Another says “rain” three times. The axes count those words in a new note. Height is the squared error after compressing it to one number and back. The trough follows the fitted line. Add training notes with neither word. Which corner gets closer to the trough?",
+    label:"Blank notes",range:[0,18,1,2]
   }
 ];

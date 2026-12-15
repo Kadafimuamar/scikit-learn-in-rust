@@ -2121,6 +2121,34 @@ p = a.joint_probabilities(x).toarray()
 q = b.joint_probabilities(csr).toarray()
 print("Same probabilities?", np.array_equal(p, q))
 print("Same map?", np.array_equal(a.fit_transform(x), b.fit_transform(csr)))`
+  },
+  {
+    title: "Why does a note with zero counts score −0.70?",
+    text: "Count two words: sun and rain. One training note says sun four times, another says rain three times. A new note says wind. Its sparse row stores nothing, but PCA measures from the training mean (2, 1.5). Projecting (−2, −1.5) onto (0.8, −0.6) gives −0.70.",
+    try: "Add two [0, 0] rows to training. Predict the new mean, then check how closely one number can reconstruct a blank note. Compare it with a note containing four suns and three rains.",
+    imports: "csr::Features, decomposition::PCA",
+    rust: `let train = array![[4., 0.], [0., 3.]];
+let rows = Features::from(&train).to_csr()?;
+let blank = Features::from(&array![[0., 0.]]).to_csr()?;
+let fit = PCA::new(1).fit_matrix(&rows)?;
+let score = fit.transform(&blank)?;
+let counts = fit.inverse_transform(&score)?;
+println!("Mean: {:.2}", fit.mean());
+println!("Score: {:.2}", score[[0, 0]]);
+println!("Rebuilt: {:.2}", counts.row(0));
+// Rebuilt: [1.44, 1.92]`,
+    python: `from scipy.sparse import csr_matrix
+from sklearn_rust import PCA
+
+train = csr_matrix([[4., 0.], [0., 3.]])
+blank = csr_matrix((1, 2))
+fit = PCA(1).fit(train)
+score = fit.transform(blank)
+counts = fit.inverse_transform(score)
+print("Mean:", fit.mean_)
+print(f"Score: {score[0, 0]:.2f}")
+print("Rebuilt:", counts[0].round(2))
+# Rebuilt: [1.44 1.92]`
   }
 ];
 

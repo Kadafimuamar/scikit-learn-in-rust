@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 72,
-  "unknown_count": 135,
+  "imported_count": 73,
+  "unknown_count": 134,
   "untested_count": 0,
-  "passed_count": 72,
+  "passed_count": 73,
   "failed_count": 0,
   "estimators": [
     {
@@ -844,14 +844,57 @@
       "name": "PCA",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
-        "src/decomposition/projection.rs"
+        "src/decomposition/projection.rs",
+        "src/decomposition/projection/sparse.rs",
+        "src/krylov.rs"
       ],
-      "tests": [],
-      "theorems": [],
-      "checks": [],
+      "tests": [
+        "tests/decompose.rs",
+        "tests/test_decomposition.py",
+        "benchmarks/tests/pca_reference.rs"
+      ],
+      "theorems": [
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "split_projection_center",
+          "scope": "In exact arithmetic, subtracting selected means before projection and the remaining projected means afterwards centers every coordinate, including implicit zeros."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "sparse_centered_energy",
+          "scope": "The squared length about the training mean equals the mean’s squared length plus a sum of corrections that vanish at zero entries."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "blank_note_error",
+          "scope": "For the notebook’s line through (4, 0) and (0, 3), the squared distance from the origin is at least 144/25, with equality at the perpendicular foot. The identity clears denominators."
+        }
+      ],
+      "checks": [
+        {
+          "test": "pca_sparse_whitened_digits",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 1400,
+          "options": "CSR handwritten digits, eight whitened components, seed 183. Compare means, singular values, unit axes, variances, ratios and residual noise with ARPACK at atol and rtol 1e-9. Check scores and inverse projections for 397 dense and CSR queries at atol 1e-8 and rtol 1e-9.",
+          "command": "cargo xtask reference pca_reference",
+          "report": "docs/reliability/runs/pca-2026-12-16.txt"
+        },
+        {
+          "test": "pca_wide_sparse_signals",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 256,
+          "options": "CSR signals with 1,024 features, a shared offset, five components and 73 independent queries. Check model statistics, loadings, scores and inverse projections against ARPACK with relative tolerance 1e-9 and absolute tolerance 1e-9 for the model, 1e-8 for the queries.",
+          "command": "cargo xtask reference pca_reference",
+          "report": "docs/reliability/runs/pca-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -6186,6 +6229,16 @@
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
           "samples": 512,
           "options": "First 512 digits, CSR, Barnes–Hut, random start, seed 163, perplexity 20, 500 iteration limit. Check learning rate and reference-scored trustworthiness at ten neighbors above 0.95 and at most 0.03 below the independent fit.",
+          "command": "cargo xtask reference geometry_reference",
+          "report": "docs/reliability/runs/geometry-2026-12-16.txt"
+        },
+        {
+          "test": "tsne_sparse_pca_start",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 512,
+          "options": "First 512 digits in CSR, Barnes–Hut, centered PCA start, seed 163, perplexity 20, 500 iteration limit. Require the reference learning rate, trustworthiness at ten neighbors above 0.95 and at most 0.03 below the independent fit.",
           "command": "cargo xtask reference geometry_reference",
           "report": "docs/reliability/runs/geometry-2026-12-16.txt"
         }

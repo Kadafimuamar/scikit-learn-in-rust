@@ -58,7 +58,7 @@ Move one sensor reading and compare two fitted lines in the
 [leave-one-out notebook](notebooks/ridge-cv.ipynb).
 
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all nine charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all ten charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 
@@ -816,9 +816,9 @@ topic-by-term arrays and the random stream between calls.
 
 | Estimator | Training method | When to use it |
 |---|---|---|
-| `PCA` | Full centered SVD; optional whitening and variance-fraction selection | Dense data that fits in memory |
+| `PCA` | Full centered SVD on dense data, implicit centering on CSR; optional whitening | Keep directions of variation around the training mean |
 | `IncrementalPCA` | Update a truncated basis with `partial_fit` | Dense batches; batch boundaries can affect the result |
-| `TruncatedSVD` | Full uncentered SVD on dense data, seeded randomized SVD on CSR | Sparse text where centering would fill in zeros |
+| `TruncatedSVD` | Full uncentered SVD on dense data, seeded randomized SVD on CSR | Measure from zero, for example in a document-term matrix |
 | `FastICA` | Whiten, then rotate to separate statistically independent signals | Recover sources mixed across several sensors |
 | `FactorAnalysis` | Estimate common factors and a separate noise variance for each feature | Compare latent dimensions by held-out log likelihood |
 | `NMF` | Alternate nonnegative updates of sample weights and dictionary rows | Explain counts as sums of parts |
@@ -832,6 +832,8 @@ These models support `transform` and `inverse_transform`. Python `IncrementalPCA
 also accepts sparse input and densifies one batch at a time. The
 [projection lab](https://dmoliveira.github.io/scikit-learn-in-rust/#projection)
 shows how centering changes the axis that gets retained.
+In the [blank note notebook](notebooks/blank-note.ipynb), see why a
+sparse row without a single stored entry can have a nonzero PCA score.
 
 `FastICA::new(2)` looks for two independent signals. The parallel algorithm
 updates both directions together; deflation extracts one at a time. Both
@@ -905,8 +907,9 @@ eigensolve. New rows reuse the training coordinates through local interpolation.
 `TSNE` fits a visualization rather than a reusable projection. Select
 `TsneMethod::Exact` for all pairs or `TsneMethod::BarnesHut { angle: 0.5 }`
 for sparse attractions and approximate repulsion in up to three dimensions.
-For CSR input or precomputed distances use `TsneInit::Random` or supply
-starting coordinates. Use `manifold::trustworthiness` to check how well
+Dense and CSR features support the default centered PCA start. For
+precomputed distances use `TsneInit::Random` or supply starting coordinates.
+Use `manifold::trustworthiness` to check how well
 neighbors survived the embedding. Compare neighborhoods across runs:
 t-SNE coordinates can rotate, reflect and settle at different local minima.
 The [sparse t-SNE example](examples/sparse_tsne.rs) maps points on separate

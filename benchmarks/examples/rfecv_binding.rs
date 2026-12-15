@@ -7,10 +7,11 @@ use pyo3::{prelude::*, types::PyDict};
 use rand::{Rng, SeedableRng, rngs::StdRng};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sklearn_bench::{Phase, measure, packages};
+use sklearn_bench::{Phase, measure};
 use sklearn_rust::{Matrix, Vector};
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
+mod binding;
 mod paired;
 
 const SELECTORS: &[u8] = include_bytes!("../../python/sklearn_rust/feature_selection.py");
@@ -54,93 +55,55 @@ struct Trial {
 }
 
 fn worker(job: Job) -> Result<Trial> {
-    // Isolate the import from installed wheels. Hash all shared sources,
-    // including the extension; replace only feature_selection.py.
-    let root = tempfile::tempdir_in("target")?;
-    let package = root.path().canonicalize()?.join("sklearn_rust");
-    fs::create_dir(&package)?;
-    let mut shared = Sha256::new();
-    let mut sources = fs::read_dir("python/sklearn_rust")?.collect::<std::io::Result<Vec<_>>>()?;
-    sources.sort_by_key(|s| s.file_name());
-    for source in sources {
-        let name = source.file_name();
-        if !source.path().extension().is_some_and(|ext| ext == "py")
-            || name == "feature_selection.py"
-        {
-            continue;
-        }
-        let bytes = fs::read(source.path())?;
-        shared.update(name.as_encoded_bytes());
-        shared.update(&bytes);
-        fs::write(package.join(name), bytes)?;
-    }
-    fs::write(package.join("feature_selection.py"), SELECTORS)?;
-    let extension = fs::read(job.extension)?;
-    shared.update(&extension);
-    fs::write(
-        package.join(if cfg!(windows) {
-            "_native.pyd"
-        } else {
-            "_native.so"
-        }),
-        extension,
-    )?;
-    Python::initialize();
-    Python::attach(|py| -> Result<Trial> {
-        let path = py.import("sys")?.getattr("path")?;
-        // The import machinery ignores non-string entries (including pathlib paths).
-        for dir in [packages(), root.path().to_owned()] {
-            path.call_method1("insert", (0, dir.canonicalize()?.to_string_lossy()))?;
-        }
-        let lib = py.import("sklearn_rust")?;
-        ensure!(
-            lib.getattr("__file__")?
-                .extract::<PathBuf>()?
-                .starts_with(&package)
-        );
-        let mut rng = StdRng::seed_from_u64(SEED);
-        let x = Matrix::from_shape_fn((job.rows, WIDTH), |_| rng.random_range(-1.0..1.0));
-        let y = Vector::from_shape_fn(job.rows, |i| {
-            3. * x[[i, 0]] - 2. * x[[i, 2]]
-                + x[[i, 8]]
-                + 0.5 * x[[i, 13]]
-                + rng.random_range(-0.25..0.25)
-        });
-        let (x, y) = (x.into_pyarray(py), y.into_pyarray(py));
-        let cv = lib.getattr("RFECV")?;
-        let ridge = lib.getattr("Ridge")?;
-        let options = PyDict::new(py);
-        options.set_item("min_features_to_select", 2)?;
-        let (fit, model) = measure(job.rows, job.repeats, || {
-            let estimator = cv.call((ridge.call0()?,), Some(&options))?;
-            Ok(estimator.call_method1("fit", (&x, &y))?)
-        })?;
-        let mut rng = StdRng::seed_from_u64(SEED + 1);
-        let query = Matrix::from_shape_fn((HOLDOUT, WIDTH), |_| rng.random_range(-1.0..1.0));
-        let z = model.call_method1("transform", (query.into_pyarray(py),))?;
-        let predictions: Vec<f64> = model
-            .getattr("estimator_")?
-            .call_method1("predict", (z,))?
-            .extract()?;
-        ensure!(predictions.len() == HOLDOUT && predictions.iter().all(|v| v.is_finite()));
-        let mut digest = Sha256::new();
-        for value in predictions {
-            digest.update(value.to_le_bytes());
-        }
-        Ok(Trial {
-            fit,
-            selectors_sha256: paired::hex(Sha256::new().chain_update(SELECTORS)),
-            control: Control {
-                package_sha256: paired::hex(shared),
-                ranking: model.getattr("ranking_")?.extract()?,
-                support: model
-                    .getattr("support_")?
-                    .call_method0("tolist")?
-                    .extract()?,
-                predictions_sha256: paired::hex(digest),
-            },
-        })
-    })
+    binding::with_module(
+        &job.extension,
+        "feature_selection.py",
+        SELECTORS,
+        |py, lib, package_sha256| {
+            let mut rng = StdRng::seed_from_u64(SEED);
+            let x = Matrix::from_shape_fn((job.rows, WIDTH), |_| rng.random_range(-1.0..1.0));
+            let y = Vector::from_shape_fn(job.rows, |i| {
+                3. * x[[i, 0]] - 2. * x[[i, 2]]
+                    + x[[i, 8]]
+                    + 0.5 * x[[i, 13]]
+                    + rng.random_range(-0.25..0.25)
+            });
+            let (x, y) = (x.into_pyarray(py), y.into_pyarray(py));
+            let cv = lib.getattr("RFECV")?;
+            let ridge = lib.getattr("Ridge")?;
+            let options = PyDict::new(py);
+            options.set_item("min_features_to_select", 2)?;
+            let (fit, model) = measure(job.rows, job.repeats, || {
+                let estimator = cv.call((ridge.call0()?,), Some(&options))?;
+                Ok(estimator.call_method1("fit", (&x, &y))?)
+            })?;
+            let mut rng = StdRng::seed_from_u64(SEED + 1);
+            let query = Matrix::from_shape_fn((HOLDOUT, WIDTH), |_| rng.random_range(-1.0..1.0));
+            let z = model.call_method1("transform", (query.into_pyarray(py),))?;
+            let predictions: Vec<f64> = model
+                .getattr("estimator_")?
+                .call_method1("predict", (z,))?
+                .extract()?;
+            ensure!(predictions.len() == HOLDOUT && predictions.iter().all(|v| v.is_finite()));
+            let mut digest = Sha256::new();
+            for value in predictions {
+                digest.update(value.to_le_bytes());
+            }
+            Ok(Trial {
+                fit,
+                selectors_sha256: paired::hex(Sha256::new().chain_update(SELECTORS)),
+                control: Control {
+                    package_sha256,
+                    ranking: model.getattr("ranking_")?.extract()?,
+                    support: model
+                        .getattr("support_")?
+                        .call_method0("tolist")?
+                        .extract()?,
+                    predictions_sha256: paired::hex(digest),
+                },
+            })
+        },
+    )
 }
 
 fn main() -> Result<()> {

@@ -13,6 +13,10 @@ required-features = ["reference"]
 name = "rfecv_binding"
 required-features = ["reference"]
 
+[[example]]
+name = "ordinal_binding"
+required-features = ["reference"]
+
 [features]
 reference = ["dep:numpy", "dep:pyo3", "sklearn_rust/serde"]
 

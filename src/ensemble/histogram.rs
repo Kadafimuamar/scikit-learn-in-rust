@@ -30,7 +30,7 @@ pub struct HistBoostingOptions {
     pub l2_regularization: f64,
     /// Fraction of columns sampled without replacement at each split.
     pub max_features: f64,
-    /// None enables stopping above 10,000 positive-weight samples.
+    /// None enables stopping above 10,000 samples, before weighting.
     pub early_stopping: Option<bool>,
     /// None monitors training loss instead of holding out rows.
     pub validation_fraction: Option<f64>,
@@ -92,8 +92,9 @@ impl HistBoostingOptions {
 }
 
 /// Histogram gradient boosting for binary and multiclass log loss.
-/// Classes are sorted by label. NaNs learn a direction at each split;
-/// without missing training values, NaNs follow the larger child.
+/// Classes are sorted by label, including labels observed only at zero
+/// weight. NaNs learn a direction at each split; without missing training
+/// values, NaNs follow the larger child.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HistGradientBoostingClassifier {
     pub options: HistBoostingOptions,
@@ -263,27 +264,33 @@ enum Target<'a> {
 }
 
 impl Target<'_> {
-    fn initial(self, rows: &[usize], w: &Vector) -> Vector {
-        let mass: f64 = rows.iter().map(|&i| w[i]).sum();
-        match self {
+    fn initial(self, rows: &[usize], w: &Vector) -> Result<Vector> {
+        let contributors = rows.iter().copied().filter(|&i| w[i] > 0.);
+        let first = contributors.clone().next().ok_or("zero training weight")?;
+        let mass: f64 = contributors.clone().map(|i| w[i]).sum();
+        Ok(match self {
             Self::Numbers(y) => {
-                let origin = y[rows[0]];
-                let offset: f64 = rows.iter().map(|&i| (y[i] - origin) * (w[i] / mass)).sum();
+                // Do not subtract a zero-weight outlier: even 0 * inf is NaN.
+                let origin = y[first];
+                let offset: f64 = contributors.map(|i| (y[i] - origin) * (w[i] / mass)).sum();
                 Vector::from_vec(vec![origin + offset])
             }
             Self::Classes(y, k) => {
                 let mut priors = Vector::zeros(k);
-                for &i in rows {
+                for i in contributors {
                     priors[y[i]] += w[i];
                 }
-                priors.mapv_inplace(|v| (v / mass).clamp(f64::EPSILON, 1. - f64::EPSILON).ln());
                 if k == 2 {
-                    return Vector::from_vec(vec![priors[1] - priors[0]]);
+                    // The binomial link uses a wider boundary than softmax.
+                    let eps = 10. * f64::EPSILON;
+                    let p = (priors[1] / mass).clamp(eps, 1. - eps);
+                    return Ok(Vector::from_vec(vec![p.ln() - (-p).ln_1p()]));
                 }
+                priors.mapv_inplace(|v| (v / mass).clamp(f64::EPSILON, 1. - f64::EPSILON).ln());
                 priors -= priors.sum() / k as f64;
                 priors
             }
-        }
+        })
     }
 
     // Freeze every class derivative before growing any tree of this stage.
@@ -297,6 +304,10 @@ impl Target<'_> {
         let mut mass = 0.;
         let mut total = 0.;
         for &i in rows {
+            // The gradient workspace starts at zero and weights never change.
+            if w[i] == 0. {
+                continue;
+            }
             let loss = match self {
                 Self::Numbers(y) => {
                     let g = scores[[i, 0]] - y[i];
@@ -316,6 +327,9 @@ impl Target<'_> {
             };
             total += w[i] * loss;
             mass += w[i];
+        }
+        if mass == 0. {
+            return Err("zero weight in histogram loss");
         }
         let mean = total / mass;
         if !mean.is_finite() {
@@ -351,7 +365,7 @@ fn holdout(
         groups[group].push(i);
     }
     if groups.iter().any(|group| group.len() < 2) {
-        return Err("stratified holdout requires two positive-weight samples per class");
+        return Err("stratified holdout requires two samples per class");
     }
     let mut held = Vec::with_capacity(count);
     let mut seen = 0;
@@ -380,7 +394,9 @@ fn train(
     cfg.validate()?;
     check_x(x, x.ncols())?;
     sample_weight::check(Some(w), x.nrows(), Rules::FINITE_MASS)?;
-    let mut rows: Vec<_> = (0..w.len()).filter(|&i| w[i] > 0.).collect();
+    // Stratification and min_samples_leaf count observations. Cuts, losses
+    // and Newton statistics use their weights instead.
+    let mut rows: Vec<_> = (0..w.len()).collect();
     let mut rng = StdRng::seed_from_u64(cfg.random_state);
     let stopping = cfg.early_stopping.unwrap_or(rows.len() > 10_000);
     let held = if stopping && let Some(fraction) = cfg.validation_fraction {
@@ -388,7 +404,7 @@ fn train(
     } else {
         Vec::new()
     };
-    let init = y.initial(&rows, w);
+    let init = y.initial(&rows, w)?;
     let mut scores = start(x.nrows(), &init);
     let mut grad = Matrix::zeros(scores.dim());
     let mut derivatives = vec![(0., 0.); x.nrows()];
@@ -544,17 +560,14 @@ impl HistGradientBoostingClassifier {
         if y.len() != x.nrows() || y.len() != w.len() {
             return Err("expected one label and weight per sample");
         }
-        let mut classes: Vec<_> = y
-            .iter()
-            .zip(w)
-            .filter_map(|(&v, &m)| (m > 0.).then_some(v))
-            .collect();
+        let mut classes = y.to_vec();
         classes.sort_unstable();
         classes.dedup();
+        classes.shrink_to_fit();
         if classes.len() < 2 {
-            return Err("expected at least two positive-weight classes");
+            return Err("expected at least two classes");
         }
-        let codes = y.mapv(|v| classes.binary_search(&v).unwrap_or(0));
+        let codes = y.mapv(|v| classes.binary_search(&v).unwrap());
         let model = train(x, Target::Classes(&codes, classes.len()), w, self.options)?;
         Ok(FittedHistGradientBoostingClassifier { model, classes })
     }

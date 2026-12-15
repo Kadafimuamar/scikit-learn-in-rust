@@ -69,15 +69,28 @@ pub(super) struct Bins {
 
 impl Bins {
     pub fn fit(x: &Matrix, w: &Vector, rows: &[usize], limit: usize, rng: &mut StdRng) -> Self {
-        let sample;
-        let fit_rows = if rows.len() > 200_000 {
-            sample = index::sample(rng, rows.len(), 200_000)
+        // Learn cuts from contributors only. Assign every training row a
+        // bin afterwards: a zero-weight row can still satisfy a leaf count.
+        let positive;
+        let contributors = if rows.iter().any(|&i| w[i] == 0.) {
+            positive = rows
                 .iter()
-                .map(|i| rows[i])
+                .copied()
+                .filter(|&i| w[i] > 0.)
+                .collect::<Vec<_>>();
+            &positive[..]
+        } else {
+            rows
+        };
+        let sample;
+        let fit_rows = if contributors.len() > 200_000 {
+            sample = index::sample(rng, contributors.len(), 200_000)
+                .iter()
+                .map(|i| contributors[i])
                 .collect::<Vec<_>>();
             &sample[..]
         } else {
-            rows
+            contributors
         };
         let mut values = Vec::with_capacity(fit_rows.len());
         let mut edges = Vec::with_capacity(x.ncols());

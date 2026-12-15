@@ -73,7 +73,7 @@ fn missing_only_splits_learned_right_and_unseen_nan_fallback() -> Result<()> {
 }
 
 #[test]
-fn weights_change_the_cut_and_newton_step_but_zero_rows_do_not_count() -> Result<()> {
+fn zero_rows_affect_leaf_counts_but_not_the_cut_or_newton_step() -> Result<()> {
     let x = array![[0.], [1.], [2.], [3.], [1e9]];
     let y = array![0., 0., 0., 8., -1e9];
     let w = array![1., 1., 1., 3., 0.];
@@ -81,11 +81,80 @@ fn weights_change_the_cut_and_newton_step_but_zero_rows_do_not_count() -> Result
     let fit = cfg.fit_with_sample_weight(&x, &y, &w)?;
     assert_eq!(fit.bin_thresholds(), &[vec![2.5]]);
     assert_eq!(fit.predict(&x)?, array![1., 1., 1., 7., 7.]);
-    let blocked = cfg
+    let counted = cfg
         .with_min_samples_leaf(2)
+        .fit_with_sample_weight(&x, &y, &w)?;
+    assert_eq!(counted.trees()[0].n_leaves(), 2);
+    assert_eq!(counted.predict(&x)?, fit.predict(&x)?);
+    let blocked = cfg
+        .with_min_samples_leaf(3)
         .fit_with_sample_weight(&x, &y, &w)?;
     assert_eq!(blocked.trees()[0].n_leaves(), 1);
     assert_eq!(blocked.predict(&x)?, Vector::from_elem(5, 4.));
+    Ok(())
+}
+
+#[test]
+fn a_weightless_extreme_target_cannot_poison_the_baseline_or_loss() -> Result<()> {
+    let x = array![[77.], [0.], [1.], [f64::NAN]];
+    let y = array![-f64::MAX, f64::MAX, f64::MAX, -f64::MAX];
+    let fit = regressor().fit_with_sample_weight(&x, &y, &array![0., 1., 1., -0.])?;
+    assert_eq!(fit.bin_thresholds(), &[vec![0.5]]);
+    assert_eq!(fit.baseline(), &array![f64::MAX]);
+    assert_eq!(fit.train_loss, [0., 0.]);
+    assert_eq!(fit.trees()[0].n_leaves(), 1);
+    Ok(())
+}
+
+#[test]
+fn zero_weight_class_keeps_its_column_through_stratified_early_stopping() -> Result<()> {
+    let x = Matrix::from_shape_fn((12_000, 1), |(i, _)| [0., 1., 100.][i % 3]);
+    let y = Labels::from_shape_fn(x.nrows(), |i| [7, 101, 29][i % 3]);
+    let w = Vector::from_shape_fn(x.nrows(), |i| f64::from(y[i] != 29));
+    let fit = HistGradientBoostingClassifier::new()
+        .with_max_iter(6)
+        .with_n_iter_no_change(2)
+        .with_tol(10.)
+        .fit_with_sample_weight(&x, &y, &w)?;
+    assert_eq!(fit.classes(), &[7, 29, 101]);
+    assert_eq!(fit.n_trees_per_iteration(), 3);
+    assert_eq!(fit.bin_thresholds(), &[vec![0.5]]);
+    assert!(fit.stopped_early);
+    assert_eq!(fit.n_iter(), 2);
+    assert_eq!(fit.validation_loss.as_ref().unwrap().len(), 3);
+    let q = array![[0.], [1.], [f64::NAN]];
+    assert_eq!(fit.predict(&q)?, array![7, 101, 101]);
+    for stage in fit.staged_predict_proba(q.clone())? {
+        assert_eq!(stage.dim(), (3, 3));
+        for row in stage.rows() {
+            close(row.sum(), 1.);
+            assert!(0. < row[1] && row[1] < 1e-15);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn zero_mass_binary_prior_is_clipped_and_holdout_needs_two_contributing_sets() -> Result<()> {
+    let x = array![[0.], [0.], [1.], [1.]];
+    let y = array![9, 9, 2, 2];
+    let cfg = HistGradientBoostingClassifier::new().with_max_iter(1);
+    let w = array![0., 0., 1., 0.];
+    let fit = cfg.fit_with_sample_weight(&x, &y, &w)?;
+    assert_eq!(fit.classes(), &[2, 9]);
+    assert_eq!(fit.n_trees_per_iteration(), 1);
+    let p = fit.predict_proba(&x)?;
+    close(p[[0, 1]] / f64::EPSILON, 10.);
+    assert!(
+        cfg.with_early_stopping(true)
+            .with_validation_fraction(Some(0.5))
+            .fit_with_sample_weight(&x, &y, &w)
+            .is_err()
+    );
+    assert!(
+        cfg.fit_with_sample_weight(&x, &y, &Vector::zeros(4))
+            .is_err()
+    );
     Ok(())
 }
 

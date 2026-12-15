@@ -509,6 +509,14 @@ fn seeded_restarts_reach_the_higher_of_two_likelihood_maxima() -> Result<()> {
     // Four restarts drawn as NumPy's RandomState(0) find the oscillation.
     model.n_restarts = 4;
     let best = model.fit(&x, &y)?;
+    // Replay just the winner with a fixed kernel. Selection must keep that
+    // start's factor, dual weights and evidence together.
+    model.kernel = Some(best.kernel.clone());
+    model.optimize = false;
+    let replay = model.fit(&x, &y)?;
+    assert_eq!(best.log_marginal_likelihood, replay.log_marginal_likelihood);
+    assert_eq!(best.alpha, replay.alpha);
+    assert_eq!(best.predict_cov(&q)?, replay.predict_cov(&q)?);
     close(
         best.kernel.theta(),
         &[

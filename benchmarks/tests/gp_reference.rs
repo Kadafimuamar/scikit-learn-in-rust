@@ -6,8 +6,9 @@ use numpy::{
     ndarray::{ArrayView, Dimension},
 };
 use pyo3::{prelude::*, types::PyDict};
+use rand::{Rng, SeedableRng, rngs::StdRng};
 use sklearn_rust::{
-    Labels, Matrix, array,
+    Labels, Matrix, Vector, array,
     gaussian_process::{GaussianProcessClassifier, GaussianProcessRegressor, Kernel},
 };
 
@@ -154,6 +155,57 @@ fn normalized_regression_with_ard_and_white_noise() -> PyResult<()> {
             .extract()?;
         close(mean.view(), m.as_array(), 1e-12);
         close(covariance.view(), cov.as_array(), 1e-12);
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore]
+fn shared_factor_multi_target_posterior() -> PyResult<()> {
+    let draw = |n, seed| {
+        let mut rng = StdRng::seed_from_u64(seed);
+        Matrix::from_shape_fn((n, 2), |_| rng.random_range(-3.0_f64..3.0))
+    };
+    let x = draw(512, 171);
+    let query = draw(257, 172);
+    let y = Matrix::from_shape_fn((x.nrows(), 3), |(i, j)| match j {
+        0 => 4. + x[[i, 0]].sin(),
+        1 => 2. * x[[i, 0]] * x[[i, 1]],
+        _ => -3.,
+    });
+    let noise = Vector::from_shape_fn(x.nrows(), |i| 0.01 + 0.02 * x[[i, 1]].abs());
+    let mut cfg = GaussianProcessRegressor::new(kernel());
+    cfg.optimize = false;
+    cfg.normalize_y = true;
+    let fit = cfg.fit_targets(&x, &y, Some(&noise)).unwrap();
+    let (mean, std) = fit.predict_std_targets(&query).unwrap();
+    let (lml, gradient) = fit.log_marginal_likelihood_at(&fit.kernel.theta()).unwrap();
+    Python::initialize();
+    Python::attach(|py| {
+        let options = fixed_options(py)?;
+        options.set_item("alpha", noise.into_pyarray(py))?;
+        options.set_item("normalize_y", true)?;
+        let reference = py
+            .import("sklearn.gaussian_process")?
+            .getattr("GaussianProcessRegressor")?
+            .call((), Some(&options))?;
+        reference.call_method1("fit", (x.into_pyarray(py), y.into_pyarray(py)))?;
+        let dual: PyReadonlyArray2<'_, f64> = reference.getattr("alpha_")?.extract()?;
+        close(fit.alpha.view(), dual.as_array(), 1e-10);
+        let theta = reference.getattr("kernel_")?.getattr("theta")?;
+        let (value, grad): (f64, PyReadonlyArray1<'_, f64>) = reference
+            .call_method1("log_marginal_likelihood", (theta, true))?
+            .extract()?;
+        assert!((fit.log_marginal_likelihood - value).abs() < 1e-9);
+        assert!((lml - value).abs() < 1e-9);
+        close(Vector::from(gradient).view(), grad.as_array(), 1e-8);
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("return_std", true)?;
+        let (m, s): (PyReadonlyArray2<'_, f64>, PyReadonlyArray2<'_, f64>) = reference
+            .call_method("predict", (query.into_pyarray(py),), Some(&kwargs))?
+            .extract()?;
+        close(mean.view(), m.as_array(), 1e-10);
+        close(std.view(), s.as_array(), 1e-10);
         Ok(())
     })
 }

@@ -1,7 +1,9 @@
 //! One online optimizer per response. Scaling the weight vector and
 //! averaging it both take constant work apart from the current row.
 use super::{LinearModel, SgdClassWeight, SgdLoss, SgdOptions, SgdPenalty, SgdRate, SolverStop};
-use crate::{Result, Vector, csr::Features, logit::likelihood, mt19937::Mt19937};
+use crate::{
+    Result, Vector, csr::Features, logit::likelihood, mt19937::Mt19937, patience::Patience,
+};
 use ndarray::{ArrayView1, Axis};
 
 const SPARSE_BIAS_RATE: f64 = 0.01;
@@ -488,7 +490,8 @@ impl Solver {
         } else {
             0.
         };
-        let (mut best, mut stale, mut iterations) = (f64::INFINITY, 0, 0);
+        let mut patience = cfg.tol.map(Patience::new);
+        let mut iterations = 0;
         let mut stop_reason = if partial {
             SolverStop::PartialFit
         } else if cfg.tol.is_none() {
@@ -556,18 +559,15 @@ impl Solver {
             if !bias.is_finite() || !objective.is_finite() || !w.l2.is_finite() {
                 return Err("SGD objective overflow; rescale inputs");
             }
-            if let Some(tol) = cfg.tol {
-                let value = objective / n as f64;
-                stale = if value > best - tol { stale + 1 } else { 0 };
-                best = best.min(value);
-                if stale >= cfg.n_iter_no_change {
-                    if adaptive > 1e-6 {
-                        adaptive /= 5.;
-                        stale = 0;
-                    } else {
-                        stop_reason = SolverStop::Converged;
-                        break;
-                    }
+            if let Some(patience) = &mut patience
+                && patience.observe(objective / n as f64) >= cfg.n_iter_no_change
+            {
+                if adaptive > 1e-6 {
+                    adaptive /= 5.;
+                    patience.reset();
+                } else {
+                    stop_reason = SolverStop::Converged;
+                    break;
                 }
             }
         }

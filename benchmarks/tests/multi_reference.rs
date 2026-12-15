@@ -9,6 +9,7 @@ use rand::{Rng, SeedableRng, rngs::StdRng};
 use sklearn_rust::{
     Array2, Labels, Matrix, array,
     compose::{StandardTargetScaler, TransformedTargetRegressor},
+    dummy::DummyClassifier,
     feature_selection::VarianceThreshold,
     linear_model::{LinearRegression, Ridge, RidgeClassifier},
     multiclass::{OneVsOneClassifier, OneVsRestClassifier, OutputCodeClassifier},
@@ -165,6 +166,32 @@ fn one_vs_rest_and_pairwise_decisions() -> PyResult<()> {
             )?;
             close(model.call_method1("decision_function", (&query,))?, &scores)?;
         }
+
+        // A fully tied multiclass response goes to the first maximum,
+        // matching scikit-learn's argmax, in labels and probabilities.
+        let tied_x = array![[0.], [1.], [2.], [3.]];
+        let tied_y = array![7, 9, 1, 2];
+        let tied_q = array![[1.]];
+        let tied = OneVsRestClassifier::new(DummyClassifier::fit)
+            .fit(&tied_x, &tied_y)
+            .unwrap();
+        let dummy = py.import("sklearn.dummy")?.getattr("DummyClassifier")?.call0()?;
+        let model = fit(
+            "sklearn.multiclass",
+            "OneVsRestClassifier",
+            &dummy,
+            &PyDict::new(py),
+            &tied_x,
+            &tied_y.to_pyarray(py),
+        )?;
+        exact(
+            model.call_method1("predict", (tied_q.to_pyarray(py),))?,
+            &tied.predict(&tied_q).unwrap().to_pyarray(py),
+        )?;
+        close(
+            model.call_method1("predict_proba", (tied_q.to_pyarray(py),))?,
+            &tied.predict_proba(&tied_q).unwrap(),
+        )?;
 
         // Exercise the probability-only path, including the pairwise vote correction.
         let knn = KNeighborsClassifier::new().with_n_neighbors(3);

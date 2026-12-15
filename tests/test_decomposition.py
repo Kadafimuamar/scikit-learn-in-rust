@@ -115,6 +115,18 @@ def test_sparse_pca_centered_axes_and_new_rows(shape, k, whiten):
         assert_allclose(np.cov(ours.transform(train).T), np.eye(k), atol=1e-10)
 
 
+@pytest.mark.parametrize("shape", [(40, 6), (6, 40)])
+def test_sparse_pca_component_boundary(shape):
+    x = sparse.csr_array(np.random.default_rng(16).normal(size=shape))
+    limit = min(shape)
+    assert rust.PCA().fit(x).n_components_ == limit - 1
+    assert rust.PCA(limit - 1).fit(x).n_components_ == limit - 1
+    for k in [0, limit, limit + 1, .9]:
+        for cls in [rust.PCA, decomposition.PCA]:
+            with pytest.raises(ValueError):
+                cls(k).fit(x)
+
+
 def test_sparse_pca_requires_truncation_and_keeps_previous_fit_on_failure():
     x = sparse.csr_matrix([[1., 0., 5.], [1., 1., 0.], [1., 2., 3.], [1., 4., 0.]])
     model = rust.PCA(1).fit(x)

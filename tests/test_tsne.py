@@ -56,14 +56,26 @@ def test_sparse_tsne_explicit_start():
     assert_array_equal(model.fit_transform(x), clone(model).fit_transform(csr_matrix(x)))
 
 
-def test_sparse_tsne_accepts_the_default_pca_start():
-    rng = np.random.default_rng(16)
-    x = rng.normal(size=(40, 6))
-    x[np.abs(x) < .8] = 0.
-    for cls in (manifold.TSNE, rust.TSNE):
-        model = cls(perplexity=5, random_state=0).fit(csr_matrix(x))
-        assert model.embedding_.shape == (40, 2)
-        assert np.isfinite(model.kl_divergence_)
+@pytest.mark.parametrize("method", ["exact", "barnes_hut"])
+def test_sparse_tsne_default_pca_initialization(method):
+    x = np.random.default_rng(16).normal(size=(40, 6))
+    x[np.abs(x) < .8] = 0
+    data = csr_matrix(x)
+    params = dict(perplexity=5, random_state=16, method=method)
+    model = rust.TSNE(**params)
+    z = model.fit_transform(data)
+    ref = manifold.TSNE(**params).fit_transform(data)
+    quality = manifold.trustworthiness(x, z, n_neighbors=5)
+    reference_quality = manifold.trustworthiness(x, ref, n_neighbors=5)
+    assert z.shape == (40, 2)
+    assert np.isfinite(z).all()
+    assert np.isfinite(model.kl_divergence_)
+    assert quality > .8
+    assert quality > reference_quality - .1
+
+
+def test_precomputed_distances_reject_pca_initialization():
+    x = np.random.default_rng(16).normal(size=(40, 6))
     # PCA on precomputed distances remains undefined.
     with pytest.raises(ValueError):
         rust.TSNE(perplexity=5, metric="precomputed").fit(csr_matrix(pairwise_distances(x)))

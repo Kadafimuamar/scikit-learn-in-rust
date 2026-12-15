@@ -121,6 +121,27 @@ fn wide_csr_pca_lifts_the_row_subspace_back_to_feature_coordinates() -> Result<(
 }
 
 #[test]
+fn sparse_pca_training_does_not_materialize_observations() -> Result<()> {
+    // A dense copy would require 20 GB. Only three columns are stored.
+    let n = 50_000;
+    let mut offsets = vec![0];
+    let mut indices = Vec::new();
+    let mut values = Vec::new();
+    for i in 0..n {
+        indices.extend([0, 1, 2]);
+        values.extend([10., (i % 5) as f64, (i % 3) as f64]);
+        offsets.push(indices.len());
+    }
+    let x = csr::CsrMatrix::new((n, n), offsets, indices, values)?;
+    let fit = PCA::new(2).fit_matrix(&x)?;
+    assert_eq!(fit.components().dim(), (2, n));
+    assert!((fit.mean()[0] - 10.).abs() < 1e-12);
+    assert!(fit.components().column(0).mapv(f64::abs).sum() < 1e-8);
+    assert!((fit.explained_variance_ratio().sum() - 1.).abs() < 1e-8);
+    Ok(())
+}
+
+#[test]
 fn incremental_full_rank_captures_between_batch_variance() -> Result<()> {
     let mut state = IncrementalPCA::new(2).fit_matrix(&array![[10., 0.], [10., 1.], [10., 2.]])?;
     let query = array![[0., 0.], [10., 1.], [0., 2.]];

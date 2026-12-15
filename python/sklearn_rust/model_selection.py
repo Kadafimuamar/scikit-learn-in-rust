@@ -4,7 +4,7 @@ import itertools
 import numpy as np
 
 from . import metrics
-from ._base import _array, _Classifier, _Estimator, _integer, _seed
+from ._base import _array, _Classifier, _Estimator, _estimator_type_of, _integer, _seed
 
 
 def _is_classifier(est):
@@ -54,6 +54,7 @@ def _kfold_splits(n, cv, y=None, stratified=False):
 
 
 class _BaseSearchCV(_Estimator):
+    _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
     _params = ("estimator", "cv", "refit")
 
     def _run_search(self, X, y, candidates):

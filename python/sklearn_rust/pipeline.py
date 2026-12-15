@@ -2,7 +2,7 @@
 import copy
 import numpy as np
 
-from ._base import _Estimator, _Transformer
+from ._base import _Estimator, _estimator_type_of, _Transformer
 
 
 def _clone(est):
@@ -15,6 +15,10 @@ class Pipeline(_Estimator):
 
     def __init__(self, steps):
         self.steps = steps
+
+    @property
+    def _estimator_type(self):
+        return _estimator_type_of(self.steps[-1][1]) if self.steps else None
 
     @property
     def named_steps(self):

@@ -200,6 +200,7 @@ class RadiusNeighborsRegressor(_Mean, _RadiusNeighbors):
 
 class LocalOutlierFactor(_KQuery):
     """Detect outliers in training data or score new observations with novelty=True."""
+    _estimator_type = "outlier_detector"
     _params = ("n_neighbors", "contamination", "novelty")
 
     def __init__(self, n_neighbors=20, *, contamination="auto", novelty=False):

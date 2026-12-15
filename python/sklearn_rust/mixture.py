@@ -5,6 +5,7 @@ from ._base import _array, _Estimator, _integer, _require_full, _seed
 
 class GaussianMixture(_Estimator):
     """Gaussian Mixture Model trained with Expectation-Maximization."""
+    _estimator_type = "density_estimator"
     _params = ("n_components", "covariance_type", "tol", "max_iter", "n_init", "random_state")
 
     def __init__(self, n_components=1, *, covariance_type="full", tol=1e-3,
@@ -55,6 +56,7 @@ class GaussianMixture(_Estimator):
 
 class BayesianGaussianMixture(_Estimator):
     """Variational Bayesian estimation of a Gaussian mixture."""
+    _estimator_type = "density_estimator"
     _params = ("n_components", "covariance_type", "tol", "max_iter",
                "weight_concentration_prior", "random_state")
 

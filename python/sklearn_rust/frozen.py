@@ -1,9 +1,10 @@
 """Wrap an already-fitted estimator so fit is a no-op."""
-from ._base import _Estimator
+from ._base import _Estimator, _estimator_type_of
 
 
 class FrozenEstimator(_Estimator):
     """Freeze a fitted estimator across subsequent fit calls."""
+    _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
     _params = ("estimator",)
 
     def __init__(self, estimator):

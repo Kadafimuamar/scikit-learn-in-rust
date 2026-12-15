@@ -3,11 +3,13 @@ use super::projection;
 use crate::{
     Axis, Matrix, Result, Vector,
     csr::{CsrMatrix, Features},
+    matrix_all,
     pipeline::{FitTransform, Transform},
     preprocessing::StandardScaler,
 };
 use ndarray::{ArrayView2, Zip};
 use rayon::prelude::*;
+mod missing;
 mod sparse;
 
 /// Keep features whose training statistic is strictly above the threshold.
@@ -15,6 +17,9 @@ mod sparse;
 /// At zero, cap population variance at the observed range. This removes
 /// constants even when a rounded mean gives them a tiny positive variance.
 /// Positive thresholds use the population variance directly.
+/// Dense NaNs are omitted per column. A missing reading makes its column's
+/// range undefined, so even at zero the variance alone decides. A column
+/// with no observations reports NaN and is never retained.
 /// For CSR, implicit zeros count as observations and variance uses
 /// corrected two-pass scatter. Neither training nor projection densifies.
 ///
@@ -43,13 +48,7 @@ impl VarianceThreshold {
             return Err("threshold must be finite and nonnegative");
         }
         let variances = match x.into() {
-            Features::Dense(x) => {
-                let mut v = StandardScaler::fit_uncorrected(x)?.variance();
-                if self.0 == 0. {
-                    cap_at_range(x, &mut v);
-                }
-                v
-            }
+            Features::Dense(x) => dense_variances(x, self.0 == 0.)?,
             Features::Sparse(x) => sparse::variances(x, self.0 == 0.)?,
         };
         let indices: Vec<_> = variances
@@ -73,15 +72,22 @@ impl VarianceMask {
     pub fn indices(&self) -> &[usize] {
         &self.indices
     }
-    /// Apply the learned selection to finite rows with the training width.
+    /// Apply the learned selection, preserving dense NaNs and rejecting infinities.
     pub fn transform(&self, x: &Matrix) -> Result<Matrix> {
-        projection::project(x, self.variances.len(), &self.indices)
+        projection::project_with(
+            x,
+            self.variances.len(),
+            &self.indices,
+            |v| !v.is_infinite(),
+            "X must not contain infinity",
+        )
     }
     /// Select columns without densifying, preserving stored zeros.
     pub fn transform_sparse(&self, x: &CsrMatrix) -> Result<CsrMatrix> {
         x.select_columns(self.variances.len(), &self.indices)
     }
-    /// Restore the training width. Discarded measurements are replaced by zero.
+    /// Restore the training width from finite selected values. Discarded
+    /// measurements are replaced by zero.
     pub fn inverse_transform(&self, z: &Matrix) -> Result<Matrix> {
         projection::restore(z, self.variances.len(), &self.indices)
     }
@@ -106,8 +112,26 @@ impl Transform<Matrix> for VarianceMask {
     }
 }
 
+fn dense_variances(x: &Matrix, cap: bool) -> Result<Vector> {
+    // Avoid an extra validation pass on complete matrices. A short prefix
+    // can route common missing-data cases directly to per-column counts;
+    // a NaN anywhere else will still invalidate the shared moments.
+    if x.len() > 65_536 && x.iter().take(256).any(|v| v.is_nan()) {
+        return missing::variances(x, cap);
+    }
+    let mut v = match StandardScaler::fit_uncorrected(x) {
+        Ok(stats) => stats.variance(),
+        Err(_) if !matrix_all(x.view(), |v| !v.is_nan()) => return missing::variances(x, cap),
+        Err(err) => return Err(err),
+    };
+    if cap {
+        cap_at_range(x, &mut v, None);
+    }
+    Ok(v)
+}
+
 // Scan rows together: checking every constant column separately can read
-// the same cache lines many times. The moments pass already checked finiteness.
+// the same cache lines many times. Only complete columns use these bounds.
 fn extrema(x: ArrayView2<'_, f64>) -> (Vector, Vector) {
     let mut lo = x.row(0).to_owned();
     let mut hi = lo.clone();
@@ -123,7 +147,8 @@ fn extrema(x: ArrayView2<'_, f64>) -> (Vector, Vector) {
     (lo, hi)
 }
 
-fn cap_at_range(x: &Matrix, variances: &mut Vector) {
+fn cap_at_range(x: &Matrix, variances: &mut Vector, observed: Option<&[usize]>) {
+    let complete = |j: usize| observed.is_none_or(|n| n[j] == x.nrows());
     let rows = (65_536 / x.ncols()).max(1);
     let (lo, hi) = if x.nrows() <= rows.max(32) {
         extrema(x.view())
@@ -131,11 +156,7 @@ fn cap_at_range(x: &Matrix, variances: &mut Vector) {
         // A prefix range is a lower bound on the full range. Often it
         // already covers every variance, so no further reads are needed.
         let (lo, hi) = extrema(x.slice_axis(Axis(0), (..32).into()));
-        if Zip::from(&*variances)
-            .and(&lo)
-            .and(&hi)
-            .all(|&v, &a, &b| v <= b - a)
-        {
+        if (0..x.ncols()).all(|j| !complete(j) || variances[j] <= hi[j] - lo[j]) {
             return;
         }
         x.axis_chunks_iter(Axis(0), rows)
@@ -148,8 +169,9 @@ fn cap_at_range(x: &Matrix, variances: &mut Vector) {
             })
             .unwrap()
     };
-    Zip::from(variances)
-        .and(&lo)
-        .and(&hi)
-        .for_each(|v, &a, &b| *v = v.min(b - a));
+    for (j, v) in variances.iter_mut().enumerate() {
+        if complete(j) {
+            *v = v.min(hi[j] - lo[j]);
+        }
+    }
 }

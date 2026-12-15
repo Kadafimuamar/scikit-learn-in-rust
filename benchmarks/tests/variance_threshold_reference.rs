@@ -212,3 +212,74 @@ fn sparse_empty_rows_and_dense_held_out_inverse() -> PyResult<()> {
         Ok(())
     })
 }
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn missing_columns_observed_counts_and_held_out_nans() -> PyResult<()> {
+    let na = f64::NAN;
+    let train = array![
+        [-10., -10., na, 1., 0.1, na],
+        [10., 10., na, 2., 0.1, 7.],
+        [na, -10., na, 3., 0.1, na],
+        [na, 10., na, na, na, na]
+    ];
+    let query = array![[na, 4., na, 2., 3., na], [8., na, 4., na, 1., 0.]];
+    Python::initialize();
+    Python::attach(|py| {
+        let selector = py
+            .import("sklearn.feature_selection")?
+            .getattr("VarianceThreshold")?;
+        let equal = py.import("numpy.testing")?.getattr("assert_array_equal")?;
+        let capture = PyDict::new(py);
+        capture.set_item("record", true)?;
+        capture.set_item("action", "always")?;
+        for cutoff in [0., 1e-36, 2. / 3., 20.] {
+            let model = selector.call1((cutoff,))?;
+            // np.nanvar warns on the deliberately empty third column.
+            let context = py
+                .import("warnings")?
+                .getattr("catch_warnings")?
+                .call((), Some(&capture))?;
+            let records = context.call_method0("__enter__")?;
+            let fitted = model.call_method1("fit", (train.to_pyarray(py),));
+            context.call_method1("__exit__", (py.None(), py.None(), py.None()))?;
+            fitted?;
+            assert!(!records.is_empty()?);
+            let fit = VarianceThreshold(cutoff).fit(&train).unwrap();
+            equal.call1((fit.variances().to_pyarray(py), model.getattr("variances_")?))?;
+            equal.call1((fit.indices(), model.call_method1("get_support", (true,))?))?;
+            let z = fit.transform(&query).unwrap();
+            let expected = model.call_method1("transform", (query.to_pyarray(py),))?;
+            equal.call1((z.to_pyarray(py), &expected))?;
+            assert!(fit.inverse_transform(&z).is_err());
+            assert!(
+                model
+                    .call_method1("inverse_transform", (&expected,))
+                    .unwrap_err()
+                    .is_instance_of::<PyValueError>(py)
+            );
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn missing_data_still_rejects_infinite_training_values_and_no_variation() -> PyResult<()> {
+    Python::initialize();
+    Python::attach(|py| {
+        let selector = py
+            .import("sklearn.feature_selection")?
+            .getattr("VarianceThreshold")?;
+        for value in [f64::INFINITY, f64::NEG_INFINITY, 7.] {
+            let x = array![[7., f64::NAN], [value, 2.]];
+            assert!(VarianceThreshold(0.).fit(&x).is_err());
+            let error = selector
+                .call0()?
+                .call_method1("fit", (x.to_pyarray(py),))
+                .unwrap_err();
+            assert!(error.is_instance_of::<PyValueError>(py));
+        }
+        Ok(())
+    })
+}

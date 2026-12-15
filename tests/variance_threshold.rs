@@ -93,15 +93,74 @@ fn invalid_data_and_empty_support_are_rejected_before_projection() -> Result<()>
         Matrix::zeros((0, 2)),
         Matrix::zeros((3, 0)),
         array![[3., f64::INFINITY]],
-        array![[9., 7.], [2., f64::NAN]],
+        array![[9., f64::NAN], [2., f64::NEG_INFINITY]],
     ] {
         assert!(selector.fit(&bad).is_err());
         assert!(mask.transform(&bad).is_err());
     }
     assert!(mask.transform(&array![[9.]]).is_err());
     assert!(selector.fit(&array![[1., 2.]]).is_err());
+    assert!(
+        selector
+            .fit(&array![[1., f64::NAN], [f64::NAN, f64::NAN]])
+            .is_err()
+    );
     assert!(selector.fit(&Matrix::from_elem((10, 2), 0.1)).is_err());
     assert!(selector.fit(&array![[-f64::MAX], [f64::MAX]]).is_err());
+    Ok(())
+}
+
+#[test]
+fn missing_readings_skip_the_range_only_in_their_own_column() -> Result<()> {
+    let na = f64::from_bits(0x7ff8_0000_0000_1234);
+    let data = array![
+        [-10., -10., na, 7., 0.1],
+        [10., 10., na, na, 0.1],
+        [na, -10., na, na, 0.1],
+        [na, 10., na, na, na]
+    ];
+    let mask = VarianceThreshold(0.).fit(&data)?;
+    assert_eq!(mask.variances()[0], 100.);
+    assert_eq!(mask.variances()[1], 20.);
+    assert!(mask.variances()[2].is_nan());
+    assert_eq!(mask.variances()[3], 0.);
+    assert_eq!(mask.variances()[4], (0.1_f64.next_up() - 0.1).powi(2));
+    assert_eq!(mask.indices(), [0, 1, 4]);
+    let query = array![[na, 4., na, na, -0.], [2., 3., 4., na, 5.]];
+    for held in [
+        query.clone(),
+        query.t().as_standard_layout().into_owned().reversed_axes(),
+    ] {
+        let z = mask.transform(&held)?;
+        assert_eq!(z[[0, 0]].to_bits(), na.to_bits());
+        assert!(z[[0, 2]].is_sign_negative());
+        assert_eq!(z.row(1), array![2., 3., 5.]);
+        assert!(mask.inverse_transform(&z).is_err());
+    }
+    assert!(sklearn_rust::preprocessing::StandardScaler::fit(&data).is_err());
+    Ok(())
+}
+
+#[test]
+fn late_missing_values_and_overflow_in_strided_training_rows() -> Result<()> {
+    let n = 32_769;
+    let mut x = Matrix::from_shape_fn((n, 6), |(i, j)| match j {
+        0 | 2 if i % 2 == 1 => -10.,
+        0 | 2 => 10.,
+        4 => 7.,
+        _ => f64::INFINITY, // padding is not part of the logical input
+    })
+    .slice_move(s![.., ..;2]);
+    x[[n - 1, 0]] = f64::NAN;
+    for train in [x.clone(), x.clone().slice_move(s![..;-1, ..])] {
+        let fit = VarianceThreshold(0.).fit(&train)?;
+        assert_eq!(fit.variances(), &array![100., 20., 0.]);
+        assert_eq!(fit.indices(), [0, 1]);
+    }
+    x[[0, 2]] = f64::MAX;
+    assert!(VarianceThreshold(0.).fit(&x).is_err());
+    x[[1, 2]] = f64::MAX;
+    assert!(VarianceThreshold(0.).fit(&x).is_err());
     Ok(())
 }
 

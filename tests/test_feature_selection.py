@@ -142,3 +142,21 @@ def test_sparse_variance_canonicalizes_duplicates_on_a_copy():
     assert_array_equal(fit.get_support(True), [0])
     assert_array_equal(x.data, original.data)
     assert_array_equal(x.indices, original.indices)
+
+
+def test_variance_missing_columns_and_nonfinite_inverse():
+    x = [[np.nan, -10., -10., 7.], [np.nan, 10., 10., np.nan],
+         [np.nan, np.nan, -10., np.nan], [np.nan, np.nan, 10., np.nan]]
+    with pytest.warns(RuntimeWarning):
+        control = ref.VarianceThreshold().fit(x)
+    model = rust.VarianceThreshold().fit(x)
+    assert_array_equal(model.variances_, control.variances_)
+    assert_array_equal(model.get_support(True), [1, 2])
+    held = [[np.nan, 42., np.nan, 3.]]
+    assert_array_equal(model.transform(held), control.transform(held))
+    for value in [np.nan, np.inf, -np.inf]:
+        with pytest.raises(ValueError):
+            model.inverse_transform([[value, 2.]])
+        with pytest.raises(ValueError):
+            model.fit([[value, np.nan], [1., 3.]])
+    assert_array_equal(model.get_support(True), [1, 2])

@@ -19,6 +19,9 @@ struct Args {
     /// Even number of training rows, from 1,000 to 2,000,000.
     #[arg(long, default_value_t = 200_000)]
     train_rows: usize,
+    /// Omit one in 16 training pairs for every third sensor; also test held-out NaNs.
+    #[arg(long)]
+    missing: bool,
     #[command(flatten)]
     pairs: paired::Options,
 }
@@ -29,6 +32,8 @@ struct Job {
     repeats: usize,
     padded: bool,
     threshold: f64,
+    #[serde(default)]
+    missing: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -40,10 +45,15 @@ struct Trial {
     selected_sha256: String,
 }
 
-fn sensors(rows: usize, padded: bool, training: bool) -> Matrix {
+fn sensors(rows: usize, padded: bool, training: bool, missing: bool) -> Matrix {
     let mut x = Matrix::from_shape_fn((rows, SPREAD.len() + usize::from(padded)), |(i, j)| {
-        if j == SPREAD.len() {
-            f64::NAN // Any accidental use of the padding should fail validation.
+        let omit = if training {
+            j % 3 == 0 && (i / 2 + j) % 16 == 0
+        } else {
+            (i + 7 * j) % 29 == 0
+        };
+        if j == SPREAD.len() || (missing && omit) {
+            f64::NAN
         } else if training {
             // Opposite deviations in each pair give exact dyadic variances.
             let positive = (i ^ ((i / 2) >> (j % 8))) & 1 == 0;
@@ -58,7 +68,7 @@ fn sensors(rows: usize, padded: bool, training: bool) -> Matrix {
 }
 
 fn worker(job: Job) -> Result<Trial> {
-    let x = sensors(job.rows, job.padded, true);
+    let x = sensors(job.rows, job.padded, true, job.missing);
     ensure!(x.is_standard_layout() != job.padded);
     let (fit, mask) = measure(job.rows, job.repeats, || {
         VarianceThreshold(job.threshold).fit(&x).map_err(Error::msg)
@@ -68,7 +78,7 @@ fn worker(job: Job) -> Result<Trial> {
         .filter(|&j| SPREAD[j].powi(2) > job.threshold)
         .collect();
     ensure!(mask.indices() == expected, "incorrect training support");
-    let query = sensors(HOLDOUT, job.padded, false);
+    let query = sensors(HOLDOUT, job.padded, false, job.missing);
     let (transform, selected) = measure(HOLDOUT, job.repeats, || {
         mask.transform(&query).map_err(Error::msg)
     })?;
@@ -104,6 +114,7 @@ fn main() -> Result<()> {
                 repeats: args.pairs.repeats.get(),
                 padded,
                 threshold,
+                missing: args.missing,
             });
         }
     }
@@ -113,9 +124,14 @@ fn main() -> Result<()> {
         |build, round, job, result: &Trial| {
             let Job { threshold, padded, .. } = *job;
             let variance = SPREAD.map(|s| s * s);
-            let statistic = SPREAD.map(|s| if threshold == 0. { (s * s).min(2. * s) } else { s * s });
+            let mut statistic = variance;
+            for (j, v) in statistic.iter_mut().enumerate() {
+                if threshold == 0. && !(job.missing && j % 3 == 0) {
+                    *v = v.min(2. * SPREAD[j]);
+                }
+            }
             // Only a pre-fix baseline may omit the zero-cutoff range cap.
-            ensure!(result.variances == statistic || (build == "baseline" && result.variances == variance),
+            ensure!(result.variances == statistic || (!job.missing && build == "baseline" && result.variances == variance),
                 "{build}: unexpected training statistic");
             let first = digests[threshold as usize].get_or_insert_with(|| result.selected_sha256.clone());
             ensure!(*first == result.selected_sha256, "held-out values changed");

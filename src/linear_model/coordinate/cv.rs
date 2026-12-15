@@ -1,5 +1,5 @@
 //! Select L1 and L2 penalties using weighted, contiguous K-fold validation.
-use super::{CoordinateFit, ElasticNet, MultiTaskFit, Solver, solver::weights};
+use super::{CoordinateFit, ElasticNet, MultiTaskFit, Solver, design::weights};
 use crate::{
     Axis, Matrix, Result, Vector, csr::Features, metrics::pairwise::Basis,
     parallel::try_map_bounded,
@@ -143,7 +143,7 @@ impl AlphaGrid {
 struct Validation<'a> {
     x: Features<'a>,
     y: ArrayView2<'a, f64>,
-    weight: Vector,
+    weight: Option<Vector>,
     options: &'a PathOptions,
     positive: bool,
 }
@@ -167,7 +167,7 @@ impl Validation<'_> {
         let mut pred = Vector::zeros(intercept.len());
         let (mut loss, mut mass) = (0., 0.);
         for i in test {
-            let w = self.weight[i];
+            let w = self.weight.as_ref().map_or(1., |w| w[i]);
             if w == 0. {
                 continue;
             }
@@ -200,11 +200,11 @@ impl Validation<'_> {
             let ids: Vec<_> = (0..start).chain(end..n).collect();
             let x = Basis::select(self.x, Some(&ids))?;
             let y = self.y.select(Axis(0), &ids);
-            let w = self.weight.select(Axis(0), &ids);
+            let w = self.weight.as_ref().map(|w| w.select(Axis(0), &ids));
             Solver::new(
                 x.view().unwrap(),
                 y.view(),
-                Some(&w),
+                w.as_ref(),
                 self.options.fit_intercept,
             )?
         };
@@ -234,7 +234,7 @@ impl Validation<'_> {
         {
             return Err(invalid);
         }
-        let full = Solver::new(self.x, self.y, Some(&self.weight), cfg.fit_intercept)?;
+        let full = Solver::new(self.x, self.y, self.weight.as_ref(), cfg.fit_intercept)?;
         let boundary = match cfg.alphas {
             AlphaGrid::Fixed(_) => 0.,
             AlphaGrid::Geometric { .. } => full.max_penalty(self.positive)?,

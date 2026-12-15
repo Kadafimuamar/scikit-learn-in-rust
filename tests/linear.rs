@@ -1,6 +1,40 @@
 use sklearn_rust::{linear_model::*, *};
 
 #[test]
+fn lasso_centers_even_when_the_mean_is_between_floats() -> Result<()> {
+    // At 2^53, the step is 2. The exact mean shift 4/3 rounds to 2.
+    // Centered sum of squares = 8/3, cross-product = 4, n*alpha = 4/3.
+    let origin = 2_f64.powi(53);
+    let x = array![[0.], [2.], [2.]] + origin;
+    let fit = Lasso::new()
+        .with_alpha(4. / 9.)
+        .fit(&x, &array![0., 3., 3.])?;
+    assert!(fit.converged && (fit.coef[0] - 1.).abs() < 1e-13, "{fit:?}");
+    Ok(())
+}
+
+#[test]
+fn fully_stored_csr_offsets_do_not_pollute_other_coordinates() -> Result<()> {
+    // One dense sensor and one sparse indicator share the residual.
+    let local = array![[0., 0.], [1., 1.], [2., 0.], [3., 0.], [4., 1.]];
+    let x = &local + array![1e12, 0.];
+    let y = array![0., 1., 6., 9., 10.];
+    let cfg = ElasticNet::new().with_alpha(0.1).with_tol(1e-11);
+    let expected = cfg.fit(&local, &y)?;
+    let csr = csr::Features::from(&x).to_csr()?;
+    let fit = cfg.fit(&csr, &y)?;
+    assert!(fit.converged && fit.dual_gap < 1e-9, "{fit:?}");
+    assert!((&fit.coef - &expected.coef).mapv(f64::abs).sum() < 1e-10);
+    assert!(
+        (fit.predict(&csr)? - expected.predict(&local)?)
+            .mapv(f64::abs)
+            .sum()
+            < 0.005
+    );
+    Ok(())
+}
+
+#[test]
 fn lasso_threshold_and_sparse_intercept() -> Result<()> {
     let x = array![[-1., 3., 0.], [0., 3., 0.], [1., 3., 0.]];
     let y = array![-2., 1., 4.];

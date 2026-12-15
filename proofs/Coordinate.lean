@@ -214,7 +214,20 @@ theorem block_minimum (a ww vv vw corrW corrV lambda normW normV : Int)
   have := Int.mul_nonneg curvature distance
   grind
 
--- CSR centering is implicit. The new weighted residual sum after a
+-- Each observation is (weight, reading). Changing the origin before
+-- accumulating deviations leaves the centered coordinate unchanged.
+-- Multiply through by the total mass to avoid rounding a fractional mean.
+theorem centered_coordinate (rows : List (Int × Int)) (x origin : Int) :
+    (rows.map Prod.fst).sum * (x-origin) -
+        (rows.map (fun r => r.1*(r.2-origin))).sum =
+      (rows.map Prod.fst).sum * x - (rows.map (fun r => r.1*r.2)).sum := by
+  induction rows with
+  | nil => simp
+  | cons head tail ih =>
+    simp only [List.map_cons, List.sum_cons]
+    grind
+
+-- CSR centering can be implicit. The new weighted residual sum after a
 -- coefficient change delta uses just the old sum and the column mean.
 theorem sparse_residual_update (rows : List (Int × Int)) (delta mean mass : Int)
     (column : (rows.map Prod.snd).sum = mass*mean) :

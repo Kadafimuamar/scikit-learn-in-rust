@@ -101,6 +101,43 @@ fn theil_sen_exhaustive_scalar_and_subsampled_fits() -> Result<()> {
 }
 
 #[test]
+fn theil_sen_permutation_rejects_seeds_that_do_not_fit_in_32_bits() -> Result<()> {
+    let x = array![[1.], [2.], [3.], [4.], [5.]];
+    let y = array![2., 6., 15., 28., 500.];
+    // max_subpopulation below the 10 combinations forces sampled subsets.
+    let cfg = TheilSenRegressor {
+        max_subpopulation: 7,
+        seed: 1_u64 << 32,
+    };
+    let permutation = TheilSenOptions {
+        permutation: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        cfg.fit_with_options(&x, &y, permutation).err(),
+        Some("expected 32-bit seed")
+    );
+    // The default sampler seeds from all 64 bits, and exhaustive
+    // enumeration uses no seed, so both keep accepting this seed.
+    assert_eq!(
+        cfg.fit_with_options(&x, &y, TheilSenOptions::default())?
+            .n_subpopulation,
+        7
+    );
+    let exhaustive = TheilSenRegressor {
+        seed: 1_u64 << 32,
+        ..Default::default()
+    };
+    assert_eq!(
+        exhaustive
+            .fit_with_options(&x, &y, permutation)?
+            .n_subpopulation,
+        10
+    );
+    Ok(())
+}
+
+#[test]
 fn sparse_model_selection_recovers_signal() -> Result<()> {
     let x = array![
         [0., 1.],

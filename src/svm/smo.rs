@@ -4,6 +4,8 @@ use super::{Kernel, KernelOptions, SolverStatus, kernel::value};
 use crate::{Result, Vector, csr::Features};
 use std::collections::VecDeque;
 
+mod sigmoid;
+
 pub(super) struct Variable {
     row: usize,
     target: f64,
@@ -59,9 +61,24 @@ impl Rows<'_> {
     }
 
     fn add(&mut self, i: usize, step: f64, scores: &mut [f64]) {
+        self.visit(i, |j, k| scores[j] += step * k);
+    }
+
+    fn visit(&mut self, i: usize, mut apply: impl FnMut(usize, f64)) {
+        let (kernel, x, ids) = (self.kernel, self.x, self.ids);
+        let entry = |j| {
+            let k = value(kernel, x, ids[i], x, ids[j]);
+            // Sigmoid training matches LIBSVM's single-precision kernel
+            // rows, even when streaming. The diagonal stays double.
+            if matches!(kernel, Kernel::Sigmoid { .. }) {
+                f64::from(k as f32)
+            } else {
+                k
+            }
+        };
         if self.capacity == 0 {
-            for (j, s) in scores.iter_mut().enumerate() {
-                *s += step * self.entry(i, j);
+            for j in 0..self.ids.len() {
+                apply(j, entry(j));
             }
             return;
         }
@@ -71,15 +88,15 @@ impl Rows<'_> {
             let mut row = if self.cache.len() == self.capacity {
                 self.cache.pop_back().unwrap().1
             } else {
-                vec![0.; scores.len()]
+                vec![0.; self.ids.len()]
             };
             for (j, v) in row.iter_mut().enumerate() {
-                *v = self.entry(i, j);
+                *v = entry(j);
             }
             row
         };
-        for (s, v) in scores.iter_mut().zip(&row) {
-            *s += step * v;
+        for (j, &k) in row.iter().enumerate() {
+            apply(j, k);
         }
         self.cache.push_front((i, row));
     }
@@ -179,6 +196,9 @@ pub(super) fn solve(
         capacity: options.cache_bytes / size_of::<f64>() / n,
         cache: VecDeque::new(),
     };
+    if matches!(kernel, Kernel::Sigmoid { .. }) {
+        return sigmoid::solve(&mut rows, &mut vars, options);
+    }
     let mut scores = vec![0.; n];
     let mut n_iter = 0;
     let mut refresh = true;

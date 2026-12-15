@@ -203,6 +203,16 @@ theorem smo_change (a b t kaa kab kbb p q : Int) :
   dsimp
   grind
 
+-- On a flat or concave pair segment with a positive gap, every larger
+-- feasible step gives a strictly smaller objective. The endpoint is best.
+theorem smo_downhill_endpoint (curvature gap s t : Int)
+    (flat : curvature ≤ 0) (descent : 0 < gap) (start : 0 ≤ s) (later : s < t) :
+    curvature*t^2 - 2*gap*t < curvature*s^2 - 2*gap*s := by
+  have squares := Int.mul_self_le_mul_self start (Int.le_of_lt later)
+  have bend := Int.mul_le_mul_of_nonpos_left flat squares
+  have slope := Int.mul_lt_mul_of_pos_left later descent
+  grind
+
 -- One coordinate of (I + S K S) z = S K b, S = sqrt(W) diagonal.
 -- Here q = (K S z)ᵢ and t = (K b)ᵢ. Substituting a = b - S z
 -- recovers the Newton equation (I + W K) a = b without inverting K.

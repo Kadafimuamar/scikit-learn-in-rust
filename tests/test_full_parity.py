@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
+from sklearn.exceptions import ConvergenceWarning
 from sklearn import (
     datasets,
     ensemble as sk_ensemble,
@@ -214,3 +215,52 @@ def test_svm_unbounded_hang_guards():
     # Explicit max_iter finishes quickly without hanging
     sr.SVR(kernel="linear", max_iter=500).fit(X, y)
     sr.SVC(kernel="sigmoid", max_iter=500).fit(Xc, yc)
+
+
+@pytest.mark.skipif(not _HAS_FULL, reason="requires 'full' feature")
+@pytest.mark.parametrize("limit", [-1, 0, 1, 23, 60, 1000])
+def test_one_class_sigmoid_iteration_budget(limit):
+    # On this nonconvex problem the first fractional step is at update
+    # 23, and rounding the diagonal to float32 changes the path by 60.
+    x, _ = datasets.make_circles(100, noise=.1, factor=.5, random_state=0)
+    q, _ = datasets.make_circles(51, noise=.1, factor=.5, random_state=17)
+    options = dict(kernel="sigmoid", max_iter=limit)
+    ref = sk_svm.OneClassSVM(**options)
+    fit = sr.OneClassSVM(**options)
+    if 0 <= limit < 62:
+        with pytest.warns(ConvergenceWarning):
+            ref.fit(x)
+        with pytest.warns(RuntimeWarning, match="terminated early"):
+            fit.fit(x)
+    else:
+        ref.fit(x)
+        fit.fit(x)
+    assert (fit.n_iter_, fit.fit_status_) == (ref.n_iter_, ref.fit_status_)
+    assert_array_equal(fit.support_, ref.support_)
+    assert_array_equal(fit.support_vectors_, ref.support_vectors_)
+    assert_array_equal(fit.n_support_, ref.n_support_)
+    for attr in ("offset_", "intercept_", "dual_coef_"):
+        assert_allclose(getattr(fit, attr), getattr(ref, attr), atol=1e-10, rtol=0)
+    assert_allclose(fit.decision_function(q), ref.decision_function(q), atol=1e-10, rtol=0)
+    assert_allclose(fit.score_samples(q), ref.score_samples(q), atol=1e-10, rtol=0)
+    assert_array_equal(fit.predict(q), ref.predict(q))
+
+
+@pytest.mark.skipif(not _HAS_FULL, reason="requires 'full' feature")
+def test_one_class_sigmoid_refits_and_explicit_gamma():
+    x = datasets.load_iris().data
+    q = x[::7] + .125
+    fit = sr.OneClassSVM(kernel="sigmoid")
+    for gamma in ("scale", "auto", 0.02):
+        fit.set_params(gamma=gamma).fit(x)
+        ref = sk_svm.OneClassSVM(kernel="sigmoid", gamma=gamma).fit(x)
+        assert_allclose(fit.decision_function(q), ref.decision_function(q), atol=1e-10, rtol=0)
+        assert_array_equal(fit.predict(q), ref.predict(q))
+    saved = fit.score_samples(q)
+    for args in (dict(max_iter=-2), dict(tol=0.), dict(gamma=-.1)):
+        with pytest.raises(ValueError):
+            fit.set_params(max_iter=-1, tol=.001, gamma=.02).set_params(**args).fit(x)
+        assert_array_equal(fit.score_samples(q), saved)
+    fit.set_params(kernel="rbf", gamma="scale", max_iter=1000).fit(x)
+    assert not hasattr(fit, "n_iter_") and not hasattr(fit, "fit_status_")
+    assert_allclose(fit.score_samples(q) - fit.offset_, fit.decision_function(q))

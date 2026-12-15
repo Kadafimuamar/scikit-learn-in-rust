@@ -2,7 +2,7 @@
 
 //! Small independent fits against the benchmark environment's scikit-learn.
 //! Run with `--features reference --test svm_reference -- --ignored --test-threads=1`.
-use numpy::ToPyArray;
+use numpy::{PyReadonlyArray2, ToPyArray};
 use pyo3::{prelude::*, types::PyDict};
 use sklearn_rust::{
     Labels, Matrix, Vector, array,
@@ -332,6 +332,144 @@ fn novelty_scores_offset_and_predictions() -> PyResult<()> {
             .call_method0("tolist")?
             .extract()?;
         assert_eq!(fit.predict(&query).unwrap().to_vec(), expected);
+        Ok(())
+    })
+}
+
+/// Exercise the six inputs where the original binding could repeat a
+/// nonpositive-curvature update indefinitely. None requires a download.
+#[test]
+#[ignore = "requires the benchmark scikit-learn environment"]
+fn sigmoid_one_class_six_datasets() -> PyResult<()> {
+    Python::initialize();
+    Python::attach(|py| {
+        let data = py.import("sklearn.datasets")?;
+        let classifier = py.import("sklearn.svm")?.getattr("OneClassSVM")?;
+        let options = PyDict::new(py);
+        options.set_item("kernel", "sigmoid")?;
+        let mut rows = 0;
+        for name in ["iris", "wine", "breast_cancer", "blobs", "moons", "circles"] {
+            let samples = match name {
+                "iris" | "wine" | "breast_cancer" => {
+                    data.call_method0(format!("load_{name}"))?.getattr("data")?
+                }
+                _ => {
+                    let params = PyDict::new(py);
+                    params.set_item("random_state", 0)?;
+                    match name {
+                        "blobs" => params.set_item("centers", 2)?,
+                        "moons" => params.set_item("noise", 0.2)?,
+                        _ => {
+                            params.set_item("noise", 0.1)?;
+                            params.set_item("factor", 0.5)?;
+                        }
+                    }
+                    data.call_method(format!("make_{name}"), (100,), Some(&params))?
+                        .get_item(0)?
+                }
+            };
+            let x = samples
+                .extract::<PyReadonlyArray2<f64>>()?
+                .as_array()
+                .to_owned();
+            rows += x.nrows();
+            let reference = classifier
+                .call((), Some(&options))?
+                .call_method1("fit", (samples,))?;
+            let gamma = 1. / (x.ncols() as f64 * x.var(0.));
+            let fit = OneClassSVM::default()
+                .with_kernel(Kernel::Sigmoid { gamma, coef0: 0. })
+                .fit(&x)
+                .unwrap();
+            assert!(fit.model.status.converged, "{name}");
+            assert_eq!(reference.getattr("fit_status_")?.extract::<usize>()?, 0);
+            assert_eq!(
+                fit.model.status.n_iter,
+                reference.getattr("n_iter_")?.extract::<usize>()?,
+                "{name}"
+            );
+            let support: Vec<usize> = reference
+                .getattr("support_")?
+                .call_method0("tolist")?
+                .extract()?;
+            assert_eq!(fit.model.support, support, "{name}");
+            let expected = reference
+                .getattr("dual_coef_")?
+                .extract::<PyReadonlyArray2<f64>>()?;
+            for (&a, &b) in fit.model.dual_coef.iter().zip(expected.as_array()) {
+                assert!((a - b).abs() < 1e-10, "{name}: {a} vs {b}");
+            }
+            let offset: f64 = reference.getattr("offset_")?.get_item(0)?.extract()?;
+            assert!((fit.offset() - offset).abs() < 1e-10, "{name}");
+            // Mix disjoint pairs of readings for eleven new queries. The
+            // fit and scale above use only the original training rows.
+            let query = Matrix::from_shape_fn((11, x.ncols()), |(i, j)| {
+                0.25 * x[[i, j]] + 0.75 * x[[x.nrows() - 1 - i, j]]
+            });
+            for q in [&x, &query] {
+                compare(
+                    &reference,
+                    "decision_function",
+                    q,
+                    fit.decision_function(q).unwrap().as_slice().unwrap(),
+                    1e-10,
+                )?;
+                compare(
+                    &reference,
+                    "score_samples",
+                    q,
+                    fit.score_samples(q).unwrap().as_slice().unwrap(),
+                    1e-10,
+                )?;
+                let labels: Vec<i32> = reference
+                    .call_method1("predict", (q.to_pyarray(py),))?
+                    .call_method0("tolist")?
+                    .extract()?;
+                assert_eq!(fit.predict(q).unwrap().to_vec(), labels, "{name}");
+            }
+        }
+        assert_eq!(rows, 1197);
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the benchmark scikit-learn environment"]
+fn sigmoid_one_class_independent_holdout() -> PyResult<()> {
+    let x = sklearn_bench::sigmoid_samples(1024, 8, 42);
+    let q = sklearn_bench::sigmoid_samples(512, 8, 43);
+    let gamma = 1. / x.ncols() as f64;
+    let fit = OneClassSVM::default()
+        .with_kernel(Kernel::Sigmoid { gamma, coef0: 0. })
+        .fit(&x)
+        .unwrap();
+    assert!(fit.model.status.converged);
+    Python::initialize();
+    Python::attach(|py| {
+        let options = PyDict::new(py);
+        options.set_item("kernel", "sigmoid")?;
+        options.set_item("gamma", gamma)?;
+        let reference = py
+            .import("sklearn.svm")?
+            .getattr("OneClassSVM")?
+            .call((), Some(&options))?
+            .call_method1("fit", (x.to_pyarray(py),))?;
+        assert_eq!(
+            fit.model.status.n_iter,
+            reference.getattr("n_iter_")?.extract::<usize>()?
+        );
+        compare(
+            &reference,
+            "decision_function",
+            &q,
+            fit.decision_function(&q).unwrap().as_slice().unwrap(),
+            1e-10,
+        )?;
+        let labels: Vec<i32> = reference
+            .call_method1("predict", (q.to_pyarray(py),))?
+            .call_method0("tolist")?
+            .extract()?;
+        assert_eq!(fit.predict(&q).unwrap().to_vec(), labels);
         Ok(())
     })
 }

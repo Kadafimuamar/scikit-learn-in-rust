@@ -35,7 +35,7 @@ from .feature_extraction import (
 )
 from .feature_selection import (
     GenericUnivariateSelect, RFE, RFECV, SelectFdr, SelectFpr, SelectFromModel, SelectFwe,
-    SelectKBest, SelectPercentile, SequentialFeatureSelector,
+    SelectKBest, SelectPercentile, SequentialFeatureSelector, VarianceThreshold,
 )
 from .frozen import FrozenEstimator
 from .gaussian_process import GaussianProcessClassifier, GaussianProcessRegressor
@@ -140,28 +140,6 @@ __all__ = [
     "MultiOutputClassifier", "MultiOutputRegressor", "ClassifierChain", "RegressorChain",
     "RFE", "RFECV", "SelectFromModel", "SequentialFeatureSelector",
 ]
-
-
-class VarianceThreshold(_Transformer):
-    """Select columns above the training variance threshold."""
-    _params = ("threshold",)
-
-    def __init__(self, threshold=0.0):
-        self.threshold = threshold
-
-    def fit(self, X, y=None):
-        x = _array(X)
-        model = _native.Variance(x, self.threshold)
-        self.variances_ = np.asarray(model.variances())
-        return self._store(model, x)
-
-    def get_support(self, indices=False):
-        kept = np.asarray(self._fitted().indices(), dtype=np.intp)
-        if indices:
-            return kept
-        mask = np.zeros(self.n_features_in_, dtype=bool)
-        mask[kept] = True
-        return mask
 
 
 class _Stateless(_Transformer):

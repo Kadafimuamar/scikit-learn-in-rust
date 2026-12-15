@@ -5,6 +5,7 @@ from scipy.sparse import csr_matrix, issparse
 from sklearn import feature_selection as ref
 from sklearn.base import clone
 
+from sklearn_rust import VarianceThreshold
 from sklearn_rust import feature_selection as rust
 
 
@@ -92,3 +93,52 @@ def test_two_flat_scores_are_not_mistaken_for_a_pair():
     assert model.pvalues_ is None
     with pytest.raises(ValueError, match="requires p-values"):
         rust.SelectFdr(lambda X, y: [3., 2.]).fit(x)
+
+
+@pytest.mark.parametrize("layout", ["dense", "csr", "csc"])
+def test_variance_threshold_reuses_the_training_mask(layout):
+    assert VarianceThreshold is rust.VarianceThreshold
+    x = np.array([[-10., 7., 1.], [10., 7., 2.]])
+    if layout != "dense":
+        x = csr_matrix(x).asformat(layout)
+    model = clone(rust.VarianceThreshold())
+    control = ref.VarianceThreshold()
+    z = model.fit_transform(x)
+    expected = control.fit_transform(x)
+    assert issparse(z) == (layout != "dense")
+    if issparse(z):
+        z, expected = z.toarray(), expected.toarray()
+    assert_array_equal(z, expected)
+    assert_array_equal(model.variances_, control.variances_)
+    assert model.n_features_in_ == 3
+    for indices in [True, False]:
+        assert_array_equal(model.get_support(indices), control.get_support(indices))
+    model.get_support(True)[:] = 0  # Editing a returned array must not change the mask.
+    query = np.array([[0., 99., 4.], [-2., 1., 0.], [0., 0., 0.]])
+    for held in [query, csr_matrix(query)]:
+        z = model.transform(held)
+        restored = model.inverse_transform(z)
+        assert issparse(held) == issparse(z) == issparse(restored)
+        expected = control.transform(held)
+        inverse = control.inverse_transform(expected)
+        if issparse(held):
+            z, expected = z.toarray(), expected.toarray()
+            restored, inverse = restored.toarray(), inverse.toarray()
+        assert_array_equal(z, expected)
+        assert_array_equal(restored, inverse)
+    with pytest.raises(ValueError):
+        model.transform(query[:, :2])
+    with pytest.raises(ValueError):
+        model.inverse_transform(csr_matrix(query))
+
+
+def test_sparse_variance_canonicalizes_duplicates_on_a_copy():
+    # The first row is unsorted and repeats the third column.
+    x = csr_matrix(([1., 3., -1., 2.], [2, 0, 2, 0], [0, 3, 4, 4]), shape=(3, 4))
+    original = x.copy()
+    fit = rust.VarianceThreshold().fit(x)
+    expected = ref.VarianceThreshold().fit(x.toarray())
+    assert_allclose(fit.variances_, expected.variances_)
+    assert_array_equal(fit.get_support(True), [0])
+    assert_array_equal(x.data, original.data)
+    assert_array_equal(x.indices, original.indices)

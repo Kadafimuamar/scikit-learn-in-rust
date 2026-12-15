@@ -1,8 +1,8 @@
-"""Dense and sparse univariate scoring and selection."""
+"""Dense and sparse feature scoring and selection."""
 import numpy as np
 
 from . import _native
-from ._base import _array, _features, _integer, _Classifier, _Transformer
+from ._base import _array, _features, _integer, _unpack, _Classifier, _Transformer
 
 
 def f_classif(X, y):
@@ -26,6 +26,42 @@ def _matrix(X):
     if x.ndim != 2:
         raise ValueError("Expected a feature matrix")
     return x
+
+
+class VarianceThreshold(_Transformer):
+    """Select columns above the training threshold, preserving sparse storage."""
+    _params = ("threshold",)
+
+    def __init__(self, threshold=0.0):
+        self.threshold = threshold
+
+    def _fit(self, x):
+        model = _native.Variance(x, self.threshold)
+        self.variances_ = model.variances()
+        return self._store(model, x)
+
+    def fit(self, X, y=None):
+        return self._fit(_features(X))
+
+    def fit_transform(self, X, y=None):
+        x = _features(X)
+        self._fit(x)
+        return _unpack(self._model.transform(x, False))
+
+    def get_support(self, indices=False):
+        kept = self._fitted().indices().view(np.intp)
+        if indices:
+            return kept
+        mask = np.zeros(self.n_features_in_, dtype=bool)
+        mask[kept] = True
+        return mask
+
+    def transform(self, X):
+        return _unpack(self._fitted().transform(_features(X), False))
+
+    def inverse_transform(self, X):
+        """Restore the training width with zeros in discarded columns."""
+        return _unpack(self._fitted().transform(_features(X), True))
 
 
 class GenericUnivariateSelect(_Transformer):

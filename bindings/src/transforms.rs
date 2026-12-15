@@ -1,7 +1,12 @@
-use super::{X, invalid};
-use numpy::{IntoPyArray, PyArray2};
+use super::{
+    X,
+    features::{Input, output},
+    invalid,
+};
+use numpy::{IntoPyArray, PyArray1, PyArray2, ToPyArray};
 use pyo3::prelude::*;
 use sklearn_rust::{
+    csr::Features,
     feature_selection::{VarianceMask, VarianceThreshold},
     impute::{
         ChainedImputation, Imputation, ImputationOrder, IterativeImputer, KNNImputer,
@@ -181,24 +186,49 @@ pub struct Variance(VarianceMask);
 #[pymethods]
 impl Variance {
     #[new]
-    fn new(py: Python<'_>, x: X<'_>, threshold: f64) -> PyResult<Self> {
-        let x = x.as_array().to_owned();
-        py.detach(|| VarianceThreshold(threshold).fit(&x))
+    fn new(py: Python<'_>, x: &Input, threshold: f64) -> PyResult<Self> {
+        py.detach(|| VarianceThreshold(threshold).fit(x.view()))
             .map(Self)
             .map_err(invalid)
     }
-    fn variances(&self) -> Vec<f64> {
-        self.0.variances().to_vec()
+    fn variances<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        self.0.variances().to_pyarray(py)
     }
-    fn indices(&self) -> Vec<usize> {
-        self.0.indices().to_vec()
+    fn indices<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<usize>> {
+        self.0.indices().to_pyarray(py)
     }
-    fn transform<'py>(&self, py: Python<'py>, x: X<'_>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let x = x.as_array().to_owned();
-        Ok(py
-            .detach(|| self.0.transform(&x))
-            .map_err(invalid)?
-            .into_pyarray(py))
+    fn transform<'py>(
+        &self,
+        py: Python<'py>,
+        x: &Input,
+        inverse: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        match x.view() {
+            Features::Dense(x) => {
+                let z = py
+                    .detach(|| {
+                        if inverse {
+                            self.0.inverse_transform(x)
+                        } else {
+                            self.0.transform(x)
+                        }
+                    })
+                    .map_err(invalid)?;
+                Ok(z.into_pyarray(py).into_any())
+            }
+            Features::Sparse(x) => {
+                let z = py
+                    .detach(|| {
+                        if inverse {
+                            self.0.inverse_transform_sparse(x)
+                        } else {
+                            self.0.transform_sparse(x)
+                        }
+                    })
+                    .map_err(invalid)?;
+                output(py, z, true)
+            }
+        }
     }
 }
 use sklearn_rust::preprocessing::{

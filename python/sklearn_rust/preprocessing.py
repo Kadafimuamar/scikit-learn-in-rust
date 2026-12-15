@@ -420,6 +420,18 @@ class MultiLabelBinarizer(_Transformer):
         return [tuple(r) for r in self._fitted().inverse(_features(yt))]
 
 
+def _ordinal_table(X, *, numeric=True):
+    # A typed matrix can cross the boundary without a Python object per
+    # entry. Keep 64-bit integers on the exact mixed-category path.
+    if numeric and isinstance(X, np.ndarray) and (
+        X.dtype.kind == "f" and X.itemsize <= 8 or X.dtype.kind in "biu" and X.itemsize <= 4
+    ):
+        if X.ndim != 2:
+            raise ValueError("Expected 2D array")
+        return _array(X), X.dtype
+    return _to_table_list(X)
+
+
 class OrdinalEncoder(_Transformer):
     """Encode each column separately, preserving observed NaNs by default.
 
@@ -459,7 +471,7 @@ class OrdinalEncoder(_Transformer):
             if self.unknown_value is not None:
                 raise ValueError("unknown_value should be None when handle_unknown='error'")
             unk = None
-        table, dtype = _to_table_list(X)
+        table, dtype = _ordinal_table(X)
         model = _native.OrdinalEnc(table, unk, missing)
         if output.kind != "f" and np.isnan(missing) and model.has_missing():
             raise ValueError("Set encoded_missing_value to an integer or use a floating dtype")
@@ -474,12 +486,14 @@ class OrdinalEncoder(_Transformer):
                 dtype = inferred
         categories = [np.asarray(c, dtype=dtype) for c in values]
         self.categories_, self.n_features_in_ = categories, len(categories)
+        self._numeric = isinstance(table, np.ndarray)
         self._dtype, self._model = dtype, model
         return self
 
     def transform(self, X):
-        table, _ = _to_table_list(X)
-        return self._fitted().transform(table).astype(self.dtype, copy=False)
+        model = self._fitted()
+        table, _ = _ordinal_table(X, numeric=self._numeric)
+        return model.transform(table).astype(self.dtype, copy=False)
 
     def inverse_transform(self, X):
         out = self._fitted().inverse(_array(X))

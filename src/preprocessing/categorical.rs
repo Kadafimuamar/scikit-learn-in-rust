@@ -107,18 +107,23 @@ impl<T: PartialOrd + Clone> OrdinalEncoder<T> {
         }
         Ok(())
     }
+
+    fn code(&self, j: usize, value: &T) -> Result<f64> {
+        let col = &self.columns[j];
+        let code = match &self.missing {
+            Some(rule) if (rule.detect)(value) => {
+                (col.known < col.values.len()).then_some(rule.code)
+            }
+            _ => lookup(&col.values[..col.known], value)?.map(|k| k as f64),
+        };
+        code.or(self.unknown).ok_or("unknown category")
+    }
+
     pub fn transform(&self, x: &Array2<T>) -> Result<Matrix> {
         self.check(x)?;
         let mut out = Matrix::zeros(x.dim());
         for ((i, j), value) in x.indexed_iter() {
-            let col = &self.columns[j];
-            let code = match &self.missing {
-                Some(rule) if (rule.detect)(value) => {
-                    (col.known < col.values.len()).then_some(rule.code)
-                }
-                _ => lookup(&col.values[..col.known], value)?.map(|k| k as f64),
-            };
-            out[[i, j]] = code.or(self.unknown).ok_or("unknown category")?;
+            out[[i, j]] = self.code(j, value)?;
         }
         Ok(out)
     }
@@ -153,6 +158,18 @@ impl<T: PartialOrd + Clone> OrdinalEncoder<T> {
             );
         }
         Ok(out)
+    }
+}
+
+impl OrdinalEncoder<f64> {
+    /// Replace a numeric batch by its codes in the same allocation. Taking
+    /// ownership keeps partially encoded rows private if a lookup fails.
+    pub fn transform_owned(&self, mut x: Matrix) -> Result<Matrix> {
+        self.check(&x)?;
+        for ((_, j), value) in x.indexed_iter_mut() {
+            *value = self.code(j, value)?;
+        }
+        Ok(x)
     }
 }
 

@@ -3,13 +3,13 @@ use super::{
     features::{Input, output},
     invalid,
 };
-use numpy::{IntoPyArray, PyArray1, PyArray2};
+use numpy::{IntoPyArray, PyArray1, PyArray2, ToPyArray};
 use pyo3::{
     prelude::*,
     types::{PyBool, PyFloat, PyInt, PyList, PyString},
 };
 use sklearn_rust::{
-    Array2,
+    Array2, Matrix,
     preprocessing::{
         DropCategory, LabelBinarizer, LabelEncoder, MultiLabelBinarizer, OneHotEncoder,
         OrdinalEncoder,
@@ -328,8 +328,47 @@ impl MultiLabelBin {
     }
 }
 
+enum OrdinalModel {
+    Numeric(OrdinalEncoder<f64>),
+    Mixed(OrdinalEncoder<CatVal>),
+}
+
 #[pyclass(frozen)]
-pub struct OrdinalEnc(OrdinalEncoder<CatVal>);
+pub struct OrdinalEnc(OrdinalModel);
+
+fn ordinal_fit<T: PartialOrd + Clone>(
+    table: &Array2<T>,
+    detect: fn(&T) -> bool,
+    missing: f64,
+    unknown: Option<f64>,
+) -> sklearn_rust::Result<OrdinalEncoder<T>> {
+    let model = OrdinalEncoder::fit_with_missing(table, detect, missing)?;
+    match unknown {
+        Some(v) => model.with_unknown_value(v),
+        None => Ok(model),
+    }
+}
+
+fn numbers(x: X<'_>) -> PyResult<Matrix> {
+    let table = x.as_array();
+    if table.iter().any(|v| v.is_infinite()) {
+        return Err(invalid("expected finite categories or NaN"));
+    }
+    Ok(table.to_owned())
+}
+
+// A numeric fit can still receive an object query. An integer not exactly
+// representable in f64 cannot equal any learned key. Infinity is outside the
+// fitted domain, so these values go through the regular unknown policy.
+fn numeric_key(value: CatVal) -> f64 {
+    match value {
+        CatVal::Float(f) => f,
+        CatVal::Nan => f64::NAN,
+        CatVal::Int(i) if cmp_int_float(i.into(), i as f64) == Some(Ordering::Equal) => i as f64,
+        CatVal::Upper(i) if cmp_int_float(i.into(), i as f64) == Some(Ordering::Equal) => i as f64,
+        _ => f64::INFINITY,
+    }
+}
 
 #[pymethods]
 impl OrdinalEnc {
@@ -340,32 +379,49 @@ impl OrdinalEnc {
         unknown_value: Option<f64>,
         encoded_missing_value: f64,
     ) -> PyResult<Self> {
-        let table = extract_table(x)?;
-        py.detach(|| {
-            let m = OrdinalEncoder::fit_with_missing(
-                &table,
-                |v| matches!(v, CatVal::Nan),
-                encoded_missing_value,
-            )?;
-            match unknown_value {
-                Some(v) => m.with_unknown_value(v),
-                None => Ok(m),
-            }
-        })
-        .map(Self)
-        .map_err(invalid)
+        let model = if let Ok(array) = x.extract::<X<'_>>() {
+            let table = numbers(array)?;
+            py.detach(|| ordinal_fit(&table, |v| v.is_nan(), encoded_missing_value, unknown_value))
+                .map(OrdinalModel::Numeric)
+        } else {
+            let table = extract_table(x)?;
+            py.detach(|| {
+                ordinal_fit(
+                    &table,
+                    |v| matches!(v, CatVal::Nan),
+                    encoded_missing_value,
+                    unknown_value,
+                )
+            })
+            .map(OrdinalModel::Mixed)
+        };
+        model.map(Self).map_err(invalid)
     }
 
     fn has_missing(&self) -> bool {
-        self.0
-            .categories()
-            .any(|col| matches!(col.last(), Some(CatVal::Nan)))
+        match &self.0 {
+            OrdinalModel::Numeric(m) => m
+                .categories()
+                .any(|col| col.last().is_some_and(|v| v.is_nan())),
+            OrdinalModel::Mixed(m) => m
+                .categories()
+                .any(|col| matches!(col.last(), Some(CatVal::Nan))),
+        }
     }
 
     fn categories<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
         let outer = PyList::empty(py);
-        for col in self.0.categories() {
-            outer.append(cats_to_py(py, col)?)?;
+        match &self.0 {
+            OrdinalModel::Numeric(m) => {
+                for col in m.categories() {
+                    outer.append(col.to_pyarray(py))?;
+                }
+            }
+            OrdinalModel::Mixed(m) => {
+                for col in m.categories() {
+                    outer.append(cats_to_py(py, col)?)?;
+                }
+            }
         }
         Ok(outer)
     }
@@ -375,17 +431,39 @@ impl OrdinalEnc {
         py: Python<'py>,
         x: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let table = extract_table(x)?;
-        let z = py.detach(|| self.0.transform(&table)).map_err(invalid)?;
+        let z = match &self.0 {
+            OrdinalModel::Numeric(m) => {
+                let table = match x.extract::<X<'_>>() {
+                    Ok(array) => numbers(array)?,
+                    Err(_) => extract_table(x)?.mapv_into_any(numeric_key),
+                };
+                py.detach(|| m.transform_owned(table))
+            }
+            OrdinalModel::Mixed(m) => {
+                let table = extract_table(x)?;
+                py.detach(|| m.transform(&table))
+            }
+        }
+        .map_err(invalid)?;
         Ok(z.into_pyarray(py))
     }
 
     fn inverse<'py>(&self, py: Python<'py>, z: X<'_>) -> PyResult<Bound<'py, PyList>> {
         let z = z.as_array().to_owned();
-        let decoded = py
-            .detach(|| self.0.inverse_transform(&z))
-            .map_err(invalid)?;
-        opt_table_to_py(py, decoded)
+        match &self.0 {
+            OrdinalModel::Numeric(m) => {
+                let decoded = py.detach(|| m.inverse_transform(&z)).map_err(invalid)?;
+                let outer = PyList::empty(py);
+                for row in decoded.rows() {
+                    outer.append(row.to_vec())?;
+                }
+                Ok(outer)
+            }
+            OrdinalModel::Mixed(m) => {
+                let decoded = py.detach(|| m.inverse_transform(&z)).map_err(invalid)?;
+                opt_table_to_py(py, decoded)
+            }
+        }
     }
 }
 

@@ -81,6 +81,17 @@ def test_missing_code_is_reserved_only_in_columns_with_missing_training_values()
     assert_array_equal(model.transform(x), [[0., 0.], [1., 1.], [0., 2.]])
 
 
+def test_unknown_can_coincide_with_the_restored_missing_index():
+    # Two ordinary codes, 0 and 1. Code 2 is legal for unknowns but the
+    # inverse restores -2 to index 2 *before* looking for unknowns.
+    opts = dict(handle_unknown="use_encoded_value", unknown_value=2, encoded_missing_value=-2)
+    for cls in (Reference, OrdinalEncoder):
+        model = cls(**opts).fit([[1.], [np.nan], [2.]])
+        codes = model.transform([[np.nan], [7.], [1.]])
+        assert_array_equal(codes, [[-2.], [2.], [0.]])
+        assert model.inverse_transform(codes).tolist() == [[None], [None], [1.]]
+
+
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_strided_numeric_vocabulary_matches_reference_and_preserves_input(dtype):
     rng = np.random.default_rng(164)
@@ -95,3 +106,26 @@ def test_strided_numeric_vocabulary_matches_reference_and_preserves_input(dtype)
         assert_array_equal(a, b, strict=True)
     assert_array_equal(ours.transform(q), ref.transform(q), strict=True)
     assert_array_equal(q, saved, strict=True)
+
+
+def test_numeric_and_mixed_queries_do_not_collapse_unrepresentable_integers_or_none():
+    opts = dict(unknown_value=-1, handle_unknown="use_encoded_value")
+    train = np.array([[2.**63], [2.**53], [1.], [np.nan]])
+    q = [[2**63 + 1], [2**63], [None], ["1"], [1], [np.nan], [2**53 + 1]]
+    for x in (train, train.astype(object)):
+        model = OrdinalEncoder(**opts).fit(x)
+        assert_array_equal(model.transform(q)[:, 0], [-1., 2., -1., -1., 0., np.nan, -1.])
+        assert_array_equal(model.transform(train)[:, 0], [2., 1., 0., np.nan])
+        ids = np.array([[2**63 + 1], [2**63], [2**64 - 1]], dtype=np.uint64)
+        assert_array_equal(model.transform(ids)[:, 0], [-1., 2., -1.])
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.uint32, np.float32, np.float64])
+def test_numeric_inverse_retains_original_dtype_and_default_unknown_errors(dtype):
+    x = np.array([[3, 1], [1, 3], [2, 3]], dtype=dtype)
+    model = OrdinalEncoder().fit(x)
+    assert_array_equal(model.inverse_transform(model.transform(x)), x, strict=True)
+    with pytest.raises(ValueError):
+        model.transform([[1., None]])
+    with pytest.raises(ValueError):
+        model.transform(np.array([[1., np.inf]]))

@@ -85,6 +85,11 @@ fn ordinal_observed_missing_is_feature_local_and_not_an_unknown() -> Result<()> 
     let fit = fit.with_unknown_value(-1.)?;
     let z = fit.transform(&query)?;
     assert_eq!(z, array![[1., -1., 1.], [0., 1., -1.]]);
+    let strided = query.t().as_standard_layout().into_owned().reversed_axes();
+    let ptr = strided.as_ptr();
+    let encoded = fit.transform_owned(strided)?;
+    assert_eq!(encoded.as_ptr(), ptr);
+    assert_eq!(encoded, z);
     let decoded = fit.inverse_transform(&z)?;
     assert!(decoded[[0, 0]].unwrap().is_nan());
     assert!(decoded[[0, 2]].unwrap().is_nan());

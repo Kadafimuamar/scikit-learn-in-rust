@@ -45,6 +45,19 @@ pub(crate) fn correct_scatter(sum: f64, residual: f64, n: f64) -> f64 {
     }
 }
 
+/// scikit-learn's `_is_constant_feature` bounds the uncertainty of a
+/// two-pass variance. Use the same units for features and response columns
+/// without replacing their measured scatter.
+pub(crate) fn standard_divisor(mean: f64, scatter: f64, n: f64) -> f64 {
+    let variance = scatter / n;
+    let eps = n * f64::EPSILON;
+    if variance <= eps * variance + (eps * mean).powi(2) {
+        1.
+    } else {
+        variance.sqrt()
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum Norm {
     L1,

@@ -172,16 +172,7 @@ impl StandardScaler {
     }
 
     fn divisor(&self, mean: f64, m2: f64) -> f64 {
-        let n = self.count as f64;
-        let variance = m2 / n;
-        // scikit-learn's _is_constant_feature: bound the error of the
-        // two-pass variance estimate. Never replace the stored scatter.
-        let eps = n * f64::EPSILON;
-        if variance <= eps * variance + (eps * mean).powi(2) {
-            1.
-        } else {
-            variance.sqrt()
-        }
+        super::standard_divisor(mean, m2, self.count as f64)
     }
 
     /// Population standard deviations, with divisor one for features whose

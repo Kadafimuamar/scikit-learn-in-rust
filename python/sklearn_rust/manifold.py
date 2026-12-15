@@ -17,6 +17,7 @@ def _metric(name, params, p=2):
 
 class ClassicalMDS(_Estimator):
     """Principal coordinates from a double-centered dissimilarity matrix."""
+    _transformer = False
     _params = ("n_components", "metric", "metric_params")
 
     def __init__(self, n_components=2, *, metric="euclidean", metric_params=None):
@@ -94,6 +95,7 @@ class _NeighborhoodMap(_Estimator):
 
 class Isomap(_NeighborhoodMap):
     """Principal coordinates of shortest paths on a neighbor graph."""
+    _sparse_input = True
     _params = ("n_neighbors", "radius", "n_components", "metric", "p", "metric_params")
 
     def __init__(self, *, n_neighbors=5, radius=None, n_components=2, metric="minkowski",
@@ -189,6 +191,8 @@ def _spectral(x, options, neighbors, dimensions, seed, cluster=None):
 
 class SpectralEmbedding(_Estimator):
     """Laplacian eigenmaps, omitting the graph's first eigenvector."""
+    _transformer = False
+    _sparse_input = True
     _params = ("n_components", "affinity", "gamma", "random_state", "n_neighbors")
 
     def __init__(self, n_components=2, *, affinity="nearest_neighbors", gamma=None,

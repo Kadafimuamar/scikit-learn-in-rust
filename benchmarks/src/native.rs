@@ -247,6 +247,21 @@ fn batch_classifier<M>(
     })
 }
 
+pub(crate) fn image_mlp(seed: u32) -> MLPClassifier {
+    MLPClassifier {
+        options: MlpOptions {
+            hidden_layer_sizes: vec![32],
+            max_iter: 3,
+            batch_size: 128,
+            learning_rate: 0.05,
+            shuffle: false,
+            tol: None,
+            seed,
+            ..Default::default()
+        },
+    }
+}
+
 pub fn run(request: &Request) -> Result<Worker> {
     if request.job.case == Case::Movielens {
         return ratings(request);
@@ -304,18 +319,7 @@ pub fn run(request: &Request) -> Result<Worker> {
             |p| p.to_vec(),
         ),
         Case::MnistMlp | Case::FashionMnistMlp => {
-            let classifier = MLPClassifier {
-                options: MlpOptions {
-                    hidden_layer_sizes: vec![32],
-                    max_iter: 3,
-                    batch_size: 128,
-                    learning_rate: 0.05,
-                    shuffle: false,
-                    tol: None,
-                    seed: request.job.seed,
-                    ..Default::default()
-                },
-            };
+            let classifier = image_mlp(request.job.seed);
             bench(
                 request,
                 (x, y.mapv_into_any(|v| v as usize)),

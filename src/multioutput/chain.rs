@@ -3,11 +3,13 @@ use super::{
     validate,
 };
 use crate::{
-    Array1, Array2, Axis, Labels, Matrix, Result, Vector, check,
+    Array1, Array2, Axis, Matrix, Result, Vector, check, check_folds,
+    folds::Folds,
+    kfold,
     metrics::native::{RegressionMetric, RegressionStats},
     mt19937::Mt19937,
     multiclass::{BinaryModel, subset_accuracy},
-    stratified_ids, validation_range,
+    stratified_kfold,
 };
 
 /// Which target column to fit at each step. Predictions are always
@@ -23,8 +25,8 @@ pub enum ChainOrder {
 
 impl ChainOrder {
     fn resolve(&self, n: usize, outputs: usize, cv: Option<usize>) -> Result<Vec<usize>> {
-        if cv.is_some_and(|k| !(2..=n).contains(&k)) {
-            return Err("require 2 <= folds <= n_samples");
+        if let Some(k) = cv {
+            check_folds(n, k)?;
         }
         match self {
             Self::Natural => Ok((0..outputs).collect()),
@@ -64,26 +66,17 @@ fn append(z: &mut Matrix, column: &Vector) -> Result<()> {
 fn held_out<T: Clone>(
     x: &Matrix,
     y: &Array1<T>,
-    folds: usize,
-    ids: Option<&Labels>,
+    splits: Folds,
     predict: impl Fn(&Matrix, &Array1<T>, &Matrix) -> Result<Vector>,
 ) -> Result<Vector> {
     let mut out = Vector::zeros(x.nrows());
-    for fold in 0..folds {
-        let range = validation_range(x.nrows(), folds, fold);
-        let (test, train): (Vec<_>, Vec<_>) = (0..x.nrows()).partition(|&i| match ids {
-            Some(ids) => ids[i] == fold,
-            None => range.contains(&i),
-        });
-        let values = predict(
-            &x.select(Axis(0), &train),
-            &y.select(Axis(0), &train),
-            &x.select(Axis(0), &test),
-        )?;
-        for (i, value) in test.into_iter().zip(values) {
+    splits.visit(x, y, |fold| {
+        let values = predict(&fold.train, &fold.targets, &fold.test)?;
+        for (&i, value) in fold.indices.iter().zip(values) {
             out[i] = value;
         }
-    }
+        Ok(())
+    })?;
     Ok(out)
 }
 
@@ -132,7 +125,7 @@ impl<R: Regressor> RegressorChain<R> {
             if step + 1 < order.len() {
                 let next = match self.cv {
                     None => target,
-                    Some(k) => held_out(&z, &target, k, None, |train, y, test| {
+                    Some(k) => held_out(&z, &target, kfold(z.nrows(), k)?, |train, y, test| {
                         regression_output(&self.estimator.fit(train, y)?, test)
                     })?,
                 };
@@ -242,13 +235,15 @@ impl<C: Classifier> ClassifierChain<C> {
             if step + 1 < order.len() {
                 let next = match self.cv {
                     None => target.mapv(|v| v as f64),
-                    Some(k) => {
-                        let ids = stratified_ids(&target, k, None, false)?;
-                        held_out(&z, &target, k, Some(&ids), |train, y, test| {
+                    Some(k) => held_out(
+                        &z,
+                        &target,
+                        stratified_kfold(&target, k)?,
+                        |train, y, test| {
                             let model = BinaryModel::fit(&self.estimator, train, y)?;
                             self.chain_method.response(&model, test)
-                        })?
-                    }
+                        },
+                    )?,
                 };
                 append(&mut z, &next)?;
             }

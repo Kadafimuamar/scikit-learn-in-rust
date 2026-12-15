@@ -61,10 +61,14 @@ and compares output digests across layouts and builds. Only a baseline
 may report uncapped variances at zero. Choose new file names for each run.
 
 For [missing readings](docs/scaling.md#is-an-absent-reading-zero), add
-`--missing` to the second command and choose a fresh output path. Use a
-saved build that also understands `--missing`. The worker omits one in
-16 training pairs for every third sensor and checks held-out NaNs by bit
-pattern. For [sparse storage](docs/scaling.md#what-does-a-trillion-byte-matrix-cost),
+`--missing` to the second command and choose a fresh output path. The
+worker omits one in 16 training pairs for every third sensor and checks
+held-out NaNs by bit pattern. Use `--late-missing` instead to move the
+outage to the last 125,000 rows of the two-million-row run. Both workers
+must support the chosen pattern. [Compare both patterns and layouts](docs/scaling.md#can-a-copy-change-which-sensor-survives)
+and check near-cutoff decisions with `cargo xtask reference variance_threshold_reference`.
+
+For [sparse storage](docs/scaling.md#what-does-a-trillion-byte-matrix-cost),
 the following experiment checks training statistics, both column maps,
 empty rows and stored signed zeros. It never constructs a dense control.
 
@@ -203,6 +207,39 @@ before choosing training and prediction widths. For a short run:
 cargo xtask dataset fetch year
 cargo xtask profile-stacking --train-rows 10000 --rounds 1 --repeats 3
 ```
+
+To compare two implementations of the same folds, freeze the first build
+with `cargo xtask profile-stacking --save-worker target/stack-before`.
+After the change, run `cargo xtask profile-stacking --baseline target/stack-before
+--rounds 4 --output target/stack-pairs.json`. Each round reverses both width
+and build order. The report records worker hashes and requires bit-for-bit
+agreement across builds and widths. Use fresh paths for both files.
+
+### Weighted batches
+
+`cargo run --release --locked -p sklearn-bench --example sample_weight -- --threads 1`
+measures regression summaries, power-zero deviance and a single SGD update
+pass. [Compare two million rows](docs/sample-weights.md#two-million-rows)
+with mixed weights, one contributor or none. The last case uses a separate
+control that already rejects all-zero vectors before fitting.
+
+[`kernel_projection`](docs/sample-weights.md#predicting-after-a-zero-fit)
+measures held-out prediction after a scalar-zero fit and after editing
+one or all coefficient rows. All three cases check the exact product.
+
+### One-class sigmoid SVM
+
+`cargo run --release --locked -p sklearn-bench --example sigmoid -- --threads 1`
+times fitting and scoring 512 independent queries. Compare 8 and 32
+features, with and without a row cache. The [8,192-row experiment](docs/svm.md#how-much-should-we-cache)
+checks the support expansion and all held-out decisions across builds.
+
+### Target units
+
+`cargo run --release --locked -p sklearn-bench --example target_scale -- --threads 1`
+measures fitting, transforming the training targets and decoding 50,000
+independent scores. The [two-million-row comparison](docs/scaling.md#whose-units-does-a-prediction-use)
+checks the same known moments and all outputs on packed and strided columns.
 
 ### Opt-in public datasets
 
@@ -488,6 +525,28 @@ an intermediate step. Set `--output` to keep separate reports.
 The `-mlp` cases use the same pixels and split. See the
 [three-epoch learning and memory comparison](docs/mlp.md) and the
 [controlled exact-neighbor comparison](docs/scaling.md).
+
+For a matched Rust comparison, freeze the earlier build in its own
+checkout, then pass the absolute path of that file to the later build.
+Use a separate Cargo target directory per checkout. A same-hash pair is
+a repeatability check, not evidence of a change.
+
+```sh
+cargo xtask profile-mlp --save-worker target/mlp-before
+# In the later checkout, set BEFORE to the frozen executable's absolute path.
+cargo xtask profile-mlp --baseline "$BEFORE" --rounds 4 --repeats 3 --output target/digits-mlp.json
+cargo xtask profile-mlp --baseline "$BEFORE" --fashion --rounds 4 --repeats 3 --output target/fashion-mlp.json
+```
+
+The [profiler](benchmarks/src/real/profile_mlp.rs) checks the dataset,
+prepares one shared split, alternates fresh workers and rechecks both
+executable hashes at the end. Each worker profiles memory separately,
+then times three fits and three calls to `predict_proba`. It checks all
+probability rows and returns SHA-256 digests of the parameters and test
+probabilities. Both digests and the predicted labels must agree across
+workers. The three losses must repeat within a build; compare the stored
+curves across builds when the loss definition is the same. Use
+`--train-rows 1000` for a smaller control with the full test set.
 
 [MNIST](https://www.tensorflow.org/datasets/catalog/mnist) by LeCun,
 Cortes and Burges contains handwritten digits. [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist)

@@ -27,7 +27,19 @@ macro_rules! input {
         impl $name {
             #[new]
             fn new(x: X<'_>) -> Self {
-                Self(Storage::Dense(x.as_array().to_owned()))
+                let x = x.as_array();
+                // VarianceThreshold follows np.nanvar's memory-order copy.
+                // ndarray otherwise packs a padded column-major view by rows.
+                let strides = x.strides();
+                let owned = if $allow_nan
+                    && strides[0] != 0
+                    && strides[0].unsigned_abs() < strides[1].unsigned_abs()
+                {
+                    x.t().to_owned().reversed_axes()
+                } else {
+                    x.to_owned()
+                };
+                Self(Storage::Dense(owned))
             }
 
             #[staticmethod]

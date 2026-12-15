@@ -10,11 +10,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub mod builds;
 pub mod criteo;
 mod data;
 pub mod online;
 pub mod sparse;
-pub use data::{Case, Job, Request};
+pub use data::{Case, Job, Request, sigmoid_samples};
 mod stream;
 pub use stream::{BATCH_ROWS, predict_batches, training_batches};
 

@@ -5,15 +5,19 @@
 
 use numpy::{PyReadonlyArray2, ToPyArray};
 use pyo3::{prelude::*, types::PyDict};
+use rand::{Rng, SeedableRng, rngs::StdRng};
 use sklearn_rust::{
     Array2, Labels, Matrix, array,
-    linear_model::{Ridge, RidgeClassifier},
+    compose::{StandardTargetScaler, TransformedTargetRegressor},
+    feature_selection::VarianceThreshold,
+    linear_model::{LinearRegression, Ridge, RidgeClassifier},
     multiclass::{OneVsOneClassifier, OneVsRestClassifier, OutputCodeClassifier},
     multioutput::{
         ChainMethod, ChainOrder, ClassifierChain, MultiOutputClassifier, MultiOutputRegressor,
         RegressorChain,
     },
     neighbors::KNeighborsClassifier,
+    pipeline::Pipeline,
 };
 
 fn reference(test: impl FnOnce(Python<'_>) -> PyResult<()>) -> PyResult<()> {
@@ -300,6 +304,82 @@ fn independent_class_spaces_and_probabilities() -> PyResult<()> {
             close(probabilities.get_item(j)?, p)?;
         }
         Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the scikit-learn reference environment"]
+fn target_scaled_pipeline_keeps_training_units_per_output() -> PyResult<()> {
+    reference(|py| {
+        let readings = |n, seed| {
+            let mut rng = StdRng::seed_from_u64(seed);
+            Matrix::from_shape_fn((n, 4), |_| rng.random_range(-128..128) as f64 / 64.)
+        };
+        let mut x = readings(8192, 42);
+        x.column_mut(1).fill(5.);
+        let mut q = readings(257, 43);
+        // This channel now varies wildly. The fitted selector must still drop it.
+        q.column_mut(1).mapv_inplace(|v| v * 1e6);
+        let y = Matrix::from_shape_fn((x.nrows(), 3), |(i, j)| {
+            let [u, v, w] = [x[[i, 0]], x[[i, 2]], x[[i, 3]]];
+            match j {
+                0 => 0.25 + u / 8. - v / 16. + v * w / 64.,
+                1 => 1000. + 16. * u + 32. * v + 8. * w + u * v,
+                _ => 42.,
+            }
+        });
+        let target = TransformedTargetRegressor::new(StandardTargetScaler, LinearRegression);
+        let actual = Pipeline::new(VarianceThreshold(0.), MultiOutputRegressor::new(target))
+            .fit(&x, &y)
+            .unwrap();
+        let options = PyDict::new(py);
+        options.set_item(
+            "regressor",
+            py.import("sklearn.linear_model")?
+                .call_method0("LinearRegression")?,
+        )?;
+        options.set_item(
+            "transformer",
+            py.import("sklearn.preprocessing")?
+                .call_method0("StandardScaler")?,
+        )?;
+        let target = py.import("sklearn.compose")?.call_method(
+            "TransformedTargetRegressor",
+            (),
+            Some(&options),
+        )?;
+        let outputs = py
+            .import("sklearn.multioutput")?
+            .call_method1("MultiOutputRegressor", (target,))?;
+        let selector = py
+            .import("sklearn.feature_selection")?
+            .call_method0("VarianceThreshold")?;
+        let model = py
+            .import("sklearn.pipeline")?
+            .call_method1("make_pipeline", (selector, outputs))?
+            .call_method1("fit", (x.to_pyarray(py), y.to_pyarray(py)))?;
+        let kept: Vec<usize> = model
+            .get_item(0)?
+            .call_method1("get_support", (true,))?
+            .extract()?;
+        assert_eq!(actual.transformer.indices(), kept);
+        let fitted = model.get_item(1)?.getattr("estimators_")?;
+        assert_eq!(actual.estimator.estimators().len(), fitted.len()?);
+        // A linear fit can hide the wrong scale when the inverse cancels it.
+        for (j, output) in actual.estimator.estimators().iter().enumerate() {
+            let transform = fitted.get_item(j)?.getattr("transformer_")?;
+            for (name, value) in [
+                ("mean_", output.transformer.mean),
+                ("scale_", output.transformer.scale),
+            ] {
+                let expected: f64 = transform.getattr(name)?.get_item(0)?.extract()?;
+                assert!((value - expected).abs() < 1e-10, "output {j}: {name}");
+            }
+        }
+        close(
+            model.call_method1("predict", (q.to_pyarray(py),))?,
+            &actual.predict(&q).unwrap(),
+        )
     })
 }
 

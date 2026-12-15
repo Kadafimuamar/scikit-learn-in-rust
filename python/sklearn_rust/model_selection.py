@@ -4,17 +4,7 @@ import itertools
 import numpy as np
 
 from . import metrics
-from ._base import _array, _Classifier, _Estimator, _integer, _seed
-
-
-def _is_classifier(est):
-    if isinstance(est, _Classifier):
-        return True
-    if hasattr(est, "steps") and est.steps:
-        return _is_classifier(est.steps[-1][1])
-    if hasattr(est, "estimator"):
-        return _is_classifier(est.estimator)
-    return False
+from ._base import _array, _Classifier, _Estimator, _estimator_type_of, _integer, _seed, _tags_of
 
 
 def _kfold_splits(n, cv, y=None, stratified=False):
@@ -24,7 +14,7 @@ def _kfold_splits(n, cv, y=None, stratified=False):
     if k > n:
         raise ValueError("cv cannot exceed n_samples")
     all_idx = np.arange(n)
-    if stratified and y is not None:
+    if stratified and y is not None and np.ndim(y) == 1:
         _, codes = np.unique(np.asarray(y), return_inverse=True)
         n_classes = int(codes.max()) + 1
         folds = [[] for _ in range(k)]
@@ -54,6 +44,7 @@ def _kfold_splits(n, cv, y=None, stratified=False):
 
 
 class _BaseSearchCV(_Estimator):
+    _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
     _params = ("estimator", "cv", "refit")
 
     def _run_search(self, X, y, candidates):
@@ -62,7 +53,7 @@ class _BaseSearchCV(_Estimator):
         splits = (
             list(self.cv.split(x, y_arr))
             if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), self.cv, y=y_arr, stratified=_is_classifier(self.estimator))
+            else _kfold_splits(len(x), self.cv, y=y_arr, stratified=_estimator_type_of(self.estimator) == "classifier")
         )
         results = {"params": [], "mean_test_score": [], "rank_test_score": []}
         best_score = -np.inf
@@ -150,6 +141,7 @@ class RandomizedSearchCV(_BaseSearchCV):
 
 class FixedThresholdClassifier(_Classifier, _Estimator):
     """Binary classifier that applies a fixed decision threshold."""
+    _sparse_input = property(lambda self: _tags_of(self.estimator).input_tags.sparse)
     _params = ("estimator", "threshold", "pos_label")
 
     def __init__(self, estimator, *, threshold=0.5, pos_label=None):

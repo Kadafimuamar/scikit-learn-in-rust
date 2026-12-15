@@ -1,7 +1,10 @@
 use super::{
     ClassificationCriterion as Criterion, Node, Tree, TreeOptions, check_features, goes_left,
 };
-use crate::{Labels, Matrix, Result, Vector};
+use crate::{
+    Labels, Matrix, Result, Vector,
+    sample_weight::{self, Rules},
+};
 use rand::{Rng, SeedableRng, rngs::StdRng};
 
 #[derive(Clone, Copy)]
@@ -226,13 +229,10 @@ pub(super) fn validate(
             values.len()
         }
     };
-    if count != n || weights.len() != n || weights.iter().any(|v| !v.is_finite() || *v < 0.) {
-        return Err("expected one target and one finite nonnegative weight per row");
+    if count != n {
+        return Err("expected one target per row");
     }
-    let mass = weights.sum();
-    if mass <= 0. || !mass.is_finite() {
-        return Err("total sample weight must be positive and finite");
-    }
+    sample_weight::check(Some(weights), n, Rules::FINITE_MASS)?;
     if options.max_depth == Some(0)
         || options.min_samples_split < 2
         || options.min_samples_leaf == 0

@@ -27,10 +27,7 @@ class _IncrementalNB(_Classifier, _Estimator):
                 raise ValueError("Classes cannot change during partial_fit")
             if self._settings() != self._trained:
                 raise ValueError("Refit after changing model parameters")
-        y = np.asarray(y)
-        if y.ndim != 1 or not np.isin(y, labels).all():
-            raise ValueError("Expected a vector of known labels")
-        codes = np.searchsorted(labels, y).astype(np.uintp, copy=False)
+        codes = self._known_labels(y, labels)
         if not hasattr(self, "_model"):
             return self._start(X, labels, codes)
         self._model.update(self._input(X), codes)
@@ -95,6 +92,7 @@ class _DiscreteNB(_IncrementalNB):
 
 class BernoulliNB(_DiscreteNB):
     """Use presence and absence. Set binarize=None for already binary inputs."""
+    _sparse_input = True
     _params = ("alpha", "binarize", "fit_prior")
 
     def __init__(self, *, alpha=1.0, binarize=0.0, fit_prior=True):
@@ -108,6 +106,7 @@ class BernoulliNB(_DiscreteNB):
 
 class MultinomialNB(_DiscreteNB):
     """Train on nonnegative feature counts or fractional weights."""
+    _sparse_input = True
     _params = ("alpha", "fit_prior")
 
     def __init__(self, *, alpha=1.0, fit_prior=True):
@@ -120,6 +119,7 @@ class MultinomialNB(_DiscreteNB):
 
 class ComplementNB(_DiscreteNB):
     """Classify by feature counts outside each class, optionally normalizing weights."""
+    _sparse_input = True
     _params = ("alpha", "norm")
 
     def __init__(self, *, alpha=1.0, norm=False):

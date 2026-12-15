@@ -45,6 +45,23 @@ def test_dbscan_border_tie_and_inhibitory_weights():
     assert model.n_clusters_ == 0
 
 
+def test_dbscan_scalar_weights_and_failed_refit():
+    x = [[0.], [1.], [2.], [8.]]
+    fit = rust.DBSCAN(eps=1, min_samples=3)
+    for w in (1., 2, -.5, np.float32(1.5), [2., 1., -3., 0.]):
+        ref = DBSCAN(eps=1, min_samples=3).fit(x, sample_weight=w)
+        assert_array_equal(fit.fit_predict(x, sample_weight=w), ref.labels_)
+        assert_array_equal(fit.core_sample_indices_, ref.core_sample_indices_)
+    for w, error in [(0, ValueError), (-0., ValueError), ([0., 0., -0., 0.], ValueError),
+                     (np.array(1.), TypeError), (np.ones((4, 1)), ValueError)]:
+        with pytest.raises(error):
+            DBSCAN().fit(x, sample_weight=w)
+        with pytest.raises(error):
+            fit.fit(x, sample_weight=w)
+        assert_array_equal(fit.labels_, [0, 0, -1, -1])
+        assert_array_equal(fit.core_sample_indices_, [0])
+
+
 def cloud():
     rng = np.random.default_rng(791)
     x = rng.normal(size=(537, 13))

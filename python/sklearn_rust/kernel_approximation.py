@@ -29,6 +29,7 @@ class _Map(_Transformer):
 
 class Nystroem(_Map):
     """Learn a low-rank kernel map from a seeded sample of landmark rows."""
+    _sparse_input = True
     _params = ("kernel", "gamma", "coef0", "degree", "n_components", "random_state")
 
     def __init__(self, kernel="rbf", *, gamma=None, coef0=None, degree=None,
@@ -59,6 +60,7 @@ class Nystroem(_Map):
 
 class RBFSampler(_Map):
     """Random Fourier features for exp(-gamma * squared_distance)."""
+    _sparse_input = True
     _params = ("gamma", "n_components", "random_state")
 
     def __init__(self, *, gamma=1., n_components=100, random_state=None):
@@ -92,6 +94,7 @@ class SkewedChi2Sampler(_Map):
 
 class PolynomialCountSketch(_Map):
     """Approximate a polynomial kernel by FFT convolution of signed hashes."""
+    _sparse_input = True
     _params = ("gamma", "degree", "coef0", "n_components", "random_state")
 
     def __init__(self, *, gamma=1., degree=2, coef0=0., n_components=100, random_state=None):
@@ -109,6 +112,7 @@ class PolynomialCountSketch(_Map):
 
 class AdditiveChi2Sampler(_Map):
     """Map each nonnegative coordinate to square-root and sinusoidal bands."""
+    _sparse_input = True
     _params = ("sample_steps", "sample_interval")
 
     def __init__(self, *, sample_steps=2, sample_interval=None):

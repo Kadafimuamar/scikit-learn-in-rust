@@ -1,6 +1,6 @@
 //! Dense changes of units. Check the whole input before replacing any values.
 use super::{StandardScaler, safe_delta_limit};
-use crate::{Axis, Matrix, Result, check, check_shape, matrix_all};
+use crate::{Axis, Matrix, Result, array_all, check, check_shape};
 use ndarray::Zip;
 use rayon::prelude::*;
 
@@ -54,11 +54,11 @@ impl StandardScaler {
         let limit = safe_delta_limit() / 2.;
         let small = |v: f64| v.abs() <= limit;
         let bounded = if x.len() < 131_072 {
-            matrix_all(x.view(), small)
+            array_all(x.view(), small)
         } else {
             x.axis_chunks_iter(Axis(0), (65_536 / x.ncols()).max(1))
                 .into_par_iter()
-                .all(|chunk| matrix_all(chunk, small))
+                .all(|chunk| array_all(chunk, small))
         };
         if bounded && self.mean.iter().copied().all(small) {
             return Ok(());

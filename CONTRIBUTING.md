@@ -27,8 +27,12 @@ cargo test --locked -p sklearn-cli
 cargo test --locked -p sklearn-bench
 cargo xtask catalog
 cargo xtask terrain
-lake build
+cargo xtask proofs
 ```
+
+`cargo xtask proofs` runs `lake build` with the project's pinned Lean
+toolchain and checks the [evidence dashboard](docs/reliability/README.md),
+including the links from estimators to theorem declarations.
 
 `cargo xtask catalog` checks both feature sets by compiling external imports.
 It builds `full` to populate Cargo's offline cache. Use `--write`

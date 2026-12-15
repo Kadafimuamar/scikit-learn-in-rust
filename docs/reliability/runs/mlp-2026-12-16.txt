@@ -1,0 +1,15 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference rbm_reference
+
+running 9 tests
+test mlp_classifier_matches_upstream ... ok
+test mlp_flat_loss_at_zero_tolerance_runs_every_epoch ... ok
+test mlp_regressor_matches_upstream ... ok
+test mlp_saturated_classes_clip_only_the_reported_loss ... ok
+test mlp_shuffled_epochs_keep_the_previous_permutation ... ok
+test mlp_stopping_counts_the_initial_loss ... ok
+test mlp_stops_after_n_iter_no_change_is_exceeded ... ok
+test mlp_uneven_batches_use_pre_update_losses ... ok
+test rbm_fit_and_partial_fit_match_upstream ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s

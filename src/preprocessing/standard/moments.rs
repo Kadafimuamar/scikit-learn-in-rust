@@ -66,7 +66,7 @@ impl StandardScaler {
         Self::fit_with(x, corrected_scatter)
     }
 
-    /// GaussianNB and VarianceThreshold use ordinary population variance,
+    /// GaussianNB uses ordinary population variance,
     /// even when the residuals around the rounded mean do not sum to zero.
     pub(crate) fn fit_uncorrected(x: &Matrix) -> Result<Self> {
         Self::fit_with(x, squared_deviations)

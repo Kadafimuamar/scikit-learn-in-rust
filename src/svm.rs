@@ -1,5 +1,9 @@
 #![doc = include_str!("../docs/svm.md")]
-use crate::{Labels, Result, Vector, csr::Features};
+use crate::{
+    Labels, Result, Vector,
+    csr::Features,
+    sample_weight::{self, Rules},
+};
 
 #[cfg(feature = "full")]
 pub use ferrolearn_linear as backend;
@@ -44,11 +48,12 @@ fn stopping(max_iter: usize, tol: f64) -> Result<()> {
 fn penalties(x: Features<'_>, c: f64, w: Option<&Vector>) -> Result<Vector> {
     x.validate(|_| true)?;
     let n = x.shape().0;
-    if !c.is_finite() || c <= 0. || w.is_some_and(|v| v.len() != n) {
-        return Err("expected finite positive C and one weight per row");
+    if !c.is_finite() || c <= 0. {
+        return Err("expected finite positive C");
     }
+    sample_weight::check(w, n, Rules::POSITIVE)?;
     let costs = Vector::from_shape_fn(n, |i| c * w.map_or(1., |v| v[i]));
-    if costs.iter().any(|v| !v.is_finite() || *v < 0.) || costs.iter().all(|v| *v == 0.) {
+    if costs.iter().any(|v| !v.is_finite()) || costs.iter().all(|v| *v == 0.) {
         return Err("expected finite nonnegative penalties with positive mass");
     }
     Ok(costs)

@@ -15,6 +15,23 @@ theorem rating_residual (stars mean user movie : Int) :
     (stars - mean) - (user + movie) = stars - (mean + user + movie) := by
   omega
 
+-- One column of training pairs (x, z) in standardized target units.
+-- The intercept has no penalty; set alpha to zero for ordinary least squares.
+def lineCost (rows : List (Int × Int)) (w b alpha : Int) : Int :=
+  (rows.map (fun r => (r.2 - (w*r.1 + b))^2)).sum + alpha*w^2
+
+-- Restoring y = m + s*z changes the slope and intercept, but multiplies
+-- every candidate's objective by the same s². A comparison of predictions
+-- after decoding can therefore miss a mistake in the fitted target units.
+theorem target_line_units (rows : List (Int × Int)) (m s w b alpha : Int) :
+    lineCost (rows.map (fun r => (r.1, m + s*r.2))) (s*w) (m + s*b) alpha =
+      s^2 * lineCost rows w b alpha := by
+  induction rows with
+  | nil => simp [lineCost]; grind
+  | cons r rs ih =>
+    simp only [lineCost, List.map_cons, List.sum_cons] at *
+    grind
+
 -- Completing the square for a constant predictor: n times its squared error
 -- exceeds the optimum by (n*c - total)^2. No division or integral mean needed.
 theorem mean_excess (n total squares c : Int) :
@@ -264,34 +281,84 @@ theorem auc_reverse_block (positives below tied above : Nat) :
       2 * positives * (below + tied + above) := by
   grind
 
--- Stacking writes prediction i of fold f to row f + i*k.  The row is
--- excluded by that fit's training predicate `row % k != f`.  The inverse
--- works for a short last block as well: no divisibility assumption on n.
-theorem stack_fold_index (k f i : Nat) (hf : f < k) :
-    (f + i * k) % k = f ∧ (f + i * k) / k = i := by
-  rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hf,
-      Nat.add_mul_div_right _ _ (show 0 < k by omega), Nat.div_eq_of_lt hf, Nat.zero_add]
+-- Unshuffled KFold gives one extra row to each of the first n % k folds.
+def foldStart (n k f : Nat) := f * (n / k) + min f (n % k)
+
+theorem fold_boundaries (n k : Nat) (hk : 0 < k) :
+    foldStart n k 0 = 0 ∧ foldStart n k k = n ∧
+    ∀ f, foldStart n k (f + 1) =
+      foldStart n k f + n / k + (if f < n % k then 1 else 0) := by
+  refine ⟨by simp [foldStart], ?_, ?_⟩
+  · unfold foldStart
+    rw [Nat.min_eq_right (Nat.le_of_lt (Nat.mod_lt n hk)), Nat.add_comm]
+    exact Nat.mod_add_div n k
+  · intro f
+    unfold foldStart
+    rw [Nat.succ_mul]
+    split <;> omega
+
+-- Every row belongs to exactly one half-open validation interval.
+theorem fold_block_cover (n k row : Nat) (hk : 0 < k) (hr : row < n) :
+    ∃ f, f < k ∧ foldStart n k f ≤ row ∧ row < foldStart n k (f + 1) ∧
+      ∀ g, foldStart n k g ≤ row → row < foldStart n k (g + 1) → g = f := by
+  obtain ⟨first, last, _⟩ := fold_boundaries n k hk
+  have mono : ∀ a b, a ≤ b → foldStart n k a ≤ foldStart n k b := by
+    intro a b h
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ h) (by omega)
+  have find (t : Nat) (h : row < foldStart n k t) :
+      ∃ f, f < t ∧ foldStart n k f ≤ row ∧ row < foldStart n k (f + 1) := by
+    induction t with
+    | zero => omega
+    | succ t ih =>
+      by_cases before : row < foldStart n k t
+      · obtain ⟨f, hf, lo, hi⟩ := ih before
+        exact ⟨f, by omega, lo, hi⟩
+      · exact ⟨t, by omega, by omega, h⟩
+  obtain ⟨f, hf, lo, hi⟩ := find k (by omega)
+  refine ⟨f, hf, lo, hi, ?_⟩
+  intro g left right
+  by_cases h : f < g
+  · have := mono (f + 1) g h
+    omega
+  · by_cases h' : g < f
+    · have := mono (g + 1) f h'
+      omega
+    · omega
+
+-- The held-out row is absent from the two training slices. Indexing the
+-- validation block at its local offset puts the prediction back at that row.
+theorem fold_scatter (start stop n row : Nat)
+    (lo : start ≤ row) (hi : row < stop) (bound : stop ≤ n) :
+    let test := List.range' start (stop - start)
+    let train := List.range start ++ List.range' stop (n - stop)
+    row < n ∧ row ∉ train ∧ test[row - start]? = some row := by
+  refine ⟨by omega, ?_, ?_⟩
+  · simp [List.mem_range] <;> omega
+  · rw [List.getElem?_range' (by omega)]
+    simp [Nat.add_sub_of_le lo]
+
+-- The current training array is prefix ++ b ++ suffix, with a held out.
+-- Swapping the equal-sized blocks restores a and holds out exactly b.
+theorem fold_exchange {α : Type} (front a b back : List α)
+    (same : a.length = b.length) :
+    let train := front ++ (b ++ back)
+    (train.take front.length ++ a ++ train.drop (front.length + a.length) =
+      front ++ a ++ back) ∧
+    (train.drop front.length).take a.length = b := by
+  dsimp
+  rw [same, ← List.drop_drop, List.take_left, List.drop_left,
+      List.drop_left, List.take_left]
   exact ⟨rfl, rfl⟩
 
-theorem stack_fold_cover (k row : Nat) (hk : 0 < k) :
-    row % k < k ∧ row % k + row / k * k = row ∧
-    ∀ f i, f < k → f + i * k = row → f = row % k ∧ i = row / k := by
-  refine ⟨Nat.mod_lt row hk, Nat.mod_add_div' row k, ?_⟩
-  rintro f i hf rfl
-  have inv := stack_fold_index k f i hf
-  exact ⟨inv.1.symm, inv.2.symm⟩
-
--- With one omission per group, slot f of the compact training block used
--- to contain original row f+1. Advancing the omission puts row f there.
-theorem stack_swap_slot (k f i : Nat) (hf : f + 1 < k) :
-    f < k - 1 ∧
-    f + i * (k - 1) + i = f + i * k ∧
-    f + i * (k - 1) + (i + 1) = f + 1 + i * k := by
-  have size : k = k - 1 + 1 := by omega
-  have offset : i * k = i * (k - 1) + i := by
-    calc
-      i * k = i * (k - 1 + 1) := congrArg (i * ·) size
-      _ = _ := Nat.mul_succ _ _
-  omega
+-- Stratified splits use one valid fold ID per row. Partitioning by that
+-- ID puts a row in precisely one test set and all other training sets.
+theorem fold_partition (n k row : Nat) (ids : Nat → Nat)
+    (valid : ∀ i, i < n → ids i < k) (hr : row < n) :
+    ids row < k ∧ ∀ f,
+      let split := (List.range n).partition (fun i => ids i != f)
+      (row ∈ split.1 ↔ ids row ≠ f) ∧ (row ∈ split.2 ↔ ids row = f) := by
+  refine ⟨valid row hr, ?_⟩
+  intro f
+  simp [hr]
 
 end Baselines

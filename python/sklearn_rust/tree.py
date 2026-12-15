@@ -72,6 +72,7 @@ class _TreeSettings(_Estimator):
 
 
 class _Tree(_TreeSettings):
+    _allow_nan = True
     _factory = _native.Branches
 
     def _finish(self, model, x, settings):

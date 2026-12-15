@@ -1,5 +1,10 @@
 use super::{LinearModel, least_squares::RegressionData};
-use crate::{Axis, Matrix, Result, Vector, mt19937::Mt19937, supervised};
+use crate::{
+    Axis, Matrix, Result, Vector,
+    mt19937::Mt19937,
+    sample_weight::{self, Rules},
+    supervised,
+};
 use nalgebra::{DMatrix, DVector};
 use rand::{SeedableRng, rngs::StdRng, seq::index};
 use rayon::prelude::*;
@@ -15,15 +20,7 @@ fn validate(n: usize, y: &Vector, weights: Option<&Vector>) -> Result<f64> {
     if n != y.len() || n == 0 || y.iter().any(|v| !v.is_finite()) {
         return Err("expected one finite target per row");
     }
-    if let Some(w) = weights {
-        let mass = w.sum();
-        if w.len() != n || w.iter().any(|v| *v < 0.) || !mass.is_finite() || mass <= 0. {
-            return Err("expected nonnegative weights with positive finite sum");
-        }
-        Ok(mass)
-    } else {
-        Ok(n as f64)
-    }
+    sample_weight::check(weights, n, Rules::FINITE_MASS)
 }
 
 fn median(values: &mut [f64]) -> f64 {

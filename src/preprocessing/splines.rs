@@ -1,7 +1,11 @@
 //! Univariate B-spline bases. Only the degree + 1 active basis functions
 //! are evaluated, even for very long knot sequences.
 use super::{bins::grid, quantile, quantiles};
-use crate::{Axis, Matrix, Result, Vector, check, csr::CsrMatrix};
+use crate::{
+    Axis, Matrix, Result, Vector, check,
+    csr::CsrMatrix,
+    sample_weight::{self, Rules},
+};
 use ndarray::ArrayView1;
 use rayon::prelude::*;
 
@@ -96,7 +100,7 @@ impl SplineTransformer {
         {
             return Err("expected at least two rows and valid spline features");
         }
-        quantiles::validate_weights(x.nrows(), weights)?;
+        sample_weight::check(weights, x.nrows(), Rules::FINITE_MASS)?;
         let m = if let SplineKnots::Explicit(t) = &self.knots {
             check(t, x.ncols())?;
             if t.columns()

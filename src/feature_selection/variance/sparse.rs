@@ -1,3 +1,4 @@
+//! CSR statistics for [`VarianceThreshold`](super::VarianceThreshold).
 //! Two visits per stored value and O(width) workspace. Absent entries
 //! are observed zeros. Only explicitly stored NaNs reduce the divisor.
 use crate::{Result, Vector, csr::CsrMatrix, preprocessing::correct_scatter};

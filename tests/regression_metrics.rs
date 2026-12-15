@@ -45,6 +45,33 @@ fn weighted_shards_match_repeated_rows_with_large_offsets() -> Result<()> {
 }
 
 #[test]
+fn strided_one_target_keeps_the_same_weighted_history_as_a_column() -> Result<()> {
+    use ndarray::s;
+    let n = 1027;
+    let y = Matrix::from_shape_fn((n, 2), |(i, j)| 1e14 + ((i + j) % 17) as f64 / 8.);
+    let p = Matrix::from_shape_fn(y.dim(), |(i, j)| y[[i, j]] + ((3 * i + j) % 7) as f64 / 16.);
+    let w = Vector::from_shape_fn(2 * n - 1, |i| match i % 2 {
+        0 => ((i / 2) % 9) as f64 / 3.,
+        _ => f64::NAN,
+    })
+    .slice_move(s![..;-2]);
+    let both = RegressionStats::from_weighted(&y, &p, &w)?;
+    let one = y.slice_move(s![.., 1..]);
+    let predicted = p.slice_move(s![.., 1..]).as_standard_layout().into_owned();
+    assert_eq!(w[n - 1], 0.);
+    for mut target in [one.as_standard_layout().into_owned(), one] {
+        let single = RegressionStats::from_weighted(&target, &predicted, &w)?;
+        assert_eq!(single.weight_sum(), both.weight_sum());
+        for metric in [Mae, Pinball(0.93), Mse, Rmse, Mape, R2, ExplainedVariance] {
+            assert_eq!(single.score(metric)?, both.raw_values(metric, true)?[1]);
+        }
+        target[[n - 1, 0]] = f64::NAN;
+        assert!(RegressionStats::from_weighted(&target, &predicted, &w).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn one_at_a_time_scores_can_continue_weighted_summaries() -> Result<()> {
     let mut stats = RegressionStats::from_weighted(&array![[3.]], &array![[1.]], &array![2.])?;
     stats.partial_fit_one(4., 5.)?;

@@ -1,0 +1,214 @@
+{
+  "unix_seconds": 1797347494,
+  "quick": false,
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+  "experiments": [
+    {
+      "case": "mnist-mlp",
+      "train": 60000,
+      "test": 10000,
+      "features": 784,
+      "seed": 42,
+      "threads": 1,
+      "repeats": 3,
+      "name": "MNIST",
+      "model": "MLPClassifier",
+      "parameters": "32 ReLU units, L2 α = 1e-4, SGD η = 0.05, no momentum, 128-row batches, 3 ordered epochs",
+      "dataset": {
+        "id": "mnist",
+        "shape": "70,000 images × 784 pixels",
+        "source": "https://www.tensorflow.org/datasets/catalog/mnist",
+        "terms": "LeCun, Cortes & Burges · see original MNIST attribution and terms",
+        "files": [
+          {
+            "url": "https://storage.googleapis.com/cvdf-datasets/mnist/train-images-idx3-ubyte.gz",
+            "bytes": 9912422,
+            "sha256": "440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609"
+          },
+          {
+            "url": "https://storage.googleapis.com/cvdf-datasets/mnist/train-labels-idx1-ubyte.gz",
+            "bytes": 28881,
+            "sha256": "3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c"
+          },
+          {
+            "url": "https://storage.googleapis.com/cvdf-datasets/mnist/t10k-images-idx3-ubyte.gz",
+            "bytes": 1648877,
+            "sha256": "8d422c7b0a1c1c79245a5bcf07fe86e33eeafee792b84584aec276f5a2dbc4e6"
+          },
+          {
+            "url": "https://storage.googleapis.com/cvdf-datasets/mnist/t10k-labels-idx1-ubyte.gz",
+            "bytes": 4542,
+            "sha256": "f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6"
+          }
+        ]
+      },
+      "prepare_ms": 174.55016600000002,
+      "prepare_peak_mib": 480.765625,
+      "prepare_extra_mib": 473.390625,
+      "rust": {
+        "fit": {
+          "trials_ms": [
+            426.492291,
+            430.547542,
+            425.18137499999995
+          ],
+          "median_ms": 426.492291,
+          "rows_per_second": 140682.4959469197,
+          "baseline_mib": 366.625,
+          "peak_mib": 367.578125,
+          "extra_mib": 0.953125
+        },
+        "inference": {
+          "trials_ms": [
+            13.074458,
+            13.031292,
+            13.020458
+          ],
+          "median_ms": 13.031292,
+          "rows_per_second": 767383.6178331358,
+          "baseline_mib": 427.921875,
+          "peak_mib": 430.40625,
+          "extra_mib": 2.484375
+        }
+      },
+      "python": {
+        "fit": {
+          "trials_ms": [
+            188.280792,
+            180.77320799999998,
+            181.78666600000003
+          ],
+          "median_ms": 181.78666600000003,
+          "rows_per_second": 330057.21112680505,
+          "baseline_mib": 469.75,
+          "peak_mib": 476.59375,
+          "extra_mib": 6.84375
+        },
+        "inference": {
+          "trials_ms": [
+            3.713792,
+            3.6375420000000003,
+            3.6218339999999998
+          ],
+          "median_ms": 3.6375420000000003,
+          "rows_per_second": 2749109.15117956,
+          "baseline_mib": 537.75,
+          "peak_mib": 537.765625,
+          "extra_mib": 0.015625
+        }
+      },
+      "fit_ratio": 0.4262366983791508,
+      "inference_ratio": 0.27913901399799806,
+      "scores": [
+        {
+          "name": "Accuracy",
+          "higher_is_better": true,
+          "rust": 0.922,
+          "python": 0.922,
+          "dummy": 0.1135
+        },
+        {
+          "name": "Macro F1",
+          "higher_is_better": true,
+          "rust": 0.9209572478579389,
+          "python": 0.9209572478579389,
+          "dummy": 0.0203861697350696
+        },
+        {
+          "name": "Balanced accuracy",
+          "higher_is_better": true,
+          "rust": 0.9212157233329241,
+          "python": 0.9212157233329241,
+          "dummy": 0.1
+        },
+        {
+          "name": "Class 0 errors",
+          "higher_is_better": false,
+          "rust": 16.0,
+          "python": 16.0,
+          "dummy": 980.0
+        },
+        {
+          "name": "Class 1 errors",
+          "higher_is_better": false,
+          "rust": 20.0,
+          "python": 20.0,
+          "dummy": 0.0
+        },
+        {
+          "name": "Class 2 errors",
+          "higher_is_better": false,
+          "rust": 139.0,
+          "python": 139.0,
+          "dummy": 1032.0
+        },
+        {
+          "name": "Class 3 errors",
+          "higher_is_better": false,
+          "rust": 95.0,
+          "python": 95.0,
+          "dummy": 1010.0
+        },
+        {
+          "name": "Class 4 errors",
+          "higher_is_better": false,
+          "rust": 78.0,
+          "python": 78.0,
+          "dummy": 982.0
+        },
+        {
+          "name": "Class 5 errors",
+          "higher_is_better": false,
+          "rust": 94.0,
+          "python": 94.0,
+          "dummy": 892.0
+        },
+        {
+          "name": "Class 6 errors",
+          "higher_is_better": false,
+          "rust": 56.0,
+          "python": 56.0,
+          "dummy": 958.0
+        },
+        {
+          "name": "Class 7 errors",
+          "higher_is_better": false,
+          "rust": 87.0,
+          "python": 87.0,
+          "dummy": 1028.0
+        },
+        {
+          "name": "Class 8 errors",
+          "higher_is_better": false,
+          "rust": 112.0,
+          "python": 112.0,
+          "dummy": 974.0
+        },
+        {
+          "name": "Class 9 errors",
+          "higher_is_better": false,
+          "rust": 83.0,
+          "python": 83.0,
+          "dummy": 1009.0
+        }
+      ],
+      "comparison": {
+        "name": "Label agreement",
+        "value": 1.0,
+        "test_counts": [
+          980,
+          1135,
+          1032,
+          1010,
+          982,
+          892,
+          958,
+          1028,
+          974,
+          1009
+        ]
+      }
+    }
+  ]
+}

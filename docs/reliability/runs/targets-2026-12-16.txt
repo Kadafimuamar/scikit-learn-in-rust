@@ -1,0 +1,30 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-16
+cargo xtask reference composition_reference
+
+running 4 tests
+test feature_union_matches_sklearn ... ok
+test standard_target_scaler_handles_rounding_and_numerical_constants ... ok
+test target_units_at_column_reduction_boundaries ... ok
+test transformed_target_regressor_matches_sklearn ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+cargo xtask reference multi_reference
+
+running 6 tests
+test independent_class_spaces_and_probabilities ... ok
+test independent_regression_and_ordered_regressor_chain ... ok
+test one_vs_rest_and_pairwise_decisions ... ok
+test random_classifier_chain_with_hard_and_probability_features ... ok
+test seeded_output_code_alphabets_and_decoding ... ok
+test target_scaled_pipeline_keeps_training_units_per_output ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+
+cargo xtask reference scaler_precision_reference
+
+running 2 tests
+test near_constant_scale_changes_without_discarding_variance ... ok
+test variance_that_rounds_to_zero_uses_unit_scale ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s

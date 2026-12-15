@@ -72,10 +72,12 @@ class _Projection(_Transformer):
 
 class GaussianRandomProjection(_Projection):
     """Reduce feature count using Gaussian axes scaled by the target dimension."""
+    _sparse_input = True
 
 
 class SparseRandomProjection(_Projection):
     """Signed sparse random map. CSR inputs retain sparse output for density < 1."""
+    _sparse_input = True
     _params = _Projection._params + ("density", "dense_output")
     _sparse = True
 

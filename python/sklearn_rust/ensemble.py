@@ -8,6 +8,7 @@ from .tree import _TreeClassification, _TreeRegression, _TreeSettings
 
 
 class _Forest(_TreeSettings):
+    _allow_nan = True
     _factory = _native.Grove
     _params = ("n_estimators", "bootstrap", "oob_score", "max_samples") + tuple(
         p for p in _TreeSettings._params if p != "splitter"
@@ -170,23 +171,7 @@ def _clone(est):
     return copy.deepcopy(est)
 
 
-def _kfold_indices(n, n_splits):
-    if n_splits < 2 or n_splits > n:
-        raise ValueError("cv must satisfy 2 <= cv <= n_samples")
-    fold_sizes = np.full(n_splits, n // n_splits, dtype=np.intp)
-    fold_sizes[:n % n_splits] += 1
-    current = 0
-    splits = []
-    all_idx = np.arange(n)
-    for size in fold_sizes:
-        test = all_idx[current:current + size]
-        train = np.concatenate([all_idx[:current], all_idx[current + size:]])
-        splits.append((train, test))
-        current += size
-    return splits
-
-
-class _Stacking:
+class _Stacking(_Transformer):
     _params = ("estimators", "final_estimator", "cv")
 
     def __init__(self, estimators, final_estimator=None, *, cv=5):
@@ -268,6 +253,7 @@ class StackingClassifier(_Stacking, _Classifier):
 
 class HistGradientBoostingClassifier(_Classifier, _Estimator):
     """Histogram-based Gradient Boosting Classification Tree."""
+    _allow_nan = True
     _params = ("learning_rate", "max_iter", "max_leaf_nodes", "max_depth",
                "min_samples_leaf", "l2_regularization", "max_bins", "random_state")
 
@@ -296,6 +282,7 @@ class HistGradientBoostingClassifier(_Classifier, _Estimator):
 
 class HistGradientBoostingRegressor(_Regressor, _Estimator):
     """Histogram-based Gradient Boosting Regression Tree."""
+    _allow_nan = True
     _params = ("learning_rate", "max_iter", "max_leaf_nodes", "max_depth",
                "min_samples_leaf", "l2_regularization", "max_bins", "random_state")
 
@@ -319,6 +306,7 @@ class HistGradientBoostingRegressor(_Regressor, _Estimator):
 
 class IsolationForest(_Estimator):
     """Isolation Forest Anomaly Detection."""
+    _estimator_type = "outlier_detector"
     _params = ("n_estimators", "max_samples", "contamination", "random_state")
 
     def __init__(self, *, n_estimators=100, max_samples="auto", contamination="auto", random_state=None):
@@ -350,6 +338,7 @@ class IsolationForest(_Estimator):
 
 class RandomTreesEmbedding(_Transformer):
     """An ensemble of totally random trees."""
+    _allow_nan = True
     _params = ("n_estimators", "max_depth", "min_samples_split", "random_state")
 
     def __init__(self, n_estimators=100, *, max_depth=5, min_samples_split=2, random_state=None):

@@ -1,7 +1,7 @@
 //! Kernels on pairs of dense or CSR rows. Projecting onto coefficients
 //! computes the cross-kernel in blocks rather than a test-by-training matrix.
 use crate::{
-    Axis, Matrix, Result, check,
+    Axis, Matrix, Result, array_all, check,
     csr::{CsrMatrix, Features},
 };
 use ndarray::linalg::general_mat_mul;
@@ -238,16 +238,6 @@ impl Pairs<'_> {
 
 impl Kernel {
     pub(crate) fn validate(self, x: Features<'_>) -> Result<()> {
-        let nonnegative = matches!(self, Self::Chi2(_) | Self::AdditiveChi2);
-        x.validate(|v| !nonnegative || *v >= 0.)
-    }
-
-    fn prepare<'a>(self, x: Features<'a>, y: Features<'a>) -> Result<Pairs<'a>> {
-        self.validate(x)?;
-        self.validate(y)?;
-        if x.shape().1 != y.shape().1 {
-            return Err("kernel feature count mismatch");
-        }
         let valid = match self {
             Self::Rbf(g) | Self::Laplacian(g) | Self::Chi2(g) => g.is_finite() && g >= 0.,
             Self::Polynomial {
@@ -261,13 +251,17 @@ impl Kernel {
         if !valid {
             return Err("invalid kernel parameters");
         }
-        let norms = (self == Self::Cosine).then(|| cosine::Norms::new(x, y));
-        Ok(Pairs {
+        let nonnegative = matches!(self, Self::Chi2(_) | Self::AdditiveChi2);
+        x.validate(|v| !nonnegative || *v >= 0.)
+    }
+
+    fn pairs<'a>(self, x: Features<'a>, y: Features<'a>) -> Pairs<'a> {
+        Pairs {
             x,
             y,
             kernel: self,
-            norms,
-        })
+            norms: (self == Self::Cosine).then(|| cosine::Norms::new(x, y)),
+        }
     }
 
     pub fn matrix<'a>(
@@ -284,7 +278,12 @@ impl Kernel {
             }
             return Ok(dense(x));
         }
-        let pairs = self.prepare(x, y)?;
+        self.validate(x)?;
+        self.validate(y)?;
+        if x.shape().1 != y.shape().1 {
+            return Err("kernel feature count mismatch");
+        }
+        let pairs = self.pairs(x, y);
         let mut k = Matrix::zeros((n, m));
         k.axis_chunks_iter_mut(Axis(0), 32)
             .into_par_iter()
@@ -294,38 +293,64 @@ impl Kernel {
         Ok(k)
     }
 
+    pub(crate) fn validate_training(self, x: Features<'_>) -> Result<()> {
+        self.validate(x)?;
+        if self != Self::Precomputed {
+            return Ok(());
+        }
+        let (n, width) = x.shape();
+        if width != n {
+            return Err("precomputed kernel width must match training rows");
+        }
+        // Check both relative tolerances even when the transpose entry
+        // is an implicit zero. A sparse kernel need not be expanded first.
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-10 * (1. + a.abs().min(b.abs()));
+        let symmetric = match x {
+            Features::Dense(a) => (0..n).all(|i| (0..i).all(|j| close(a[[i, j]], a[[j, i]]))),
+            Features::Sparse(a) => (0..n).all(|i| a.row(i).all(|(j, v)| close(v, a.value(j, i)))),
+        };
+        if !symmetric {
+            return Err("precomputed training kernel must be symmetric");
+        }
+        Ok(())
+    }
+
     /// Training kernels are symmetric, including when supplied by the caller.
     pub fn gram<'a>(self, x: impl Into<Features<'a>>) -> Result<Matrix> {
         let x = x.into();
-        let gram = self.matrix(x, x)?;
-        if self == Self::Precomputed
-            && gram
-                .indexed_iter()
-                .any(|((i, j), v)| (*v - gram[[j, i]]).abs() > 1e-10 * (1. + v.abs()))
-        {
-            return Err("precomputed training kernel must be symmetric");
+        if self == Self::Precomputed {
+            self.validate_training(x)?;
+            return Ok(dense(x));
         }
-        Ok(gram)
+        self.matrix(x, x)
     }
 
     pub(crate) fn project(self, x: Features<'_>, basis: &Basis, coef: &Matrix) -> Result<Matrix> {
         let n = x.shape().0;
-        let m = match basis {
-            Basis::Precomputed(width) => *width,
-            _ => basis.view().unwrap().shape().0,
+        let (m, width) = match basis {
+            Basis::Precomputed(m) => (*m, *m),
+            _ => basis.view().unwrap().shape(),
         };
         if coef.nrows() != m {
             return Err("expected one coefficient row per basis vector");
         }
+        // The basis was validated at fit time and is privately owned. Check
+        // new observations even when the projection is identically zero.
+        self.validate(x)?;
+        if x.shape().1 != width {
+            return Err(if self == Self::Precomputed {
+                "expected one kernel value per training row"
+            } else {
+                "kernel feature count mismatch"
+            });
+        }
         let mut out = Matrix::zeros((n, coef.ncols()));
-        if let Basis::Precomputed(width) = basis {
-            x.validate(|_| true)?;
-            if x.shape().1 != *width {
-                return Err("expected one kernel value per training row");
-            }
-            if coef.ncols() == 0 {
-                return Ok(out);
-            }
+        // Coefficients can be edited after fitting. Test their current
+        // values before allocating kernel blocks or computing cosine norms.
+        if array_all(coef.view(), |value| value == 0.) {
+            return Ok(out);
+        }
+        if matches!(basis, Basis::Precomputed(_)) {
             match x {
                 Features::Dense(a) => general_mat_mul(1., a, coef, 0., &mut out),
                 Features::Sparse(a) => {
@@ -337,10 +362,7 @@ impl Kernel {
                 }
             }
         } else {
-            let pairs = self.prepare(x, basis.view().unwrap())?;
-            if coef.ncols() == 0 {
-                return Ok(out);
-            }
+            let pairs = self.pairs(x, basis.view().unwrap());
             // At most 1 MiB of kernel values per worker, or a single long row.
             let rows = (131072 / m).clamp(1, 128);
             out.axis_chunks_iter_mut(Axis(0), rows)

@@ -58,6 +58,7 @@ class PLSSVD(_Paired):
 
 
 class _Deflated(_Paired):
+    _estimator_type = "regressor"
     _params = ("n_components", "scale", "max_iter", "tol", "copy")
 
     def __init__(self, n_components=2, *, scale=True, max_iter=500, tol=1e-6, copy=True):

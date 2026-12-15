@@ -498,6 +498,111 @@ theorem corrected_scatter (xs : List Int) (m : Int) :
   simp only [List.map_map, Function.comp_def, h₁, h₂]
   grind
 
+-- A row-major reduction may assign columns to different workers, but
+-- each column must visit the training rows in order. This applies to
+-- both passes, even for a rounded update that is not associative.
+theorem ordered_column_fold {α σ : Type} {width : Nat}
+    (rows : List (Fin width → α)) (start : Fin width → σ)
+    (step : Fin width → σ → α → σ) (j : Fin width) :
+    (rows.foldl (fun acc row k => step k (acc k) (row k)) start) j =
+      (rows.map (fun row => row j)).foldl (step j) (start j) := by
+  induction rows generalizing start with
+  | nil => rfl
+  | cons row rows ih =>
+    simp only [List.map_cons, List.foldl_cons]
+    exact ih (fun k => step k (start k) (row k))
+
+-- Reuse an accumulator for a group of rows, then carry it into the
+-- next group. The final group need not have the same length.
+theorem ordered_row_groups {α σ : Type} (groups : List (List α))
+    (start : σ) (step : σ → α → σ) :
+    groups.foldl (fun s rows => rows.foldl step s) start =
+      groups.flatten.foldl step start := by
+  induction groups generalizing start with
+  | nil => rfl
+  | cons group groups ih =>
+    simp only [List.foldl_cons, List.flatten_cons, List.foldl_append]
+    exact ih (group.foldl step start)
+
+-- In an MLP epoch the parameters can change between batches. Each pair
+-- contains the row losses at that step and its own regularization cost.
+-- Use common exact units and clear the denominator of each batch mean.
+theorem mlp_epoch_weighting (batches : List (List Int × Int))
+    (mean : List Int × Int → Int)
+    (measured : ∀ b ∈ batches, (b.1.length : Int) * mean b = b.1.sum + b.2) :
+    (batches.map (fun b => (b.1.length : Int) * mean b)).sum =
+      (batches.map Prod.fst).flatten.sum + (batches.map Prod.snd).sum := by
+  induction batches with
+  | nil => simp
+  | cons b bs ih =>
+    have first := measured b (by simp)
+    have rest := ih (fun c hc => measured c (by simp [hc]))
+    simp only [List.map_cons, List.sum_cons, List.flatten_cons, List.sum_append]
+    grind
+
+-- Start just after an improvement. The next k observations all equal
+-- the best loss. At zero tolerance each tie resets the counter.
+theorem mlp_plateau (best tol : Int) (k patience : Nat) :
+    let observe := fun (stale : Nat) (loss : Int) =>
+      if loss > best - tol then stale + 1 else 0
+    patience < (List.replicate k best).foldl observe 0 ↔ 0 < tol ∧ patience < k := by
+  dsimp
+  by_cases h : 0 < tol
+  · have stall : best - tol < best := by omega
+    have count : ∀ start : Nat,
+        (List.replicate k best).foldl
+          (fun n loss => if best - tol < loss then n + 1 else 0) start = start + k := by
+      induction k with
+      | zero => simp
+      | succ k ih =>
+        intro start
+        rw [List.replicate_succ, List.foldl_cons, ih, ite_eq_left stall]
+        omega
+    simp [h, count]
+  · have reset : ¬best - tol < best := by omega
+    simp [h]
+    induction k with
+    | zero => simp
+    | succ k ih => simpa [List.replicate_succ, reset] using ih
+
+-- Composing the shuffles preserves every row, including duplicates.
+-- Resuming with the previous order gives the uninterrupted order.
+theorem mlp_shuffle_resume {α : Type} (rows : List α)
+    (before after : List (List α → List α))
+    (valid : ∀ f ∈ before ++ after, ∀ xs, (f xs).Perm xs) :
+    let apply := fun xs (f : List α → List α) => f xs
+    after.foldl apply (before.foldl apply rows) = (before ++ after).foldl apply rows ∧
+      ((before ++ after).foldl apply rows).Perm rows := by
+  refine ⟨(List.foldl_append ..).symm, ?_⟩
+  generalize before ++ after = steps at *
+  induction steps generalizing rows with
+  | nil => exact List.Perm.refl _
+  | cons f fs ih =>
+    have rest := ih (f rows) (fun g hg => valid g (by simp [hg]))
+    exact rest.trans (valid f (by simp) rows)
+
+-- A sorted class list has exactly one slot for the observed label.
+-- Read its score directly and subtract one unit only at that slot.
+-- Scores may be clipped log probabilities; the delta uses raw p.
+theorem mlp_class_target (left right : List Nat) (label : Nat)
+    (unique : label ∉ left ++ right) (score p : Nat → Int) (unit : Int) :
+    let columns := left ++ label :: right
+    (columns.map (fun j => if j = label then score j else 0)).sum = score label ∧
+      columns.map (fun j => p j - if j = label then unit else 0) =
+        left.map p ++ (p label - unit) :: right.map p := by
+  have skip (xs : List Nat) (absent : label ∉ xs) :
+      (xs.map (fun j => if j = label then score j else 0)).sum = 0 ∧
+        xs.map (fun j => p j - if j = label then unit else 0) = xs.map p := by
+    induction xs with
+    | nil => simp
+    | cons j js ih =>
+      have different : j ≠ label := by grind
+      obtain ⟨s, d⟩ := ih (by grind)
+      simp [different, s, d]
+  obtain ⟨sl, dl⟩ := skip left (by simp_all)
+  obtain ⟨sr, dr⟩ := skip right (by simp_all)
+  simp [List.sum_append, sl, dl, sr, dr]
+
 -- CSR stores only xs. Each of z implicit zeros contributes -m to
 -- the residual sum and m² to the sum of squares. Include them without
 -- materializing the column. Multiplication by n clears the denominator.

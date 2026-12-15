@@ -23,11 +23,13 @@ Usage: cargo xtask <command>
   cover [--write]                   Render the README banner from the staged playbook
   terrain [--write]                 Check or render the initial wireframe SVG
   reliability [--write]             Check or refresh learner evidence dashboard
+  proofs                            Build Lean proofs and check the evidence dashboard
   dataset list                      Show opt-in benchmark datasets and integrity pins
   dataset fetch|verify NAME         Download a dataset or check local files offline
   dataset import NAME ARCHIVE       Verify and cache a local single-file dataset
   reference [TEST]                  Check Rust predictions against pinned scikit-learn
   profile-neighbors                 Time exact distance, selection and voting on digits and MNIST
+  profile-mlp [OPTIONS]               Compare ordered MLP training on cached MNIST or Fashion-MNIST
   profile-scaling [OPTIONS]          Check held-out sensor reconstruction with new or reused storage
   profile-stacking [OPTIONS]         Measure native stacking on the cached YearPredictionMSD split
   streams bench                     Compare short offline sensor and drift trials
@@ -105,6 +107,10 @@ fn main() -> Result<()> {
         ["catalog", "--write"] => catalog::check(true),
         ["terrain"] | ["terrain", "--write"] => terrain::render(args.len() == 2),
         ["reliability"] | ["reliability", "--write"] => reliability::check(args.len() == 2),
+        ["proofs"] => {
+            run(Command::new("lake").arg("build"))?;
+            reliability::check(false)
+        }
         ["lessons"] => playbook::lessons(),
         ["notebooks"] | ["notebooks", "--write"] => {
             // Cache core dependencies before running the offline cell project.
@@ -123,7 +129,7 @@ fn main() -> Result<()> {
                 std::thread::park();
             }
         }
-        ["profile-stacking" | "profile-scaling", ..]
+        ["profile-stacking" | "profile-scaling" | "profile-mlp", ..]
         | ["dataset" | "streams", ..]
         | ["reference"]
         | ["reference", _]

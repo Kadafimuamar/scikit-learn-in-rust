@@ -132,6 +132,23 @@ def test_variance_threshold_reuses_the_training_mask(layout):
         model.inverse_transform(csr_matrix(query))
 
 
+@pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("padded", [False, True])
+def test_dense_variance_uses_logical_order_for_strided_training_rows(order, padded):
+    n = 100_000
+    step = 2 if padded else 1
+    x = np.full((n * step, 3), np.inf, order=order)[::step]
+    x[:, 0] = 0.1
+    x[:, 1] = 1e12 + np.arange(n) % 2
+    x[:, 2] = 2 * (np.arange(n) % 2)
+    for train in (x, x[::-1]):
+        for cutoff in (1e-26, 0.4):
+            expected = ref.VarianceThreshold(cutoff).fit(train)
+            actual = rust.VarianceThreshold(cutoff).fit(train)
+            assert_array_equal(actual.variances_, expected.variances_)
+            assert_array_equal(actual.get_support(), expected.get_support())
+
+
 def test_sparse_variance_canonicalizes_duplicates_on_a_copy():
     # The first row is unsorted and repeats the third column.
     x = csr_matrix(([1., 3., -1., 2.], [2, 0, 2, 0], [0, 3, 4, 4]), shape=(3, 4))

@@ -40,6 +40,37 @@ fn distinguish_mean_roundoff_from_a_nonzero_range_with_underflowed_squares() -> 
 }
 
 #[test]
+fn dense_cutoffs_follow_the_training_layout_across_blocks() -> Result<()> {
+    let rows = 100_000;
+    let x = Matrix::from_shape_fn((rows, 3), |(i, j)| match j {
+        0 => 0.1,
+        1 => 1e12 + (i % 2) as f64,
+        _ => 2. * (i % 2) as f64,
+    });
+    // The same mathematical data has different rounded centers when
+    // summing rows sequentially or reducing a column in a balanced tree.
+    let column_major = x.t().as_standard_layout().into_owned().reversed_axes();
+    assert_eq!(VarianceThreshold(1e-26).fit(&x)?.indices(), [0, 1, 2]);
+    assert_eq!(
+        VarianceThreshold(1e-26).fit(&column_major)?.indices(),
+        [1, 2]
+    );
+    let sequential = VarianceThreshold(0.4).fit(&x)?;
+    let pairwise = VarianceThreshold(0.4).fit(&column_major)?;
+    assert_eq!(sequential.indices(), [1, 2]);
+    assert_eq!(pairwise.indices(), [2]);
+    assert_eq!(pairwise.variances()[1], 0.25);
+    let boundary = sequential.variances()[1];
+    assert_eq!(VarianceThreshold(boundary).fit(&x)?.indices(), [2]);
+    assert_eq!(
+        VarianceThreshold(boundary.next_down()).fit(&x)?.indices(),
+        [1, 2]
+    );
+    assert_eq!(VarianceThreshold(0.).fit(&x)?.indices(), [1, 2]);
+    Ok(())
+}
+
+#[test]
 fn extrema_can_be_in_different_blocks_including_a_short_last_one() -> Result<()> {
     let rows = 2 * (65_536 / 4) + 1;
     let padded = Matrix::from_shape_fn((rows, 8), |(i, j)| match j {

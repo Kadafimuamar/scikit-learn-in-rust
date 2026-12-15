@@ -1,4 +1,6 @@
-"""Support Vector Machines backed by FerroLearn SMO and coordinate descent."""
+"""Support Vector Machines with native and FerroLearn pair solvers."""
+import warnings
+
 import numpy as np
 
 from . import _native
@@ -240,6 +242,7 @@ class NuSVR(_Regressor, _KernelSvm):
 
 class OneClassSVM(_KernelSvm):
     """Unsupervised Outlier Detection with Support Vector Machines."""
+    _estimator_type = "outlier_detector"
     _params = ("kernel", "degree", "gamma", "coef0", "tol", "nu", "shrinking", "max_iter")
 
     def __init__(self, *, kernel="rbf", degree=3, gamma="scale", coef0=0.0, tol=1e-3,
@@ -254,8 +257,25 @@ class OneClassSVM(_KernelSvm):
         model = _native.FerroOneClassSvm(
             x, self.kernel, float(self.nu), _integer(self.degree, "degree", 1),
             g_val, g_mode, float(self.coef0), float(self.tol),
-            self._max_iter(), bool(self.shrinking),
+            _integer(self.max_iter, "max_iter", -1), bool(self.shrinking),
         )
+        status = model.status()
+        if status is not None:
+            iterations, converged = status
+            limited = not converged or iterations == self.max_iter
+            if limited:
+                warnings.warn(f"Solver terminated early (max_iter={self.max_iter})",
+                              RuntimeWarning, stacklevel=2)
+            self.n_iter_, self.fit_status_ = iterations, int(limited)
+        else:
+            self.__dict__.pop("n_iter_", None)
+            self.__dict__.pop("fit_status_", None)
+        self.support_ = model.support()
+        self.support_vectors_ = x[self.support_]
+        self.n_support_ = np.array([len(self.support_)], dtype=np.int32)
+        self.dual_coef_ = model.dual_coef()
+        self.offset_ = np.array([model.offset()])
+        self.intercept_ = -self.offset_
         return self._store(model, x)
 
     def predict(self, X):
@@ -263,3 +283,6 @@ class OneClassSVM(_KernelSvm):
 
     def decision_function(self, X):
         return self._fitted().decision_function(_array(X))
+
+    def score_samples(self, X):
+        return self.decision_function(X) + self.offset_

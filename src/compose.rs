@@ -34,7 +34,9 @@ pub use target::{FittedTargetRegressor, InverseTransform, StandardTargetScaler, 
 /// The transformer implements `FitTransform<Vector, Output = Vector>` and its
 /// fitted value also implements `InverseTransform<Vector>`. It is fitted only on
 /// training targets. One-dimensional finite targets are supported; there is no
-/// automatic inverse-consistency check, default regressor, or multioutput mode.
+/// automatic inverse-consistency check or default regressor. For several
+/// targets, wrap it in [`MultiOutputRegressor`](crate::multioutput::MultiOutputRegressor),
+/// which fits a separate transformer and regressor to each column.
 /// Under `full`, the previous type is `BackendTransformedTargetRegressor`.
 ///
 /// ```

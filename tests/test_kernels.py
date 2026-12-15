@@ -126,6 +126,32 @@ def test_weighted_kernel_ridge_targets(rows, kernel, multi):
         assert_allclose(fit.score(make(x), y), ref.score(x, y), atol=1e-11)
 
 
+@pytest.mark.parametrize("kernel", ["linear", "rbf", "precomputed"])
+def test_kernel_ridge_scalar_weight_and_failed_refit(kernel):
+    x = np.array([[1., 2.], [-1., 4.], [3., -2.]])
+    q = np.array([[.5, 1.], [-2., 0.]])
+    y = np.array([[1., -1.], [2., 7.], [-1., 0.]])
+    if kernel == "precomputed":
+        q, x = q @ x.T, x @ x.T
+    opts = dict(alpha=np.array([.25, 1.5]), kernel=kernel)
+    fit = rust.KernelRidge(**opts)
+    for weight in (0., -0., np.float64(0.), 2, 0.5):
+        ref = KernelRidge(**opts).fit(x, y, sample_weight=weight)
+        for make in (np.asarray, sparse.csr_matrix):
+            fit.fit(make(x), y, sample_weight=weight)
+            assert_allclose(fit.dual_coef_, ref.dual_coef_, atol=1e-12)
+            assert_allclose(fit.predict(make(q)), ref.predict(q), atol=1e-12)
+    # sklearn dispatches Python floats separately from all other weights.
+    expected = fit.predict(q)
+    for w, error in [(0, ValueError), (np.float32(0.), ValueError), ([0., -0., 0.], ValueError),
+                     (np.array(1.), TypeError), (np.ones((3, 1)), ValueError)]:
+        with pytest.raises(error):
+            KernelRidge(**opts).fit(x, y, sample_weight=w)
+        with pytest.raises(error):
+            fit.fit(x, y, sample_weight=w)
+        assert_array_equal(fit.predict(q), expected)
+
+
 def test_singular_kernel_minimum_norm_and_invalid_arguments():
     x = np.array([[1., 2.], [2., 4.], [2., 4.], [0., 1.]])
     y = np.array([2., -3., 5., .75])

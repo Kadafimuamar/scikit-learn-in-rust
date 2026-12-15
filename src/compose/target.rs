@@ -1,7 +1,9 @@
 use super::TransformedTargetRegressor;
 use crate::{
-    Result, Vector,
+    Result, Vector, array_all,
     pipeline::{FitEstimator, FitTransform, Predict, RowCount, Transform},
+    preprocessing::{correct_scatter, standard_divisor},
+    reduction::column_sums,
 };
 
 /// Inverse of a fitted transformation.
@@ -9,7 +11,9 @@ pub trait InverseTransform<X> {
     fn inverse_transform(&self, x: &X) -> Result<X>;
 }
 
-/// Population standardization of a single finite target; constant scale is 1.
+/// Population standardization of one finite target. As for
+/// [`StandardScaler`](crate::preprocessing::StandardScaler), center
+/// numerically constant targets but use a divisor of one.
 #[derive(Clone, Copy, Default)]
 pub struct StandardTargetScaler;
 
@@ -23,17 +27,31 @@ impl FitTransform<Vector> for StandardTargetScaler {
     type Output = Vector;
     type Fitted = TargetScale;
     fn fit(&self, y: &Vector) -> Result<TargetScale> {
-        if y.is_empty() || y.iter().any(|v| !v.is_finite()) {
+        if y.is_empty() {
             return Err("expected nonempty finite targets");
         }
-        let mean = y.sum() / y.len() as f64;
-        let scale = (y.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / y.len() as f64).sqrt();
-        if !mean.is_finite() || !scale.is_finite() {
+        let n = y.len() as f64;
+        let [total] = column_sums(y.view(), |v| [v]);
+        // Nonfinite inputs always spoil the sum. Diagnose them separately
+        // from overflow without a validation pass on the common path.
+        if !total.is_finite() {
+            if !array_all(y.view(), f64::is_finite) {
+                return Err("expected nonempty finite targets");
+            }
+            return Err("target statistics must be finite");
+        }
+        let mean = total / n;
+        let [residual, squares] = column_sums(y.view(), |v| {
+            let d = v - mean;
+            [d, d * d]
+        });
+        let scatter = correct_scatter(squares, residual, n);
+        if !scatter.is_finite() {
             return Err("target statistics must be finite");
         }
         Ok(TargetScale {
             mean,
-            scale: if scale == 0. { 1. } else { scale },
+            scale: standard_divisor(mean, scatter, n),
         })
     }
 }
@@ -49,11 +67,11 @@ impl InverseTransform<Vector> for TargetScale {
     }
 }
 fn map_target(y: &Vector, f: impl Fn(f64) -> f64) -> Result<Vector> {
-    if y.is_empty() || y.iter().any(|v| !v.is_finite()) {
+    if y.is_empty() || !array_all(y.view(), f64::is_finite) {
         return Err("expected nonempty finite targets");
     }
     let out = y.mapv(f);
-    if out.iter().any(|v| !v.is_finite()) {
+    if !array_all(out.view(), f64::is_finite) {
         return Err("transformed targets must be finite");
     }
     Ok(out)
@@ -82,12 +100,12 @@ impl<T, E> TransformedTargetRegressor<T, E> {
         F: Transform<Vector, Output = Vector> + InverseTransform<Vector>,
         E: FitEstimator<X, Vector>,
     {
-        if x.row_count() == 0 || x.row_count() != y.len() || y.iter().any(|v| !v.is_finite()) {
+        if x.row_count() == 0 || x.row_count() != y.len() || !array_all(y.view(), f64::is_finite) {
             return Err("expected one finite target per sample");
         }
         let transformer = self.transformer.fit(y)?;
         let transformed = transformer.transform(y)?;
-        if transformed.len() != y.len() || transformed.iter().any(|v| !v.is_finite()) {
+        if transformed.len() != y.len() || !array_all(transformed.view(), f64::is_finite) {
             return Err("target transform must preserve finite rows");
         }
         let regressor = self.regressor.fit(x, &transformed)?;
@@ -107,11 +125,11 @@ impl<T, E> FittedTargetRegressor<T, E> {
             return Err("expected nonempty rows");
         }
         let y = self.regressor.predict(x)?;
-        if y.len() != x.row_count() || y.iter().any(|v| !v.is_finite()) {
+        if y.len() != x.row_count() || !array_all(y.view(), f64::is_finite) {
             return Err("regressor must predict one finite value per sample");
         }
         let out = self.transformer.inverse_transform(&y)?;
-        if out.len() != y.len() || out.iter().any(|v| !v.is_finite()) {
+        if out.len() != y.len() || !array_all(out.view(), f64::is_finite) {
             return Err("inverse must preserve finite rows");
         }
         Ok(out)

@@ -16,6 +16,7 @@ def _output(model, x, sparse):
 
 
 class _Text(_Transformer):
+    _transformer = False
     _params = ("sparse_output",)
 
     def __init__(self, *, sparse_output=False):
@@ -52,6 +53,7 @@ class TfidfVectorizer(_Text):
 
 class TfidfTransformer(_Transformer):
     """Weight a nonnegative count matrix using training document frequencies."""
+    _sparse_input = True
     _params = ("sparse_output",)
 
     def __init__(self, *, sparse_output=False):

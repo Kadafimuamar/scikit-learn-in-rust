@@ -43,6 +43,10 @@ fn inhibitory_weight_and_extreme_geometry() -> Result<()> {
         cfg.fit_with_sample_weight(&x, &array![2., -1., 3.])?.labels,
         array![-1, -1, 0]
     );
+    assert_eq!(
+        cfg.fit_with_sample_weight(&x, &array![0., 0., 0.]).err(),
+        Some("sample weights must not all be zero")
+    );
     for scale in [1e-200, 1e200] {
         let q = array![[0., 0.], [scale, scale]];
         assert_eq!(

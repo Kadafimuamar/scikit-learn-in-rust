@@ -1,21 +1,21 @@
 import {trees,corrections,mean,rate,mse} from "./forest-data.js";
-import {anchors,ridgeWeights,rings,axes,moons,diffusion} from "./kernel-data.js";
+import {anchors,ridgeWeights,rings,axes,moons,diffusion,sigmoidFits,sigmoidChecks} from "./kernel-data.js";
 import {sensors,probes} from "./imputation-data.js";
 import {checks,locations,posteriors} from "./uncertainty-data.js";
 import {rateChecks,rates} from "./rate-data.js";
 import {sketches} from "./projection-data.js";
-import {sites,lloyd,stream,divisions,modes,exemplars,wardCuts,birchTrees,visitOrder,
+import {sites,lloyd,stream,divisions,modes,exemplars,massFits,wardCuts,birchTrees,visitOrder,
         coreRadius,prefixes,arcSamples,strengths,orbit,partitions} from "./cluster-data.js";
 import {stressMaps,trail,trailLength,paths,localMaps,islands} from "./manifold-data.js";
 import {crossSvd,canonical} from "./paired-data.js";
 import {groupFits,validations} from "./penalty-data.js";
 import {atoms,pursuitFits,angleFits,readings,huberFits,stations,consensusFits} from "./robust-data.js";
 import {planes,deletedFits,marginFits,logitFits,durationFits} from "./validation-data.js";
-import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits} from "./online-data.js";
+import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits,batchChecks,batchFits} from "./online-data.js";
 import {noteFits,pickupFits,topicFits} from "./nonnegative-data.js";
 import {brushMarks,brushFits,thermalFits} from "./sparse-data.js";
 import {parcelFits,rainScale} from "./marginal-data.js";
-import {contourFits,gateCounts,reviews,cityMean,fdrFits} from "./feature-data.js";
+import {contourFits,gateCounts,reviews,cityMean,fdrFits,varianceChecks,varianceFits} from "./feature-data.js";
 
 // Two-feature examples for the model lab. Surface coordinates are in [0,1]².
 const sq = (x,z,[a,b]) => (x-a)**2 + (z-b)**2;
@@ -651,6 +651,23 @@ function dbscan(eps) {
   };
 }
 
+function weightedDbscan(position) {
+  const [core,labels] = massFits[Math.round(4*position)];
+  const probe = (x,z) => {
+    const u = 8*x-1.5, v = 8*z-4;
+    const near = a => (u-a)**2 + v*v <= 1;
+    return 2*near(0) + near(1) - 3*near(position);
+  };
+  const dots = [0,1,position].map(x => [(x+1.5)/8,.5]);
+  const role = i => core.includes(i) ? "core" : labels[i]===-1 ? "noise" : "border";
+  const pins = [[...dots[0],`0: ${role(0).toUpperCase()}`]];
+  if (position>0) pins.push([...dots[2],"WEIGHT −3"]);
+  return {
+    probe,height:(x,z)=>(probe(x,z)+3)/6,dots,pins,pitch:.7,
+    readout:[0,1].map(i=>`At ${i}: sum ${probe(...dots[i])} · ${role(i)}`).join("  /  ")
+  };
+}
+
 function tree(depth) {
   // The eight training targets from the lesson. For this grid the best
   // splits are x = 1/2, then z = 1/2, then x = 1/4 or 3/4.
@@ -771,6 +788,47 @@ function kernelRidge(gamma) {
     height, dots:anchors, pitch:.59,
     pins:[[.55,.65,"TEST"],[.47,.41,"FIT"]].map(([x,z,s])=>[x,z,`${s} ${fmt(height(x,z))}`]),
     readout:`Prediction at (0.55, 0.65): ${height(.55,.65).toFixed(3)} · α = 0.05`
+  };
+}
+
+function batchLoss(rate) {
+  const [residual] = batchFits[Math.round(rate*20)-1];
+  function probe(u,v) {
+    const first=1+4*u, last=1+4*v, mean=(first+3)/2;
+    const start=residual+rate*((1-rate)*mean+last);
+    const next=start+rate*(mean-start);
+    return ((start-first)**2+(start-3)**2+(next-last)**2)/6;
+  }
+  const dots=batchChecks.slice(0,2);
+  return {
+    probe,height:(x,z)=>probe(x,z)/7,pitch:.64,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"5 3 1":"1 3 5"} · ${probe(x,z).toFixed(2)}`]),
+    readout:`Epoch 2 loss · 1, 3, 5: ${probe(0,1).toFixed(3)} · 5, 3, 1: ${probe(1,0).toFixed(3)}`
+  };
+}
+
+function varianceLayout(thousands) {
+  const [center,variance,kept]=varianceFits[thousands/5-1];
+  const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
+  const dots=varianceChecks.slice(0,2);
+  return {
+    probe,height:(x,z)=>probe(x,z)/2,pitch:.67,dots,
+    pins:dots.map(([x,z],i)=>[x,z,`${i?"Q":"P"} ${probe(x,z).toFixed(3)}`]),
+    readout:`A variance ${variance.toFixed(4)} · ${kept?"keep A and B":"keep only B"}`
+  };
+}
+
+function sigmoidStep(setting) {
+  const [d,[a,b],offset]=sigmoidFits[Math.round(10*setting)];
+  function probe(x,z) {
+    const u=3*x-.5, v=3*z-.5;
+    return a*Math.tanh(u)+b*Math.tanh(.5*(u+d*v))-offset;
+  }
+  return {
+    probe,height:(x,z)=>.5+.46*Math.tanh(3*probe(x,z)),pitch:.72,
+    dots:[[2.5/3,.5/3],[.5,(d+.5)/3]],
+    pins:sigmoidChecks.slice(0,2).map(([x,z],i)=>[x,z,`${i?"Q":"P"} ${probe(x,z).toFixed(3)}`]),
+    readout:`Weight on A: ${(100*a).toFixed(1)}% · B: ${(100*b).toFixed(1)}% · positive scores are inside`
   };
 }
 
@@ -1237,5 +1295,29 @@ export const models = [
     title:"Can one sensor change another’s fate?",
     text:"The axes are p-values for sensors S1 and S3, from 0 to 0.05. Height counts how many of five sensors pass the Benjamini–Hochberg rule. At 5%, compare the two marked points. Only S3’s p-value rises, but S1 drops out too. Move the target to 6%. What changes?",
     label:"Target α (%)",range:[0,10,1,5]
+  },
+  {
+    id:"weighted-dbscan",name:"Weighted DBSCAN",build:weightedDbscan,
+    title:"Can a point lose its neighbors’ support?",
+    text:"Height shows the sum of weights within one unit. The flat middle level is zero. Points at 0 and 1 weigh +2 and +1. Slide the −3 point left. At position 2, the point at 1 loses core status but still touches a core point. At 1, the whole cluster disappears.",
+    label:"Position of −3",range:[0,5,.25,5]
+  },
+  {
+    id:"sigmoid-step",name:"One-class sigmoid SVM",build:sigmoidStep,
+    title:"Which test reading moves inside?",
+    text:"The dots are training readings A = (2, 0) and B = (1, d). Each axis runs from −0.5 to 2.5. Raise d from 0 to 2. P and Q stay fixed, but the fitted boundary moves. The halfway height means a score of zero. Watch when A starts to carry some of the weight.",
+    label:"Reading B: d",range:[0,2,.1,1.5]
+  },
+  {
+    id:"variance-layout",name:"Variance threshold",build:varianceLayout,
+    title:"When do two readings stop looking identical?",
+    text:"A alternates between a trillion and a trillion plus one. B alternates between 0 and 2. Height is squared distance to the row-order mean using sensors above a 0.4 variance cutoff. P and Q differ only on A. Add more pairs and watch the trough turn into a bowl as rounding pushes A past the cutoff.",
+    label:"Rows (thousands)",range:[5,100,5,75]
+  },
+  {
+    id:"batch-loss",name:"MLP minibatch loss",build:batchLoss,
+    title:"Does the last reading matter more?",
+    text:"A network learns one number from three readings. The axes vary the first and last readings from 1 to 5. The middle one stays at 3. Height is the second epoch’s loss. The first two readings share an update. The last gets its own. At a learning rate of 1, why do the two marked orders give equal losses?",
+    label:"Learning rate",range:[.05,1,.05,.6]
   }
 ];

@@ -6,6 +6,13 @@ use serde::{Deserialize, Serialize};
 use sklearn_rust::{Axis, Matrix, Vector, array};
 use std::{fs::File, io::Read, path::PathBuf};
 
+/// Nonnegative sensor readings for the one-class sigmoid experiment.
+/// Separate seeds keep the queries fixed as the training set grows.
+pub fn sigmoid_samples(rows: usize, width: usize, seed: u64) -> Matrix {
+    let mut rng = StdRng::seed_from_u64(seed);
+    Matrix::from_shape_fn((rows, width), |_| rng.random::<f64>())
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Case {

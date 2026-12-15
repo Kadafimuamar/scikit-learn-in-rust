@@ -4,6 +4,7 @@ use super::{ElasticNet, MultiTaskFit};
 use crate::{
     Matrix, Result, Vector,
     csr::{CsrMatrix, Features},
+    sample_weight::{self, Rules},
 };
 use ndarray::{ArrayView1, ArrayView2};
 
@@ -39,16 +40,11 @@ fn norm(a: ArrayView1<'_, f64>) -> f64 {
 }
 
 pub(super) fn weights(w: Option<&Vector>, n: usize) -> Result<Vector> {
+    sample_weight::check(w, n, Rules::POSITIVE)?;
     let Some(w) = w else {
         return Ok(Vector::ones(n));
     };
-    if w.len() != n || w.iter().any(|v| !v.is_finite() || *v < 0.) {
-        return Err("expected one finite nonnegative weight per observation");
-    }
     let largest = w.iter().copied().fold(0., f64::max);
-    if largest == 0. {
-        return Err("sample weights must have positive mass");
-    }
     let mut scaled = w / largest;
     scaled *= n as f64 / scaled.sum();
     Ok(scaled)

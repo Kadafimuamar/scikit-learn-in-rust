@@ -430,9 +430,32 @@ fn invalid_kernels_and_inputs_are_rejected() -> Result<()> {
             .is_err()
     );
     assert!(model.fit(&x, &array![1., f64::NAN, 0.]).is_err());
-    // The default kernel is a fixed constant(1) * rbf(1), as in scikit-learn.
-    let fit = GaussianProcessRegressor::default().fit(&array![[0.], [1.]], &array![0., 1.])?;
-    assert_eq!(fit.kernel, (Kernel::constant(1.) * Kernel::rbf(1.)).fixed());
+    Ok(())
+}
+
+#[test]
+fn default_regression_optimizes_both_parameters_unless_disabled() -> Result<()> {
+    let (x, y) = sine();
+    let mut cfg = GaussianProcessRegressor {
+        alpha: 0.025,
+        optimize: false,
+        ..Default::default()
+    };
+    let initial = cfg.fit(&x, &y)?;
+    let unit = Kernel::constant(1.) * Kernel::rbf(1.);
+    assert_eq!(initial.kernel, unit);
+    cfg.optimize = true;
+    let learned = cfg.fit(&x, &y)?;
+    assert!(learned.log_marginal_likelihood > initial.log_marginal_likelihood);
+    assert!(learned.kernel.theta().iter().all(|p| p.abs() > 0.01));
+    cfg.kernel = Some(unit.fixed());
+    let fixed = cfg.fit(&x, &y)?;
+    assert_eq!(fixed.alpha, initial.alpha);
+    assert_eq!(
+        fixed.log_marginal_likelihood,
+        initial.log_marginal_likelihood
+    );
+    assert!(fixed.kernel.theta().is_empty());
     Ok(())
 }
 

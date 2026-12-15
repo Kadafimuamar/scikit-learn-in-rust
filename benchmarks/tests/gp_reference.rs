@@ -245,3 +245,54 @@ fn optimized_rbf_regression() -> PyResult<()> {
         Ok(())
     })
 }
+
+#[test]
+#[ignore]
+fn implicit_kernel_matches_explicit_optimizer_choice() -> PyResult<()> {
+    // In scikit-learn 1.10 the regression default is C() * RBF(), with
+    // both parameters free. Classification still uses a fixed unit RBF.
+    let (x, q) = features();
+    let y = array![4.1, 4.7, 4.3, 5.8, 6.2, 5.1, 3.8, 3.4, 4.2];
+    Python::initialize();
+    Python::attach(|py| {
+        let cls = py
+            .import("sklearn.gaussian_process")?
+            .getattr("GaussianProcessRegressor")?;
+        for optimize in [true, false] {
+            let model = GaussianProcessRegressor {
+                alpha: 0.025,
+                optimize,
+                ..Default::default()
+            };
+            let fit = model.fit(&x, &y).unwrap();
+            let options = PyDict::new(py);
+            options.set_item("alpha", model.alpha)?;
+            if !optimize {
+                options.set_item("optimizer", py.None())?;
+            }
+            let reference = cls.call((), Some(&options))?;
+            reference.call_method1(
+                "fit",
+                (x.clone().into_pyarray(py), y.clone().into_pyarray(py)),
+            )?;
+            let expected: PyReadonlyArray1<'_, f64> =
+                reference.getattr("kernel_")?.getattr("theta")?.extract()?;
+            let theta = Vector::from(fit.kernel.theta());
+            assert_eq!(
+                theta.len(),
+                2,
+                "optimized={optimize}, reference theta {:?}",
+                expected.as_array()
+            );
+            let tol = if optimize { 1e-5 } else { 1e-11 };
+            close(theta.view(), expected.as_array(), tol);
+            let (mean, std) = fit.predict_std(&q).unwrap();
+            let (m, s): (PyReadonlyArray1<'_, f64>, PyReadonlyArray1<'_, f64>) = reference
+                .call_method1("predict", (q.clone().into_pyarray(py), true))?
+                .extract()?;
+            close(mean.view(), m.as_array(), tol);
+            close(std.view(), s.as_array(), tol);
+        }
+        Ok(())
+    })
+}

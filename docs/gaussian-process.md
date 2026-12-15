@@ -31,6 +31,18 @@ With fixed unit amplitude and length scale, the radial basis function
 `1 − k² n / (1 + n)`. At distance two, even infinitely many readings
 at the center leave the standard deviation above 0.99.
 
+## When does the kernel change?
+
+The example fixes the kernel with `optimize: false` in Rust or
+`optimizer=None` in Python. In scikit-learn 1.10 and in Rust, omitting
+the regression kernel starts at `ConstantKernel(1) * RBF(1)` with two
+free parameters. The default fit learns both from the data. On the
+[nine-row example](../benchmarks/tests/gp_reference.rs) with `alpha=0.025`,
+the fitted log parameters are approximately `(2.874, 0.746)`. Disabling
+optimization leaves them at `(0, 0)` and saves the cost of the search.
+An explicitly fixed kernel has no free parameters at all.
+The classifier still uses a fixed kernel by default.
+
 ## One training factor, several questions
 
 For the general case, let `K` be the training covariance including the

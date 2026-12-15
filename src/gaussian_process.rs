@@ -45,6 +45,13 @@ pub enum Kernel {
     Product(Box<Kernel>, Box<Kernel>),
 }
 
+impl Default for Kernel {
+    /// Unit amplitude and length scale, both with adjustable bounds.
+    fn default() -> Self {
+        Self::constant(1.) * Self::rbf(1.)
+    }
+}
+
 impl Add for Kernel {
     type Output = Kernel;
     fn add(self, other: Kernel) -> Kernel {
@@ -347,7 +354,8 @@ impl Kernel {
 
 #[derive(Clone, Debug)]
 pub struct GaussianProcessRegressor {
-    /// `None` uses a fixed `constant(1) * rbf(1)`, as in scikit-learn.
+    /// `None` starts at `constant(1) * rbf(1)`. As in scikit-learn 1.10,
+    /// both parameters are fitted unless `optimize` is false.
     pub kernel: Option<Kernel>,
     /// Added to the training diagonal (noise variance and jitter).
     pub alpha: f64,
@@ -421,10 +429,7 @@ impl GaussianProcessRegressor {
             None if self.alpha.is_finite() && self.alpha >= 0. => Vector::from_elem(n, self.alpha),
             None => return Err("alpha must be finite and nonnegative"),
         };
-        let kernel = self
-            .kernel
-            .clone()
-            .unwrap_or_else(|| (Kernel::constant(1.) * Kernel::rbf(1.)).fixed());
+        let kernel = self.kernel.clone().unwrap_or_default();
         kernel.validate(x.ncols())?;
         let (y_mean, y_std) = if self.normalize_y {
             let mean = y.mean_axis(Axis(0)).unwrap();

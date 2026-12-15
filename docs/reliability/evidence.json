@@ -2599,6 +2599,16 @@
           "options": "Fixed ARD with amplitude and white noise, per-row alpha, three normalized targets including a constant. Check dual weights, 257 posterior means and standard deviations per target (absolute tolerance 1e-10), likelihood (1e-9) and gradient (1e-8).",
           "command": "cargo xtask reference gp_reference",
           "report": "docs/reliability/runs/gp-reference-2026-12-16.txt"
+        },
+        {
+          "test": "implicit_kernel_matches_explicit_optimizer_choice",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 9,
+          "options": "Implicit regression kernel, alpha 0.025. Compare two log parameters, means and standard deviations on five held-out rows with default optimization (1e-5) and disabled optimization (1e-11).",
+          "command": "cargo xtask reference gp_reference",
+          "report": "docs/reliability/runs/gp-default-2026-12-16.txt"
         }
       ],
       "benchmarks": []

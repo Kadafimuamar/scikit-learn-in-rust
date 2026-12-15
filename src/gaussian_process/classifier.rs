@@ -92,10 +92,7 @@ impl GaussianProcessClassifier {
         if self.max_iter_predict == 0 || !(self.tol.is_finite() && self.tol > 0.) {
             return Err("expected positive max_iter_predict and finite positive tol");
         }
-        let kernel = self
-            .kernel
-            .clone()
-            .unwrap_or_else(|| Kernel::constant(1.) * Kernel::rbf(1.));
+        let kernel = self.kernel.clone().unwrap_or_default();
         kernel.validate(x.ncols())?;
         let kernel = kernel.fixed();
         let (gram, _) = kernel.gram(x, false);

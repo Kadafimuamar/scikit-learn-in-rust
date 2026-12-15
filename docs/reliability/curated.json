@@ -1224,6 +1224,16 @@
           "status": "passed",
           "test": "shared_factor_multi_target_posterior",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference gp_reference",
+          "date": "2026-12-16",
+          "options": "Implicit regression kernel, alpha 0.025. Compare two log parameters, means and standard deviations on five held-out rows with default optimization (1e-5) and disabled optimization (1e-11).",
+          "report": "docs/reliability/runs/gp-default-2026-12-16.txt",
+          "samples": 9,
+          "status": "passed",
+          "test": "implicit_kernel_matches_explicit_optimizer_choice",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
     },

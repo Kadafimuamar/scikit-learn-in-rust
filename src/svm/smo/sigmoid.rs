@@ -1,6 +1,6 @@
-//! The one-class sigmoid dual can have negative pair curvature. Select
-//! the second coordinate by predicted decrease, as in LIBSVM. Rejecting a
-//! nonpositive curvature and retrying the same pair can stall forever.
+//! The sigmoid dual of OneClassSVM can have negative pair curvature.
+//! Select the second coordinate by predicted decrease, as in LIBSVM.
+//! Rejecting nonpositive curvature and retrying the same pair can stall forever.
 use super::{KernelOptions, Result, Rows, Solution, SolverStatus, Variable, coefficients};
 
 // Match LIBSVM's training precision, including when streaming. Diagonal
@@ -13,6 +13,11 @@ fn initial_scores(rows: &mut Rows<'_, f32>, vars: &[Variable], diagonal: &[f64])
     // fill() puts all the initial mass on a prefix of the positive caps.
     let active = vars.partition_point(|v| v.u > 0.);
     let mut scores = vec![0.; vars.len()];
+    if active > rows.capacity && rows.capacity > 0 {
+        // Bound-to-bound moves often touch each row just once. Keep the
+        // cache for coordinates selected again by the pair solver.
+        rows.defer = vec![true; vars.len()];
+    }
     for (i, v) in vars[..active].iter().enumerate() {
         if active <= rows.capacity {
             // Warm the cache when all these rows can be reused.

@@ -53,6 +53,9 @@ struct Rows<'a, T> {
     kernel: Kernel,
     capacity: usize,
     cache: VecDeque<(usize, Vec<T>)>,
+    // An empty list admits rows immediately. Otherwise stream the first
+    // visit so a scan of one-use rows does not evict reused rows.
+    defer: Vec<bool>,
 }
 
 impl Rows<'_, f64> {
@@ -69,6 +72,7 @@ impl<'a, T: Copy + Default> Rows<'a, T> {
             kernel,
             capacity: bytes / size_of::<T>() / ids.len(),
             cache: VecDeque::new(),
+            defer: Vec::new(),
         }
     }
 
@@ -77,7 +81,7 @@ impl<'a, T: Copy + Default> Rows<'a, T> {
     }
 
     fn visit(&mut self, i: usize, pack: impl Fn(f64) -> T, mut apply: impl FnMut(usize, T)) {
-        if self.capacity == 0 {
+        if self.capacity == 0 || self.defer.get_mut(i).is_some_and(std::mem::take) {
             for j in 0..self.ids.len() {
                 apply(j, pack(self.entry(i, j)));
             }

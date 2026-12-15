@@ -490,6 +490,18 @@ theorem fold_gap_invariance {α β γ : Type} (train test : List Nat)
     exact fun i hi => same i (List.mem_append_right _ hi)
   rw [tr, te]
 
+-- One pair of scores per fold, in exact common units. Both candidates
+-- have the same denominator, so the sign of this margin decides the winner.
+-- This is an arithmetic specification, not a statement about f64 rounding.
+theorem fold_order_margin (before after : List (Int × Int)) (h : before.Perm after) :
+    (before.map Prod.fst).sum - (before.map Prod.snd).sum =
+    (after.map Prod.fst).sum - (after.map Prod.snd).sum := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp only [List.map_cons, List.sum_cons]; omega
+  | swap => simp only [List.map_cons, List.sum_cons]; omega
+  | trans _ _ left right => exact left.trans right
+
 -- The current training array is prefix ++ b ++ suffix, with a held out.
 -- Swapping the equal-sized blocks restores a and holds out exactly b.
 theorem fold_exchange {α : Type} (front a b back : List α)

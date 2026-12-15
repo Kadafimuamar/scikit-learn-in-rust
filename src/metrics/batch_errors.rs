@@ -1,7 +1,7 @@
 //! Constant-space reductions for unweighted regression vectors. Rescaling
 //! protects the exponent range; both passes still round in `f64`, so very
 //! small terms in a mixed-scale batch can be lost.
-use crate::{Result, Vector};
+use crate::{Result, Vector, reduction::roundoff};
 
 mod ceiling;
 
@@ -10,15 +10,6 @@ pub(super) enum Loss {
     Mae,
     Mse,
     Rmse,
-}
-
-// Neumaier's correction for a rounded sum (also used for x + (-y)).
-fn roundoff(a: f64, b: f64, sum: f64) -> f64 {
-    if a.abs() >= b.abs() {
-        (a - sum) + b
-    } else {
-        (b - sum) + a
-    }
 }
 
 impl Loss {

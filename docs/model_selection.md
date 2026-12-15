@@ -29,6 +29,18 @@ Exact ties select the first candidate. Search returns all per-fold scores and
 refits the winning configuration on the entire supplied dataset. It propagates
 the first fit, prediction or scoring error rather than substituting a score.
 
+**Can a fold disappear in the average?** Consider two candidates with
+scores `[10¹⁶, 1, −10¹⁶]` and `[0.4, 0.4, 0.4]`. The first mean is
+`1/3`, so the second candidate wins when maximizing. Dividing each
+score by three before adding can give the first candidate `0.5`:
+the small middle term rounds to one full step between large numbers.
+The native search and cutoff tuner keep the rounding residuals and
+divide after adding. If the sum overflows, they retry in smaller
+power-of-two units. The original fold scores stay in caller order.
+[Lean checks the exact margin under permutations](../proofs/Baselines.lean);
+[Rust exercises all six orders](../tests/grid_search.rs). Compensation
+reduces rounding error but cannot guarantee exact sums for every input.
+
 Stratification uses seeded MT19937 and the crate's class allocation. Group folds
 shuffle equal-sized groups with the seed and greedily balance sample counts;
 groups never cross a fold. Time splits require finite strictly increasing

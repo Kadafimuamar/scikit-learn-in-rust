@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::{Array1, Array2, Axis, Labels, Result, compose::MixedData, mt19937::Mt19937};
+use crate::{
+    Array1, Array2, Axis, Labels, Result, compose::MixedData, mt19937::Mt19937, reduction::roundoff,
+};
 
 mod classification;
 mod randomized;
@@ -177,6 +179,67 @@ pub struct CandidateResult {
     pub mean_score: f64,
 }
 
+impl CandidateResult {
+    fn new(folds: usize) -> Self {
+        Self {
+            fold_scores: Vec::with_capacity(folds),
+            mean_score: 0.,
+        }
+    }
+
+    fn record(&mut self, value: f64) -> Result<()> {
+        if !value.is_finite() {
+            return Err("scorer must return a finite value");
+        }
+        self.fold_scores.push(value);
+        Ok(())
+    }
+}
+
+// Dividing each score first can lose a small fold twice: once to rounding
+// the division, then to cancellation. Keep low parts through the final divide.
+fn fold_mean(scores: &[f64]) -> f64 {
+    let n = scores.len() as f64;
+    let reduce = |scale: f64| {
+        let (mut sum, mut tail) = (0., 0.);
+        for &score in scores {
+            let term = score * scale;
+            let next = sum + term;
+            tail += roundoff(sum, term, next);
+            sum = next;
+        }
+        let total = sum + tail;
+        let low = roundoff(sum, tail, total);
+        let mean = total / n;
+        (mean + ((-mean).mul_add(n, total) + low) / n) / scale
+    };
+    let mean = reduce(1.);
+    if mean.is_finite() {
+        return mean;
+    }
+    // A finite mean need not have a representable sum. Only on overflow,
+    // retry in power-of-two units with enough headroom for every partial sum.
+    reduce(0.5 / scores.len().next_power_of_two() as f64)
+}
+
+fn best_candidate(candidates: &mut [CandidateResult], direction: Direction) -> Result<usize> {
+    let mut best = 0;
+    for i in 0..candidates.len() {
+        let mean = fold_mean(&candidates[i].fold_scores);
+        if !mean.is_finite() {
+            return Err("mean score must be finite");
+        }
+        candidates[i].mean_score = mean;
+        if match direction {
+            Direction::Minimize => mean < candidates[best].mean_score,
+            Direction::Maximize => mean > candidates[best].mean_score,
+        } {
+            best = i;
+        }
+    }
+    Ok(best)
+}
+
 /// The first candidate wins exact ties. `best_estimator` is refitted on all rows.
 pub struct GridSearchResult<F> {
     pub candidates: Vec<CandidateResult>,
@@ -249,43 +312,20 @@ impl<P> GridSearchCV<P> {
         }
         validate_splits(x.nrows(), &self.splits)?;
         let mut results = Vec::with_capacity(self.candidates.len());
-        let mut best_index = 0;
-        for (index, candidate) in self.candidates.iter().enumerate() {
-            let mut fold_scores = Vec::with_capacity(self.splits.len());
+        for candidate in &self.candidates {
+            let mut result = CandidateResult::new(self.splits.len());
             for split in &self.splits {
                 let train_x = x.select_rows(&split.train)?;
                 let train_y = y.select_rows(&split.train)?;
                 let model = fit(candidate, &train_x, &train_y)?;
                 let test_x = x.select_rows(&split.test)?;
                 let test_y = y.select_rows(&split.test)?;
-                let value = score(&test_y, &predict(&model, &test_x)?)?;
-                if !value.is_finite() {
-                    return Err("scorer must return a finite value");
-                }
-                fold_scores.push(value);
+                let prediction = predict(&model, &test_x)?;
+                result.record(score(&test_y, &prediction)?)?;
             }
-            // Dividing before summing avoids overflow for many large finite scores.
-            let mean_score: f64 = fold_scores
-                .iter()
-                .map(|v| v / fold_scores.len() as f64)
-                .sum();
-            if !mean_score.is_finite() {
-                return Err("mean score must be finite");
-            }
-            if index > 0 {
-                let best: &CandidateResult = &results[best_index];
-                if match self.direction {
-                    Direction::Minimize => mean_score < best.mean_score,
-                    Direction::Maximize => mean_score > best.mean_score,
-                } {
-                    best_index = index;
-                }
-            }
-            results.push(CandidateResult {
-                fold_scores,
-                mean_score,
-            });
+            results.push(result);
         }
+        let best_index = best_candidate(&mut results, self.direction)?;
         let best_estimator = fit(&self.candidates[best_index], x, y)?;
         Ok(GridSearchResult {
             candidates: results,

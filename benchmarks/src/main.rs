@@ -11,6 +11,7 @@ use std::{
 
 mod cache;
 mod native;
+mod profile_scaling;
 mod quality;
 mod real;
 mod report;
@@ -220,6 +221,12 @@ fn main() -> Result<()> {
     }
     if env::args().nth(1).as_deref() == Some("profile-stacking") {
         return real::profile_stacking::run();
+    }
+    if env::args().nth(1).as_deref() == Some("profile-scaling") {
+        return profile_scaling::run();
+    }
+    if env::args().nth(1).as_deref() == Some("__scaling") {
+        return profile_scaling::worker();
     }
     if env::args().nth(1).as_deref() == Some("__stacking") {
         return real::profile_stacking::worker();

@@ -101,10 +101,11 @@ pub fn measure<T>(rows: usize, repeats: usize, run: impl Fn() -> Result<T>) -> R
 
 /// Each pass returns the time in estimator calls only. The warm-up samples
 /// RSS across the whole pass, including input buffers and any retained state.
+/// A caller reusing a mutable buffer must restore its contents before timing.
 pub fn measure_passes<T>(
     rows: usize,
     repeats: usize,
-    pass: impl Fn(bool) -> Result<(Duration, T)>,
+    mut pass: impl FnMut(bool) -> Result<(Duration, T)>,
 ) -> Result<(Phase, T)> {
     ensure!(repeats > 0, "need at least one trial");
     let (_, baseline, peak) = profile(|| pass(false))?;

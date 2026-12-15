@@ -5,7 +5,7 @@
 use numpy::ToPyArray;
 use pyo3::{prelude::*, types::PyDict};
 use sklearn_rust::{
-    Labels, Matrix, Vector, array,
+    Axis, Labels, Matrix, Vector, array,
     ensemble::{StackingClassifier, StackingRegressor, SyncTrainer, Trainer},
     linear_model::{Ridge, RidgeClassifier},
 };
@@ -37,16 +37,6 @@ fn features() -> (Matrix, Matrix) {
     (x, q)
 }
 
-// Spell out the indices independently of the Rust slicing code. Passing a
-// number to sklearn would pick its own (different) default splitting rule.
-fn splits() -> Vec<(Vec<usize>, Vec<usize>)> {
-    vec![
-        (vec![1, 2, 4, 5, 7, 8, 10], vec![0, 3, 6, 9]),
-        (vec![0, 2, 3, 5, 6, 8, 9], vec![1, 4, 7, 10]),
-        (vec![0, 1, 3, 4, 6, 7, 9, 10], vec![2, 5, 8]),
-    ]
-}
-
 fn reference<'py>(
     py: Python<'py>,
     x: &Matrix,
@@ -62,7 +52,8 @@ fn reference<'py>(
         ("heavy", ridge.call1((50.,))?),
     ];
     let opts = PyDict::new(py);
-    opts.set_item("cv", splits())?;
+    // Let sklearn choose KFold or StratifiedKFold and the actual row indices.
+    opts.set_item("cv", 3)?;
     let x = x.to_pyarray(py);
     let mut target = y.clone();
     let mut final_estimator = ridge.call0()?;
@@ -162,6 +153,10 @@ fn regression_fold_features_refits_and_predictions() -> PyResult<()> {
 fn classification_hard_vote_blocks_refits_and_predictions() -> PyResult<()> {
     let (x, q) = features();
     let y: Labels = array![7, 7, 7, 7, 12, 12, 12, 12, 40, 40, 40];
+    // First appearance order differs from sorted class order.
+    let order = [8, 0, 4, 2, 1, 9, 7, 10, 6, 3, 5];
+    let x = x.select(Axis(0), &order);
+    let y = y.select(Axis(0), &order);
     let base = [0.2, 50.].map(|alpha| -> SyncTrainer<usize> {
         Box::new(move |x, y| {
             let fit = RidgeClassifier::new(alpha).fit(x, y)?;

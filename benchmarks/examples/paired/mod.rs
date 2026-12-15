@@ -3,13 +3,14 @@
 use anyhow::{Result, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+pub use sklearn_bench::builds::hex;
+use sklearn_bench::builds::{Builds, hashes};
 use std::{
     env,
-    fs::{self, File},
+    fs::File,
     io::{self, Write},
     num::NonZeroUsize,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Stdio},
 };
 
@@ -24,15 +25,8 @@ pub struct Options {
     /// Reverse worker order every round.
     #[arg(long, default_value = "2")]
     rounds: NonZeroUsize,
-    /// Optional earlier build of this example to run alongside this one.
-    #[arg(long)]
-    baseline: Option<PathBuf>,
-    /// Copy this build to a new file for a future --baseline, then exit.
-    #[arg(long, conflicts_with_all = ["baseline", "output"])]
-    save_worker: Option<PathBuf>,
-    /// Save all measurements to a new JSON file.
-    #[arg(long)]
-    output: Option<PathBuf>,
+    #[command(flatten)]
+    builds: Builds,
 }
 
 pub fn worker<J: DeserializeOwned, T: Serialize>(run: fn(J) -> Result<T>) -> Result<bool> {
@@ -61,24 +55,6 @@ fn trial<T: DeserializeOwned>(
     Ok(serde_json::from_slice(&out.stdout)?)
 }
 
-pub fn hex(digest: Sha256) -> String {
-    digest
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-fn hashes(builds: &[(&str, PathBuf)]) -> Result<Vec<Value>> {
-    builds
-        .iter()
-        .map(|(build, path)| {
-            let sha = hex(Sha256::new().chain_update(fs::read(path)?));
-            Ok(json!({"build": build, "sha256": sha}))
-        })
-        .collect()
-}
-
 impl Options {
     pub fn run<J: Serialize, T: Serialize + DeserializeOwned>(
         &self,
@@ -86,25 +62,9 @@ impl Options {
         mut report: Value,
         mut check: impl FnMut(&str, usize, &J, &T) -> Result<()>,
     ) -> Result<()> {
-        if let Some(path) = &self.save_worker {
-            let mut src = File::open(env::current_exe()?)?;
-            let mut dst = File::create_new(path)?;
-            io::copy(&mut src, &mut dst)?;
-            dst.set_permissions(src.metadata()?.permissions())?;
+        let Some(builds) = self.builds.prepare()? else {
             return Ok(());
-        }
-        if let Some(path) = &self.output {
-            ensure!(
-                !path.try_exists()?,
-                "choose a new report file: {}",
-                path.display()
-            );
-        }
-        let mut builds = Vec::new();
-        if let Some(path) = &self.baseline {
-            builds.push(("baseline", path.canonicalize()?));
-        }
-        builds.push(("current", env::current_exe()?));
+        };
         let before = hashes(&builds)?;
         let mut runs = Vec::new();
         let mut cases: Vec<_> = jobs.iter().collect();
@@ -124,7 +84,7 @@ impl Options {
             before == hashes(&builds)?,
             "a worker executable changed during the run"
         );
-        if let Some(path) = &self.output {
+        if let Some(path) = &self.builds.output {
             report["builds"] = json!(before);
             report["threads"] = json!(self.threads);
             report["runs"] = Value::Array(runs);

@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub mod builds;
 pub mod criteo;
 mod data;
 pub mod online;

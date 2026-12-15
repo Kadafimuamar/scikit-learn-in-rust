@@ -44,13 +44,66 @@ def test_import_does_not_load_sklearn():
     assert out.stdout.strip() == "False"
 
 
+# Capabilities scikit-learn declares that this port does not have yet: these
+# classes reject sparse input or NaN, TSNE embeds sparse input differently from
+# the same dense input, and the voting ensembles have no `transform`.
+PORT_GAPS = {
+    "sparse": frozenset("""
+        AdaBoostClassifier AdaBoostRegressor BaggingClassifier BaggingRegressor BernoulliRBM Binarizer
+        CalibratedClassifierCV ClassifierChain ColumnTransformer DBSCAN DecisionTreeClassifier
+        DecisionTreeRegressor DummyClassifier DummyRegressor ExtraTreeClassifier ExtraTreeRegressor
+        ExtraTreesClassifier ExtraTreesRegressor GradientBoostingClassifier GradientBoostingRegressor
+        GridSearchCV IsolationForest KNeighborsClassifier KNeighborsRegressor KNeighborsTransformer LinearSVC
+        LinearSVR LocalOutlierFactor MaxAbsScaler MissingIndicator MLPClassifier MLPRegressor
+        MultiOutputClassifier MultiOutputRegressor NearestCentroid NearestNeighbors Normalizer NuSVC NuSVR
+        OneClassSVM OneVsOneClassifier OneVsRestClassifier OutputCodeClassifier PCA RadiusNeighborsClassifier
+        RadiusNeighborsRegressor RadiusNeighborsTransformer RandomForestClassifier RandomForestRegressor
+        RandomizedSearchCV RandomTreesEmbedding RegressorChain RFE RFECV SelectFromModel
+        SequentialFeatureSelector SimpleImputer StackingClassifier StackingRegressor SVC SVR
+        TransformedTargetRegressor TSNE TunedThresholdClassifierCV VarianceThreshold VotingClassifier
+        VotingRegressor
+    """.split()),
+    "allow_nan": frozenset(
+        "IsolationForest MaxAbsScaler MinMaxScaler RobustScaler StandardScaler VarianceThreshold".split()),
+    "transformer": frozenset({"VotingClassifier", "VotingRegressor"}),
+}
+
+
+def _capabilities(estimator):
+    tags = get_tags(estimator)
+    return {
+        "estimator_type": tags.estimator_type,
+        "target_required": tags.target_tags.required,
+        "transformer": tags.transformer_tags is not None,
+        "classifier": tags.classifier_tags is not None,
+        "regressor": tags.regressor_tags is not None,
+        "sparse": tags.input_tags.sparse,
+        "allow_nan": tags.input_tags.allow_nan,
+    }
+
+
 @pytest.mark.parametrize("name", sorted(n for n in rust.__all__ if n in REFERENCE))
-def test_estimator_type_matches_reference(name):
+def test_tags_match_reference(name):
     # Two inner estimators so that meta-estimators must delegate, not hard-code, their type.
     for inner in ("LogisticRegression", "Ridge"):
-        ours = _build(getattr(rust, name), getattr(rust, inner), rust.StandardScaler)
-        ref = _build(REFERENCE[name], getattr(linear_model, inner), preprocessing.StandardScaler)
-        assert get_tags(ours).estimator_type == get_tags(ref).estimator_type, inner
+        ours = _capabilities(_build(getattr(rust, name), getattr(rust, inner), rust.StandardScaler))
+        expected = _capabilities(_build(REFERENCE[name], getattr(linear_model, inner), preprocessing.StandardScaler))
+        for field, names in PORT_GAPS.items():
+            if name in names:
+                assert expected[field], f"scikit-learn no longer declares {field} for {name}"
+                expected[field] = False
+        assert ours == expected, inner
+
+
+@pytest.mark.parametrize("wrap", [
+    lambda inner: rust.Pipeline([("model", inner)]),
+    lambda inner: rust.FrozenEstimator(inner),
+    lambda inner: rust.SelfTrainingClassifier(inner),
+    lambda inner: rust.FixedThresholdClassifier(inner),
+], ids=["Pipeline", "FrozenEstimator", "SelfTrainingClassifier", "FixedThresholdClassifier"])
+def test_meta_estimators_report_inner_sparse_support(wrap):
+    assert get_tags(wrap(rust.LogisticRegression())).input_tags.sparse
+    assert not get_tags(wrap(rust.DecisionTreeClassifier())).input_tags.sparse
 
 
 def test_cross_val_score_stratifies_classifiers():

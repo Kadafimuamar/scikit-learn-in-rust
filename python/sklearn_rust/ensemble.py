@@ -8,6 +8,7 @@ from .tree import _TreeClassification, _TreeRegression, _TreeSettings
 
 
 class _Forest(_TreeSettings):
+    _allow_nan = True
     _factory = _native.Grove
     _params = ("n_estimators", "bootstrap", "oob_score", "max_samples") + tuple(
         p for p in _TreeSettings._params if p != "splitter"
@@ -186,7 +187,7 @@ def _kfold_indices(n, n_splits):
     return splits
 
 
-class _Stacking(_Estimator):
+class _Stacking(_Transformer):
     _params = ("estimators", "final_estimator", "cv")
 
     def __init__(self, estimators, final_estimator=None, *, cv=5):
@@ -268,6 +269,7 @@ class StackingClassifier(_Stacking, _Classifier):
 
 class HistGradientBoostingClassifier(_Classifier, _Estimator):
     """Histogram-based Gradient Boosting Classification Tree."""
+    _allow_nan = True
     _params = ("learning_rate", "max_iter", "max_leaf_nodes", "max_depth",
                "min_samples_leaf", "l2_regularization", "max_bins", "random_state")
 
@@ -296,6 +298,7 @@ class HistGradientBoostingClassifier(_Classifier, _Estimator):
 
 class HistGradientBoostingRegressor(_Regressor, _Estimator):
     """Histogram-based Gradient Boosting Regression Tree."""
+    _allow_nan = True
     _params = ("learning_rate", "max_iter", "max_leaf_nodes", "max_depth",
                "min_samples_leaf", "l2_regularization", "max_bins", "random_state")
 
@@ -351,6 +354,7 @@ class IsolationForest(_Estimator):
 
 class RandomTreesEmbedding(_Transformer):
     """An ensemble of totally random trees."""
+    _allow_nan = True
     _params = ("n_estimators", "max_depth", "min_samples_split", "random_state")
 
     def __init__(self, n_estimators=100, *, max_depth=5, min_samples_split=2, random_state=None):

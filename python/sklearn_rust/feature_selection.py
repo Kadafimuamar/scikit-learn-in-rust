@@ -30,6 +30,8 @@ def _matrix(X):
 
 class GenericUnivariateSelect(_Transformer):
     """Rank or test columns once, then reuse the learned mask on held-out rows."""
+    _sparse_input = True
+    _requires_y = True
     _params = ("score_func", "mode", "param")
     _parameter = "param"
 
@@ -87,6 +89,7 @@ class GenericUnivariateSelect(_Transformer):
 
 
 class SelectKBest(GenericUnivariateSelect):
+    _requires_y = False
     _params = ("score_func", "k")
     _parameter, mode = "k", "k_best"
 
@@ -95,6 +98,7 @@ class SelectKBest(GenericUnivariateSelect):
 
 
 class SelectPercentile(GenericUnivariateSelect):
+    _requires_y = False
     _params = ("score_func", "percentile")
     _parameter = mode = "percentile"
 
@@ -140,6 +144,7 @@ class _MaskSelector(_Transformer):
 class RFE(_MaskSelector):
     """Feature ranking with recursive feature elimination."""
     _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
+    _requires_y = True
     _params = ("estimator", "n_features_to_select", "step")
 
     def __init__(self, estimator, *, n_features_to_select=None, step=1):
@@ -175,6 +180,7 @@ class RFE(_MaskSelector):
 class RFECV(_MaskSelector):
     """Recursive feature elimination with cross-validation."""
     _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
+    _requires_y = True
     _params = ("estimator", "step", "min_features_to_select", "cv")
 
     def __init__(self, estimator, *, step=1, min_features_to_select=1, cv=5):

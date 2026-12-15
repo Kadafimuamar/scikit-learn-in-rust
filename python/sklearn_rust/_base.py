@@ -85,9 +85,22 @@ def _estimator_type_of(estimator: Any) -> str | None:
     return estimator.__sklearn_tags__().estimator_type
 
 
+def _tags_of(estimator: Any) -> Tags:
+    from sklearn.utils import get_tags  # type: ignore[import-untyped]
+    return get_tags(estimator)
+
+
 class _Estimator:
     # Read by `__sklearn_tags__` and, before scikit-learn 1.6, by `is_classifier`.
     _estimator_type: str | None = None
+    # `None` takes scikit-learn's mixin defaults: classifiers and regressors
+    # require a target, and estimators with `fit_transform` are transformers.
+    _requires_y: bool | None = None
+    _transformer: bool | None = None
+    # Declared only where checked: sparse input must give the dense result, and
+    # NaN must be accepted as missing data rather than rejected or propagated.
+    _sparse_input: bool = False
+    _allow_nan: bool = False
     _params: tuple[str, ...] = ()
 
     if TYPE_CHECKING:
@@ -102,13 +115,22 @@ class _Estimator:
             ClassifierTags, RegressorTags, Tags, TargetTags, TransformerTags,
         )
         kind = self._estimator_type
-        return Tags(
+        required = self._requires_y
+        if required is None:
+            required = isinstance(self, (_Classifier, _Regressor))
+        transformer = self._transformer
+        if transformer is None:
+            transformer = hasattr(self, "fit_transform")
+        tags = Tags(
             estimator_type=kind,
-            target_tags=TargetTags(required=isinstance(self, (_Classifier, _Regressor))),
-            transformer_tags=TransformerTags() if isinstance(self, _Transformer) else None,
+            target_tags=TargetTags(required=required),
+            transformer_tags=TransformerTags() if transformer else None,
             classifier_tags=ClassifierTags() if kind == "classifier" else None,
             regressor_tags=RegressorTags() if kind == "regressor" else None,
         )
+        tags.input_tags.sparse = self._sparse_input
+        tags.input_tags.allow_nan = self._allow_nan
+        return tags
 
     @staticmethod
     def _named_items(val: Any) -> list[tuple[str, Any]] | None:

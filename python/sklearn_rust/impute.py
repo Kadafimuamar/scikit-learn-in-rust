@@ -10,6 +10,7 @@ from .linear_model import LinearRegression
 
 class MissingIndicator(_Transformer):
     """Boolean flags for all columns or just those missing values at fit time."""
+    _allow_nan = True
     _params = ("features", "error_on_new")
 
     def __init__(self, *, features="missing-only", error_on_new=True):
@@ -27,6 +28,7 @@ class MissingIndicator(_Transformer):
 
 class SimpleImputer(_Transformer):
     """Fill numeric NaNs with training means or medians."""
+    _allow_nan = True
     _params = ("strategy", "keep_empty_features")
 
     def __init__(self, *, strategy="mean", keep_empty_features=False):
@@ -42,6 +44,7 @@ class SimpleImputer(_Transformer):
 
 class KNNImputer(_Transformer):
     """Impute each feature from neighbors with a known value for that feature."""
+    _allow_nan = True
     _params = ("n_neighbors", "weights", "keep_empty_features", "add_indicator")
 
     def __init__(self, *, n_neighbors=5, weights="uniform", keep_empty_features=False,
@@ -64,6 +67,7 @@ _Step = namedtuple("_Step", "feat_idx neighbor_feat_idx estimator")
 
 class IterativeImputer(_Transformer):
     """Chained Bayesian ridge means with a reproducible order and predictor sampling."""
+    _allow_nan = True
     _params = ("max_iter", "tol", "n_nearest_features", "initial_strategy", "imputation_order",
                "skip_complete", "min_value", "max_value", "random_state", "add_indicator",
                "keep_empty_features")

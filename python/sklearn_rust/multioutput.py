@@ -32,6 +32,7 @@ class MultiOutputRegressor(_Regressor, _Estimator):
 class MultiOutputClassifier(_Estimator):
     """Multi target classification."""
     _estimator_type = "classifier"
+    _requires_y = True
     _params = ("estimator",)
 
     def __init__(self, estimator):
@@ -106,6 +107,7 @@ class _ChainBase(_Estimator):
 class ClassifierChain(_ChainBase):
     """A multi-label model that arranges binary classifiers into a chain."""
     _estimator_type = "classifier"
+    _requires_y = True
 
 
 class RegressorChain(_ChainBase, _Regressor):

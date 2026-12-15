@@ -4,7 +4,7 @@ import itertools
 import numpy as np
 
 from . import metrics
-from ._base import _array, _Classifier, _Estimator, _estimator_type_of, _integer, _seed
+from ._base import _array, _Classifier, _Estimator, _estimator_type_of, _integer, _seed, _tags_of
 
 
 def _is_classifier(est):
@@ -151,6 +151,7 @@ class RandomizedSearchCV(_BaseSearchCV):
 
 class FixedThresholdClassifier(_Classifier, _Estimator):
     """Binary classifier that applies a fixed decision threshold."""
+    _sparse_input = property(lambda self: _tags_of(self.estimator).input_tags.sparse)
     _params = ("estimator", "threshold", "pos_label")
 
     def __init__(self, estimator, *, threshold=0.5, pos_label=None):

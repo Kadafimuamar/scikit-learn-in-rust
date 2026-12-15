@@ -75,6 +75,7 @@ class _Centroids(_Estimator):
 
 class KMeans(_Centroids):
     """Weighted Lloyd iterations with greedy k-means++, random or explicit centers."""
+    _sparse_input = True
     _params = _Centroids._params + ("algorithm",)
 
     def __init__(self, n_clusters=8, max_iter=300, random_state=0, *, init="k-means++",
@@ -91,6 +92,7 @@ class KMeans(_Centroids):
 
 class BisectingKMeans(KMeans):
     """Split one group at a time. Predict along the fitted binary tree."""
+    _sparse_input = True
     _params = KMeans._params + ("bisecting_strategy",)
 
     def __init__(self, n_clusters=8, *, init="random", n_init=1, random_state=None,
@@ -108,6 +110,7 @@ class BisectingKMeans(KMeans):
 
 class MiniBatchKMeans(_Centroids):
     """Draw weighted batches in fit, or process one supplied batch per partial_fit."""
+    _sparse_input = True
     _params = _Centroids._params + ("batch_size", "compute_labels", "max_no_improvement",
                                     "init_size", "reassignment_ratio")
 
@@ -213,6 +216,8 @@ class OPTICS(_Estimator):
 class HDBSCAN(_Estimator):
     """Select stable density branches and optionally compute weighted centers."""
     _estimator_type = "clusterer"
+    _sparse_input = True
+    _allow_nan = True
     _params = ("min_cluster_size", "min_samples", "cluster_selection_epsilon", "max_cluster_size",
                "metric", "metric_params", "alpha", "cluster_selection_method",
                "allow_single_cluster", "store_centers")
@@ -293,6 +298,7 @@ class MeanShift(_Estimator):
 class AffinityPropagation(_Estimator):
     """Exchange damped messages over the full graph to choose exemplar rows."""
     _estimator_type = "clusterer"
+    _sparse_input = True
     _params = ("damping", "max_iter", "convergence_iter", "preference", "affinity", "random_state")
 
     def __init__(self, *, damping=.5, max_iter=200, convergence_iter=15, preference=None,
@@ -389,6 +395,7 @@ class FeatureAgglomeration(_Hierarchy):
 class Birch(_Estimator):
     """Grow a tree of subclusters and optionally group its centers with Ward."""
     _estimator_type = "clusterer"
+    _sparse_input = True
     _params = ("threshold", "branching_factor", "n_clusters", "compute_labels")
 
     def __init__(self, *, threshold=.5, branching_factor=50, n_clusters=3, compute_labels=True):
@@ -445,6 +452,7 @@ class Birch(_Estimator):
 class SpectralClustering(_Estimator):
     """Partition a normalized affinity graph using K-means, QR or discretization."""
     _estimator_type = "clusterer"
+    _sparse_input = True
     _params = ("n_clusters", "n_components", "random_state", "n_init", "gamma", "affinity",
                "n_neighbors", "assign_labels", "degree", "coef0")
 
@@ -512,6 +520,7 @@ class _Biclusters(_Estimator):
 
 class SpectralCoclustering(_Biclusters):
     """Partition rows and columns jointly, pairing each row group with a column group."""
+    _sparse_input = True
 
     def fit(self, X, y=None):
         return self._fit(X, _integer(self.n_clusters, "n_clusters", 2), None, ("scale", 1, 1))
@@ -519,6 +528,7 @@ class SpectralCoclustering(_Biclusters):
 
 class SpectralBiclustering(_Biclusters):
     """Learn a checkerboard of row and column groups."""
+    _sparse_input = True
     _params = _Biclusters._params + ("method", "n_components", "n_best")
 
     def __init__(self, n_clusters=3, *, method="bistochastic", n_components=6, n_best=3,

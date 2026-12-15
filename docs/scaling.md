@@ -479,6 +479,99 @@ vector: 47.60 → 29.57 ns per transform and update (23/24 faster). Neither
 the borrowed row nor the training pass showed a clear change. All
 800,000 scores matched the earlier Rust build exactly.
 
+## Whose units does a prediction use?
+
+Imagine predicting flow, pressure and a set point. A score of zero might
+mean 1.25 litres per second, 1,010 millibars or a setting of 42. A single
+inverse transformation with one shared center cannot recover all three.
+Fit the feature filter once, then learn the units of **each** response
+from its own training column.
+
+```rust
+use sklearn_rust::{
+    array, compose::{StandardTargetScaler, TransformedTargetRegressor},
+    feature_selection::VarianceThreshold, linear_model::LinearRegression,
+    multioutput::MultiOutputRegressor, pipeline::Pipeline,
+};
+let x = array![[1., 5.], [2., 5.], [3., 5.], [4., 5.]];
+let y = array![[0.5, 980., 42.], [1., 1000., 42.],
+               [1.5, 1020., 42.], [2., 1040., 42.]];
+let line = TransformedTargetRegressor::new(StandardTargetScaler, LinearRegression);
+let fit = Pipeline::new(VarianceThreshold(0.), MultiOutputRegressor::new(line))
+    .fit(&x, &y)?;
+assert_eq!(fit.transformer.indices(), &[0]);
+let out = fit.predict(&array![[5., 500.]])?;
+println!("{:.1}", out.row(0)); // [2.5, 1060.0, 42.0]
+# Ok::<(), sklearn_rust::Error>(())
+```
+
+Why does the second reading of 500 have no effect? It was always 5
+during training. Try **Restore each target** in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+Inspect `fit.estimator.estimators()[j].transformer` before looking at the
+predictions. The [regression bridge from @wevonosky](https://github.com/dmoliveira/scikit-learn-in-rust/pull/175)
+also lets a single `LinearRegression` follow a typed `ColumnTransformer`.
+The multioutput wrapper takes a dense matrix and fits each estimator
+separately. For plain least squares with several responses and no per-target
+transformation, `LinearRegression.fit_multiple` shares one dense SVD.
+
+### Why check the divisor as well as the answer?
+
+Suppose the fitted line in training units is `w x + b`. Decoding with
+center `m` and divisor `s` gives slope `s w` and intercept `m + s b`.
+Every squared residual and the Ridge slope penalty scale by `s²`.
+[`Baselines.target_line_units`](../proofs/Baselines.lean) proves that
+identity for a one-feature line with an unpenalized intercept in exact
+integer arithmetic. A mistaken divisor can cancel out of the final answer.
+
+For the [two adjacent readings](#can-a-rounded-mean-double-the-variance)
+near `1e15`, the old target scaler turned a difference of 0.125 into
+1.414. The [target scaler](../src/compose/target.rs) now corrects the
+scatter and uses the feature scaler's numerical constant bound. The
+divisor is one, so the centered difference stays 0.125. At zero offset the
+same difference becomes two standard deviations. The [column sum](../src/reduction.rs)
+keeps the logical order even for reversed, padded vectors. Restarting the
+sum every 8,192 values shifted a 100,003-row test mean by one representable
+step. Reducing the whole column in a balanced tree removed that difference.
+
+The [component checks](../benchmarks/tests/composition_reference.rs) compare
+centers, divisors and every transformed value with scikit-learn. The
+[pipeline comparison](../benchmarks/tests/multi_reference.rs) trains on
+8,192 rows and checks 771 predictions from 257 independent queries, including
+a constant response. [Recorded results](reliability/runs/targets-2026-12-16.txt).
+
+### How much does target scaling cost?
+
+The [matched workers](profiles/target-scale.json) isolate scaling from the
+linear solve. They fit and transform two million targets, then decode 50,000
+independent scores. Each training block has deviations of ±1, ±2, ±3 and
+±4 around 2²⁶, so the variance is exactly 7.5. Padding inserts an unused
+NaN between adjacent readings. Both builds produced identical scores and
+decoded values on this control.
+
+| Layout | Fit, ms | Transform, ms | Decode, ms | Fit peak RSS, MiB |
+|---|---:|---:|---:|---:|
+| Packed | 1.689 → 0.806 | 1.247 → 0.639 | 0.0299 → 0.0142 | 17.27 → 17.27 |
+| Stride two | 2.834 → 0.837 | 1.497 → 1.201 | 0.0340 → 0.0286 | 32.53 → 32.55 |
+
+All 36 matched phase comparisons were faster. A nonfinite target spoils
+the first sum, so valid fits need no separate validation pass. The second
+pass accumulates residuals and squares together. Transformations check
+packed values in blocks. Median extra fit RSS increased from 16 to 32 KiB;
+the forward output still added 15.28 MiB. These are medians of six
+alternating pairs, 11 calls per fresh worker, one thread. Freeze the first
+worker at `64e4619` and run the comparison at `31d2ad9`.
+
+```sh
+cargo xtask reference composition_reference
+cargo xtask reference multi_reference
+cargo run --release --locked -p sklearn-bench --example target_scale -- \
+  --save-worker target/target-scale-control
+cargo run --release --locked -p sklearn-bench --example target_scale -- \
+  --baseline target/target-scale-control --rows 2000000 --threads 1 \
+  --rounds 6 --repeats 11 --output target/target-scale-pairs.json
+```
+
 ## Does scanning eight queries at once change the nearest neighbors?
 
 Compare `83d1363` and `74cd8c6` in separate builds, back to back per case:

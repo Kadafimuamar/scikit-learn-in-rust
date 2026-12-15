@@ -1901,6 +1901,40 @@ bend = k[0, 0] + k[1, 1] - 2 * k[0, 1]
 t = min(gap / bend, 1.) if bend > 0 else 1.
 print(f"Bend {bend:.3f}, A {1-t:.3f}, B {t:.3f}")
 # Bend -0.097, A 0.000, B 1.000`
+  },
+  {
+    title: "Whose units does a prediction use?",
+    text: "Predict flow, pressure and a constant set point from two sensors. The second sensor always reads 5 in training, so the pipeline drops it. Each output gets its own center, divisor and fitted line. An internal score of zero means 1.25 for flow, 1010 for pressure and 42 for the set point.",
+    try: "Replace 500 in the query with −50000. Does any prediction move? Now change the first reading from 5 to 0. Which output stays at 42, and why does its divisor equal one?",
+    imports: "compose::{StandardTargetScaler, TransformedTargetRegressor}, feature_selection::VarianceThreshold, linear_model::LinearRegression, multioutput::MultiOutputRegressor, pipeline::Pipeline",
+    rust: `let x = array![[1., 5.], [2., 5.], [3., 5.], [4., 5.]];
+let y = array![[0.5, 980., 42.], [1., 1000., 42.],
+               [1.5, 1020., 42.], [2., 1040., 42.]];
+let line = TransformedTargetRegressor::new(StandardTargetScaler, LinearRegression);
+let fit = Pipeline::new(VarianceThreshold(0.), MultiOutputRegressor::new(line))
+    .fit(&x, &y)?;
+for output in fit.estimator.estimators() {
+    let units = &output.transformer;
+    println!("Center {}, divisor {:.3}", units.mean, units.scale);
+}
+let out = fit.predict(&array![[5., 500.]])?;
+println!("{:.1}", out.row(0)); // [2.5, 1060.0, 42.0]`,
+    python: `from sklearn_rust import (LinearRegression, MultiOutputRegressor, Pipeline,
+    StandardScaler, TransformedTargetRegressor, VarianceThreshold)
+
+x = [[1., 5.], [2., 5.], [3., 5.], [4., 5.]]
+y = [[0.5, 980., 42.], [1., 1000., 42.],
+     [1.5, 1020., 42.], [2., 1040., 42.]]
+line = TransformedTargetRegressor(LinearRegression(), transformer=StandardScaler())
+fit = Pipeline([("keep", VarianceThreshold()),
+                ("lines", MultiOutputRegressor(line))]).fit(x, y)
+units = [model.transformer_ for model in fit.named_steps["lines"].estimators_]
+means = [u.mean_[0] for u in units]
+scales = [u.scale_[0] for u in units]
+for m, s in zip(means, scales):
+    print(f"Center {m}, divisor {s:.3f}")
+out = fit.predict([[5., 500.0]])
+print(out[0].round(1).tolist())  # [2.5, 1060.0, 42.0]`
   }
 ];
 

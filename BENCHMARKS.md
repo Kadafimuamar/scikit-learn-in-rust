@@ -230,6 +230,13 @@ times fitting and scoring 512 independent queries. Compare 8 and 32
 features, with and without a row cache. The [8,192-row experiment](docs/svm.md#how-much-should-we-cache)
 checks the support expansion and all held-out decisions across builds.
 
+### Target units
+
+`cargo run --release --locked -p sklearn-bench --example target_scale -- --threads 1`
+measures fitting, transforming the training targets and decoding 50,000
+independent scores. The [two-million-row comparison](docs/scaling.md#whose-units-does-a-prediction-use)
+checks the same known moments and all outputs on packed and strided columns.
+
 ### Opt-in public datasets
 
 ```sh

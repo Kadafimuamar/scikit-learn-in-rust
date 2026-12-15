@@ -1,9 +1,9 @@
 {
   "inventory_count": 207,
-  "imported_count": 67,
-  "unknown_count": 140,
+  "imported_count": 68,
+  "unknown_count": 139,
   "untested_count": 0,
-  "passed_count": 67,
+  "passed_count": 68,
   "failed_count": 0,
   "estimators": [
     {
@@ -386,12 +386,28 @@
       "status": "passed",
       "imported": true,
       "source": [
-        "src/compose.rs"
+        "src/compose.rs",
+        "src/compose/target.rs",
+        "src/multioutput.rs"
       ],
       "tests": [
-        "benchmarks/tests/composition_reference.rs"
+        "tests/composition.rs",
+        "tests/multioutput.rs",
+        "benchmarks/tests/composition_reference.rs",
+        "benchmarks/tests/multi_reference.rs"
       ],
-      "theorems": [],
+      "theorems": [
+        {
+          "path": "proofs/Baselines.lean",
+          "name": "target_line_units",
+          "scope": "For one feature, restoring the target units and corresponding slope and intercept scales the whole least-squares or Ridge objective by the squared divisor in exact integer arithmetic."
+        },
+        {
+          "path": "proofs/Streaming.lean",
+          "name": "corrected_scatter",
+          "scope": "Subtracting the residual correction makes target scatter independent of the chosen center after clearing the denominator in exact arithmetic."
+        }
+      ],
       "checks": [
         {
           "test": "transformed_target_regressor_matches_sklearn",
@@ -402,6 +418,36 @@
           "options": "Standardized targets and Ridge; inverse predictions on two queries.",
           "command": "cargo xtask reference composition_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "standard_target_scaler_handles_rounding_and_numerical_constants",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 9,
+          "options": "StandardTargetScaler component: two adjacent readings near 1e15, nine representable steps near 1e12, repeated 0.1 and an unshifted pair. Exact centers, divisors, scores and round trips.",
+          "command": "cargo xtask reference composition_reference",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt"
+        },
+        {
+          "test": "target_units_at_column_reduction_boundaries",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 190546,
+          "options": "StandardTargetScaler component: twelve reversed, padded vectors of length 7 to 100,003 near 1e8. Exact agreement on every training score, center and divisor against a NumPy column in the same logical order.",
+          "command": "cargo xtask reference composition_reference",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt"
+        },
+        {
+          "test": "target_scaled_pipeline_keeps_training_units_per_output",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8192,
+          "options": "One StandardTargetScaler and least-squares fit per target. Compare all three centers and divisors before decoding, then the predictions on 257 independent rows. Absolute tolerance 1e-10.",
+          "command": "cargo xtask reference multi_reference",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt"
         }
       ],
       "benchmarks": []
@@ -2773,14 +2819,30 @@
       "name": "LinearRegression",
       "implementation": "core",
       "python": true,
-      "status": "unknown",
-      "imported": false,
+      "status": "passed",
+      "imported": true,
       "source": [
-        "src/linear_model/least_squares.rs"
+        "src/linear_model/least_squares.rs",
+        "src/pipeline.rs"
       ],
-      "tests": [],
+      "tests": [
+        "tests/composition.rs",
+        "tests/multioutput.rs",
+        "benchmarks/tests/multi_reference.rs"
+      ],
       "theorems": [],
-      "checks": [],
+      "checks": [
+        {
+          "test": "target_scaled_pipeline_keeps_training_units_per_output",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8192,
+          "options": "Dense least squares with intercept after dropping a constant sensor. Three independent standardized targets including a constant; 771 predictions in original units, absolute tolerance 1e-10.",
+          "command": "cargo xtask reference multi_reference",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt"
+        }
+      ],
       "benchmarks": []
     },
     {
@@ -6287,6 +6349,8 @@
         "src/multioutput.rs"
       ],
       "tests": [
+        "tests/composition.rs",
+        "tests/multioutput.rs",
         "benchmarks/tests/multi_reference.rs"
       ],
       "theorems": [],
@@ -6300,6 +6364,16 @@
           "options": "Ridge alpha 1; independent outputs and ordered chain, six queries.",
           "command": "cargo xtask reference multi_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "target_scaled_pipeline_keeps_training_units_per_output",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8192,
+          "options": "Separate standardized least-squares regressions on three target columns. Compare fitted target statistics and all 257 × 3 predictions with absolute tolerance 1e-10.",
+          "command": "cargo xtask reference multi_reference",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt"
         }
       ],
       "benchmarks": []
@@ -8089,6 +8163,8 @@
         "src/pipeline.rs"
       ],
       "tests": [
+        "tests/composition.rs",
+        "benchmarks/tests/multi_reference.rs",
         "benchmarks/tests/selection_reference.rs"
       ],
       "theorems": [],
@@ -8102,6 +8178,16 @@
           "options": "Mean imputation, standard scaling, full one-hot and Ridge alpha 1. Two queries include NaN and an unseen category.",
           "command": "cargo xtask reference selection_reference",
           "report": "docs/reliability/runs/reference-2026-12-14.txt"
+        },
+        {
+          "test": "target_scaled_pipeline_keeps_training_units_per_output",
+          "status": "passed",
+          "date": "2026-12-16",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8192,
+          "options": "VarianceThreshold followed by a multioutput regression pipeline. Compare selected columns and predictions on 257 held-out rows where the discarded sensor starts to vary.",
+          "command": "cargo xtask reference multi_reference",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt"
         }
       ],
       "benchmarks": []

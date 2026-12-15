@@ -108,12 +108,62 @@
           "status": "passed",
           "test": "transformed_target_regressor_matches_sklearn",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference composition_reference",
+          "date": "2026-12-16",
+          "options": "StandardTargetScaler component: two adjacent readings near 1e15, nine representable steps near 1e12, repeated 0.1 and an unshifted pair. Exact centers, divisors, scores and round trips.",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt",
+          "samples": 9,
+          "status": "passed",
+          "test": "standard_target_scaler_handles_rounding_and_numerical_constants",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference composition_reference",
+          "date": "2026-12-16",
+          "options": "StandardTargetScaler component: twelve reversed, padded vectors of length 7 to 100,003 near 1e8. Exact agreement on every training score, center and divisor against a NumPy column in the same logical order.",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt",
+          "samples": 190546,
+          "status": "passed",
+          "test": "target_units_at_column_reduction_boundaries",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference multi_reference",
+          "date": "2026-12-16",
+          "options": "One StandardTargetScaler and least-squares fit per target. Compare all three centers and divisors before decoding, then the predictions on 257 independent rows. Absolute tolerance 1e-10.",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt",
+          "samples": 8192,
+          "status": "passed",
+          "test": "target_scaled_pipeline_keeps_training_units_per_output",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "compose",
       "name": "TransformedTargetRegressor",
+      "source": [
+        "src/compose.rs",
+        "src/compose/target.rs",
+        "src/multioutput.rs"
+      ],
       "tests": [
-        "benchmarks/tests/composition_reference.rs"
+        "tests/composition.rs",
+        "tests/multioutput.rs",
+        "benchmarks/tests/composition_reference.rs",
+        "benchmarks/tests/multi_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "target_line_units",
+          "path": "proofs/Baselines.lean",
+          "scope": "For one feature, restoring the target units and corresponding slope and intercept scales the whole least-squares or Ridge objective by the squared divisor in exact integer arithmetic."
+        },
+        {
+          "name": "corrected_scatter",
+          "path": "proofs/Streaming.lean",
+          "scope": "Subtracting the residual correction makes target scatter independent of the chosen center after clearing the denominator in exact arithmetic."
+        }
       ]
     },
     {
@@ -1023,6 +1073,31 @@
       ]
     },
     {
+      "module": "linear_model",
+      "name": "LinearRegression",
+      "source": [
+        "src/linear_model/least_squares.rs",
+        "src/pipeline.rs"
+      ],
+      "tests": [
+        "tests/composition.rs",
+        "tests/multioutput.rs",
+        "benchmarks/tests/multi_reference.rs"
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference multi_reference",
+          "date": "2026-12-16",
+          "options": "Dense least squares with intercept after dropping a constant sensor. Three independent standardized targets including a constant; 771 predictions in original units, absolute tolerance 1e-10.",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt",
+          "samples": 8192,
+          "status": "passed",
+          "test": "target_scaled_pipeline_keeps_training_units_per_output",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
       "benchmarks": [
         {
           "case": "logistic"
@@ -1851,11 +1926,23 @@
           "status": "passed",
           "test": "independent_regression_and_ordered_regressor_chain",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference multi_reference",
+          "date": "2026-12-16",
+          "options": "Separate standardized least-squares regressions on three target columns. Compare fitted target statistics and all 257 × 3 predictions with absolute tolerance 1e-10.",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt",
+          "samples": 8192,
+          "status": "passed",
+          "test": "target_scaled_pipeline_keeps_training_units_per_output",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "multioutput",
       "name": "MultiOutputRegressor",
       "tests": [
+        "tests/composition.rs",
+        "tests/multioutput.rs",
         "benchmarks/tests/multi_reference.rs"
       ]
     },
@@ -2161,11 +2248,23 @@
           "status": "passed",
           "test": "mixed_columns_and_pipeline_match_sklearn",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference multi_reference",
+          "date": "2026-12-16",
+          "options": "VarianceThreshold followed by a multioutput regression pipeline. Compare selected columns and predictions on 257 held-out rows where the discarded sensor starts to vary.",
+          "report": "docs/reliability/runs/targets-2026-12-16.txt",
+          "samples": 8192,
+          "status": "passed",
+          "test": "target_scaled_pipeline_keeps_training_units_per_output",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "pipeline",
       "name": "Pipeline",
       "tests": [
+        "tests/composition.rs",
+        "benchmarks/tests/multi_reference.rs",
         "benchmarks/tests/selection_reference.rs"
       ]
     },

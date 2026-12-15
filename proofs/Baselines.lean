@@ -15,6 +15,23 @@ theorem rating_residual (stars mean user movie : Int) :
     (stars - mean) - (user + movie) = stars - (mean + user + movie) := by
   omega
 
+-- One column of training pairs (x, z) in standardized target units.
+-- The intercept has no penalty; set alpha to zero for ordinary least squares.
+def lineCost (rows : List (Int × Int)) (w b alpha : Int) : Int :=
+  (rows.map (fun r => (r.2 - (w*r.1 + b))^2)).sum + alpha*w^2
+
+-- Restoring y = m + s*z changes the slope and intercept, but multiplies
+-- every candidate's objective by the same s². A comparison of predictions
+-- after decoding can therefore miss a mistake in the fitted target units.
+theorem target_line_units (rows : List (Int × Int)) (m s w b alpha : Int) :
+    lineCost (rows.map (fun r => (r.1, m + s*r.2))) (s*w) (m + s*b) alpha =
+      s^2 * lineCost rows w b alpha := by
+  induction rows with
+  | nil => simp [lineCost]; grind
+  | cons r rs ih =>
+    simp only [lineCost, List.map_cons, List.sum_cons] at *
+    grind
+
 -- Completing the square for a constant predictor: n times its squared error
 -- exceeds the optimum by (n*c - total)^2. No division or integral mean needed.
 theorem mean_excess (n total squares c : Int) :

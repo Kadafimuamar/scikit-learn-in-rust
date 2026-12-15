@@ -15,7 +15,7 @@ import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits,batchChe
 import {noteFits,pickupFits,topicFits} from "./nonnegative-data.js";
 import {brushMarks,brushFits,thermalFits} from "./sparse-data.js";
 import {parcelFits,rainScale} from "./marginal-data.js";
-import {contourFits,gateCounts,reviews,cityMean,fdrFits,varianceChecks,varianceFits} from "./feature-data.js";
+import {contourFits,gateCounts,reviews,cityMean,fdrFits,varianceChecks,varianceFits,rfecvChecks} from "./feature-data.js";
 
 // Two-feature examples for the model lab. Surface coordinates are in [0,1]².
 const sq = (x,z,[a,b]) => (x-a)**2 + (z-b)**2;
@@ -807,6 +807,23 @@ function batchLoss(rate) {
   };
 }
 
+function rfecvStep(alpha) {
+  // The 24 training rows have orthogonal columns. The slope on C in
+  // training is −1/3 of its held-out slope before Ridge shrinkage.
+  const t=24/(24+alpha);
+  function probe(x,z) {
+    const b=1.2+1.6*x, d=3*z;
+    const dropB=(1-(1-t)**2)*b*b, keepC=((1+t/3)**2-1)*d*d;
+    return Math.min(dropB,keepC)/(9+b*b+d*d);
+  }
+  const dots=rfecvChecks.slice(0,2);
+  return {
+    probe,height:(x,z)=>probe(x,z)/.29,pitch:.68,dots,
+    pins:dots.map(([x,z])=>[x,z,`d=${3*z} · ${probe(x,z).toFixed(3)}`]),
+    readout:`R² lost at B = 2 · mild reversal: ${probe(.5,1/3).toFixed(3)} · strong: ${probe(.5,1).toFixed(3)}`
+  };
+}
+
 function varianceLayout(thousands) {
   const [center,variance,kept]=varianceFits[thousands/5-1];
   const probe=(x,z)=>(2*z-1)**2+(kept ? (x-center)**2 : 0);
@@ -1319,5 +1336,11 @@ export const models = [
     title:"Does the last reading matter more?",
     text:"A network learns one number from three readings. The axes vary the first and last readings from 1 to 5. The middle one stays at 3. Height is the second epoch’s loss. The first two readings share an update. The last gets its own. At a learning rate of 1, why do the two marked orders give equal losses?",
     label:"Learning rate",range:[.05,1,.05,.6]
+  },
+  {
+    id:"rfecv-step",name:"RFECV step size",build:rfecvStep,
+    title:"What does dropping two sensors at once cost?",
+    text:"Sensor A has strength 3. The axes vary B’s strength from 1.2 to 2.8 and C’s daily reversal from 0 to 3. Height is the validation R² lost when we drop two sensors at once and skip testing A with B. At the crest, keeping all three ties with keeping A alone. Change the ridge penalty to move that boundary.",
+    label:"Ridge penalty α",range:[1,24,1,1]
   }
 ];

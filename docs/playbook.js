@@ -1997,6 +1997,70 @@ during = mean_squared_error(y, seen) / 2
 rescored = mean_squared_error(y, [bias] * len(y)) / 2
 print(f"Epoch 2: {during:.3f}, rescored: {rescored:.3f}")
 # Epoch 2: 4.833, rescored: 3.333`
+  },
+  {
+    title: "Can a classifier learn from half the rows?",
+    text: "The first four samples are dry, the next four wet. Splitting the table in half leaves just one class for training. Instead, hold out two dry and two wet samples at a time. Sensor 0 separates the classes. Sensor 1 alternates within each class. One sensor scores as well as two, so recursive elimination keeps just one.",
+    try: "Replace sensor 0 with zeros. What accuracy can you reach? If both sensors have zero weight, which one is removed first?",
+    imports: "feature_selection::RFECV, linear_model::LogisticRegression, metrics::native::accuracy_score",
+    rust: `let x = array![
+    [-1., -1.], [-1., 1.], [-1., -1.], [-1., 1.],
+    [ 1., -1.], [ 1., 1.], [ 1., -1.], [ 1., 1.],
+];
+let y = array![0, 0, 0, 0, 1, 1, 1, 1];
+let selector = RFECV { folds: 2, ..Default::default() };
+let fit = selector.fit_classification(
+    &x, &y,
+    |x, y| LogisticRegression::new().fit(x, y),
+    |m| Ok(m.weight_matrix().row(0).to_owned()),
+    |m, x, y| accuracy_score(y, &m.predict(x)?),
+)?;
+println!("{:?} → keep {:?}", fit.cv_scores, fit.indices);
+// [1.0, 1.0] → keep [0]`,
+    python: `from sklearn_rust import LogisticRegression, RFECV
+
+x = [[-1., -1.], [-1., 1.]] * 2 + [[1., -1.], [1., 1.]] * 2
+y = [0] * 4 + [1] * 4
+fit = RFECV(LogisticRegression(), cv=2).fit(x, y)
+scores = fit.cv_results_["mean_test_score"]
+print(scores.tolist(), "→ keep", fit.get_support(True).tolist())
+# [1.0, 1.0] → keep [0]`
+  },
+  {
+    title: "Can you drop two sensors at once?",
+    text: "Four days contain the same eight switch settings. The third switch reverses every day. Train on three days and score on the fourth. Two sensors work best, but dropping two at once jumps straight from three to one. The shortcut ends up keeping all three.",
+    try: "Triple the reversing signal. Does the shortcut now keep one sensor or three? Compare the validation scores with the sensor notebook.",
+    imports: "Matrix, Vector, feature_selection::RFECV, linear_model::Ridge, metrics::native::r2_score",
+    rust: `let x = Matrix::from_shape_fn((32, 3), |(i, j)| {
+    if i & (4 >> j) == 0 { -1. } else { 1. }
+});
+let y = Vector::from_shape_fn(32, |i| {
+    let sign = if i / 8 % 2 == 0 { -1. } else { 1. };
+    3. * x[[i, 0]] + 2. * x[[i, 1]] + sign * x[[i, 2]]
+});
+for step in [1, 2] {
+    let fit = RFECV { folds: 4, min_features: 1, step }.fit(
+        &x, &y, |x, y| Ridge::new(1.).fit(x, y),
+        |m| Ok(m.coef.clone()),
+        |m, x, y| r2_score(y, &m.predict(x)?),
+    )?;
+    println!("Step {step}: {:.3?}", fit.cv_scores);
+}
+// Step 1: [0.642, 0.927, 0.874]
+// Step 2: [0.642, 0.874]`,
+    python: `from itertools import product
+import numpy as np
+from sklearn_rust import RFECV, Ridge
+
+x = np.array(list(product([-1., 1.], repeat=3)) * 4)
+sign = np.repeat([-1., 1., -1., 1.], 8)
+y = 3 * x[:, 0] + 2 * x[:, 1] + sign * x[:, 2]
+for step in [1, 2]:
+    fit = RFECV(Ridge(), step=step, cv=4).fit(x, y)
+    scores = fit.cv_results_["mean_test_score"]
+    print(f"Step {step}:", scores.round(3).tolist())
+# Step 1: [0.642, 0.927, 0.874]
+# Step 2: [0.642, 0.874]`
   }
 ];
 

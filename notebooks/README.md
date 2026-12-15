@@ -15,6 +15,7 @@ figures first. **Save animation as SVG** gives you a replay for offline use.
 | [When should a solver go all the way?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/sigmoid-step.html) | A one-class SVM splitting a unit of weight between two readings as the lowest point moves away from the edge | [sigmoid-step.ipynb](sigmoid-step.ipynb) |
 | [Can a copy change which sensor survives?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/variance-layout.html) | Two copies of the same readings crossing a variance cutoff differently as the running sum grows | [variance-layout.ipynb](variance-layout.ipynb) |
 | [Why does the loss curve say 4.83?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/batch-loss.html) | The predictions seen during training versus rescoring the same rows after the last update | [batch-loss.ipynb](batch-loss.ipynb) |
+| [Can a shortcut skip the best sensors?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/rfecv-step.html) | Which sensor combinations RFECV actually tests when a sensor changes direction each day | [rfecv-step.ipynb](rfecv-step.ipynb) |
 
 ## Run in Jupyter
 

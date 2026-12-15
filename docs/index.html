@@ -220,6 +220,19 @@
           <a href="notebooks/batch-loss.ipynb" download aria-label="Download the minibatch learning notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-rfecv-step">
+        <div class="eyebrow">Feature selection</div>
+        <h3>Can a shortcut skip the best sensors?</h3>
+        <div class="chart" data-chart="rfecv-step">
+          <img src="notebooks/rfecv-step.svg" width="480" height="308" alt="Two sensors have the highest validation score. Removing two at a time skips that combination and keeps all three.">
+        </div>
+        <p>One sensor changes direction every day. Compare two ways to cut the list and see which combinations each one tests.</p>
+        <div class="book-links">
+          <a href="notebooks/rfecv-step.html">Read notebook →</a>
+          <a href="#models/rfecv-step" data-lab="rfecv-step" aria-label="Open recursive feature elimination in 3D">3D ↗</a>
+          <a href="notebooks/rfecv-step.ipynb" download aria-label="Download the feature elimination notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -352,6 +365,8 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false"><small>89</small>Restore each target</button>
         <button aria-pressed="false" data-model="variance-layout"><small>90</small>Change the layout</button>
         <button aria-pressed="false" data-model="batch-loss"><small>91</small>Score each batch</button>
+        <button aria-pressed="false"><small>92</small>Balance the folds</button>
+        <button aria-pressed="false" data-model="rfecv-step"><small>93</small>Skip a subset</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

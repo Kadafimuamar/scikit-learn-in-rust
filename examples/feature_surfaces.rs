@@ -2,7 +2,9 @@
 use serde_json::json;
 use sklearn_rust::{
     Matrix, Result, Vector, array,
-    feature_selection::{GenericUnivariateSelect, VarianceThreshold},
+    feature_selection::{GenericUnivariateSelect, RFECV, VarianceThreshold},
+    linear_model::Ridge,
+    metrics::native::r2_score,
     preprocessing::{
         BinStrategy, KBinsDiscretizer, SplineExtrapolation, SplineTransformer, TargetEncoder,
         TargetType,
@@ -203,6 +205,51 @@ fn variance_layout() -> Result<()> {
     Ok(())
 }
 
+// Check the closed-form score gap against both real elimination paths.
+// Every fold holds out a whole day of eight switch combinations.
+fn rfecv_step() -> Result<()> {
+    let checks = [
+        [0.5, 1. / 3.],
+        [0.5, 1.],
+        [0., 0.],
+        [1., 1.],
+        [0.125, 0.75],
+        [0.9, 0.25],
+    ];
+    let x = Matrix::from_shape_fn((32, 3), |(i, j)| if i & (4 >> j) == 0 { -1. } else { 1. });
+    println!("export const rfecvChecks={}, rfecvFits=[", json!(checks));
+    for alpha in 1..=24 {
+        let model = Ridge::new(f64::from(alpha));
+        let mut gaps = Vec::new();
+        for [u, v] in checks {
+            let (b, d) = (1.2 + 1.6 * u, 3. * v);
+            let y = Vector::from_shape_fn(32, |i| {
+                let sign = if i / 8 % 2 == 0 { -1. } else { 1. };
+                3. * x[[i, 0]] + b * x[[i, 1]] + sign * d * x[[i, 2]]
+            });
+            let best = |step| {
+                RFECV {
+                    folds: 4,
+                    min_features: 1,
+                    step,
+                }
+                .fit(
+                    &x,
+                    &y,
+                    |x, y| model.fit(x, y),
+                    |m| Ok(m.coef.clone()),
+                    |m, x, y| r2_score(y, &m.predict(x)?),
+                )
+                .map(|fit| fit.cv_scores.into_iter().fold(f64::NEG_INFINITY, f64::max))
+            };
+            gaps.push(best(1)? - best(2)?);
+        }
+        println!("{},", json!([alpha, gaps]));
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     println!(
         "export const featureChecks={};",
@@ -212,5 +259,6 @@ fn main() -> Result<()> {
     commuters()?;
     cafes()?;
     discoveries()?;
-    variance_layout()
+    variance_layout()?;
+    rfecv_step()
 }

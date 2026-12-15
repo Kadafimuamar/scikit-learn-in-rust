@@ -3,7 +3,7 @@ pub use sklearn_rust;
 use sklearn_rust::{
     Matrix, Vector,
     cluster::Clusters,
-    feature_selection::{Selected, VarianceMask},
+    feature_selection::{FeatureSelection, Selected, VarianceMask},
 };
 use std::fmt::Write;
 
@@ -490,5 +490,56 @@ pub fn batch_loss(trials: &[(f64, [f64; 2])], index: usize) -> Chart {
     );
     p.finish(format!(
         "Learning rate {rate:.2}. Epoch two recorded {seen:.3} during fitting. Rescoring the same rows after the last update gives {final_loss:.3}."
+    ))
+}
+
+/// Mean validation R² for three widths. The dashed shortcut skips the
+/// middle candidate; both winners come from fitted selectors.
+pub fn rfecv_step(d: f64, fine: &FeatureSelection, coarse: &FeatureSelection) -> Chart {
+    let mut p = Plot::default();
+    let x = |i: usize| 96. + i as f64 * 159.;
+    let y = |v: f64| 224. - 153. * v;
+    let points = [0, 1, 2].map(|i| (x(i), y(fine.cv_scores[i])));
+    p.label(18., 29., "start", TEXT, "Mean validation R²");
+    p.label(462., 29., "end", TEXT, &format!("Reversal d = {d:.1}"));
+    for i in 0..=4 {
+        let score = i as f64 / 4.;
+        p.grid(y(score), &format!("{score:.2}"));
+    }
+    for i in 0..2 {
+        p.line(points[i], points[i + 1], MINT, 2.5);
+    }
+    write!(p.0, r#"<path d="M{} {:.1}L{} {:.1}" stroke="{ORANGE}" stroke-width="3" stroke-dasharray="7 5"/>"#,
+           x(0), points[0].1, x(2), points[2].1).unwrap();
+    for (i, (u, v)) in points.into_iter().enumerate() {
+        let width = i + 1;
+        if coarse.indices.len() == width {
+            p.dot(u, v, 12., ORANGE);
+        }
+        p.dot(
+            u,
+            v,
+            7.,
+            if fine.indices.len() == width {
+                MINT
+            } else {
+                TEXT
+            },
+        );
+        p.label(
+            u,
+            v - 17.,
+            "middle",
+            TEXT,
+            &format!("{:.3}", fine.cv_scores[i]),
+        );
+        p.label(u, 248., "middle", MUTED, ["A", "A + B", "A + B + C"][i]);
+    }
+    let (a, b) = (fine.indices.len(), coarse.indices.len());
+    p.label(18., 287., "start", MINT, &format!("Step 1 → keep {a}"));
+    p.label(462., 287., "end", ORANGE, &format!("Step 2 → keep {b}"));
+    p.finish(format!(
+        "At d = {d:.1}, validation R² for one, two and three sensors is {:.3}, {:.3} and {:.3}. Step one keeps {a}. Step two skips the middle width and keeps {b}.",
+        fine.cv_scores[0], fine.cv_scores[1], fine.cv_scores[2]
     ))
 }

@@ -133,7 +133,10 @@ fn worker(job: Job) -> Result<Trial> {
             control: Control {
                 package_sha256: paired::hex(shared),
                 ranking: model.getattr("ranking_")?.extract()?,
-                support: model.getattr("support_")?.call_method0("tolist")?.extract()?,
+                support: model
+                    .getattr("support_")?
+                    .call_method0("tolist")?
+                    .extract()?,
                 predictions_sha256: paired::hex(digest),
             },
         })

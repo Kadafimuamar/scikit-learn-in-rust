@@ -1,8 +1,11 @@
 """Dense and sparse feature scoring and selection."""
+import copy
+import warnings
+
 import numpy as np
 
 from . import _native
-from ._base import _array, _estimator_type_of, _features, _integer, _unpack, _Classifier, _Transformer
+from ._base import _array, _estimator_type_of, _features, _integer, _unpack, _Classifier, _Estimator, _Transformer
 
 
 def f_classif(X, y):
@@ -162,13 +165,80 @@ class SelectFdr(SelectFpr):
     mode = "fdr"
 
 
-def _feature_importance(est):
+def _feature_importance(est, *, square=False):
     if hasattr(est, "coef_"):
-        c = np.asarray(est.coef_)
-        return np.abs(c).sum(axis=0) if c.ndim > 1 else np.abs(c)
-    if hasattr(est, "feature_importances_"):
-        return np.asarray(est.feature_importances_)
-    raise ValueError("Estimator must expose coef_ or feature_importances_")
+        values = np.asarray(est.coef_)
+    elif hasattr(est, "feature_importances_"):
+        values = np.asarray(est.feature_importances_)
+    else:
+        raise ValueError("Estimator must expose coef_ or feature_importances_")
+    # RFE ranks by squared magnitude across outputs. SelectFromModel uses L1.
+    weights = np.square(values) if square else np.abs(values)
+    return weights.sum(axis=0) if weights.ndim > 1 else weights
+
+
+def _rfe_widths(x, y, target, step, *, cv=False):
+    if x.ndim != 2 or x.shape[1] < 2:
+        raise ValueError("Recursive elimination requires at least two features")
+    if y.ndim == 0 or len(x) != len(y):
+        raise ValueError("Expected one target per row")
+    width = x.shape[1]
+    name = "min_features_to_select" if cv else "n_features_to_select"
+    if not cv:
+        if target is None:
+            target = width // 2
+        elif isinstance(target, (float, np.floating)) and 0 < target <= 1:
+            target = int(target * width)
+    target = _integer(target, name, 1)
+    if target > width:
+        warnings.warn(f"{name} exceeds the input width; keeping all features.", stacklevel=3)
+        target = width
+    if isinstance(step, (float, np.floating)) and 0 < step < 1:
+        step = max(1, int(step * width))
+    step = _integer(step, "step", 1)
+    # The last removal can be shorter. Report widths from smallest to largest.
+    return np.array([*range(width, target, -step), target][::-1], dtype=np.intp)
+
+
+def _fresh_estimator(estimator):
+    if hasattr(estimator, "__sklearn_clone__"):
+        return estimator.__sklearn_clone__()
+    if isinstance(estimator, _Estimator):
+        # Fitted Rust objects can carry training state and need not be copyable.
+        return type(estimator)(**copy.deepcopy(estimator.get_params(deep=False)))
+    return copy.deepcopy(estimator)
+
+
+def _eliminate(estimator, x, y, widths, record=None):
+    support = np.ones(x.shape[1], dtype=bool)
+    ranking = np.ones(x.shape[1], dtype=np.intp)
+    for i in reversed(range(len(widths))):
+        columns = np.flatnonzero(support)
+        model = _fresh_estimator(estimator).fit(x[:, columns], y)
+        if record is not None:
+            record(i, model, columns, support, ranking)
+        if i == 0:
+            return model, support, ranking
+        importance = _feature_importance(model, square=True)
+        drop = widths[i] - widths[i - 1]
+        worst = np.argsort(importance, kind="stable")[:drop]
+        support[columns[worst]] = False
+        ranking[~support] += 1
+
+
+def _rfe_fold(estimator, x, y, widths, train, test):
+    held_x, held_y = x[test], y[test]
+    scores = np.empty(len(widths))
+    masks = np.empty((len(widths), x.shape[1]), dtype=bool)
+    ranks = np.empty(masks.shape, dtype=np.intp)
+
+    def record(i, model, columns, support, ranking):
+        scores[i] = model.score(held_x[:, columns], held_y)
+        masks[i] = support
+        ranks[i] = ranking
+
+    _eliminate(estimator, x[train], y[train], widths, record)
+    return scores, masks, ranks
 
 
 class _MaskSelector(_Transformer):
@@ -177,8 +247,11 @@ class _MaskSelector(_Transformer):
         return np.flatnonzero(mask) if indices else mask.copy()
 
     def transform(self, X):
+        mask = self._fitted()
         x = _matrix(X)
-        return x[:, self._fitted()]
+        if x.shape[1] != self.n_features_in_:
+            raise ValueError("Feature count changed")
+        return x[:, mask]
 
 
 class RFE(_MaskSelector):
@@ -193,34 +266,30 @@ class RFE(_MaskSelector):
         self.step = step
 
     def fit(self, X, y):
-        import copy
-        x = _array(X)
-        y_arr = np.asarray(y)
-        n_features = x.shape[1]
-        target = n_features // 2 if self.n_features_to_select is None else _integer(self.n_features_to_select, "n_features_to_select", 1)
-        support = np.ones(n_features, dtype=bool)
-        ranking = np.ones(n_features, dtype=np.intp)
-        step = max(1, int(self.step * n_features)) if isinstance(self.step, float) and self.step < 1 else _integer(self.step, "step", 1)
-        while support.sum() > target:
-            features = np.flatnonzero(support)
-            est = copy.deepcopy(self.estimator).fit(x[:, features], y_arr)
-            imp = _feature_importance(est)
-            drop = min(step, int(support.sum()) - target)
-            worst = features[np.argsort(imp)[:drop]]
-            support[worst] = False
-            ranking[~support] += 1
-        final_features = np.flatnonzero(support)
-        self.estimator_ = copy.deepcopy(self.estimator).fit(x[:, final_features], y_arr)
-        self.support_ = support
-        self.ranking_ = ranking
-        self.n_features_ = int(support.sum())
-        return self._store(support, x)
+        x, y = _array(X), np.asarray(y)
+        widths = _rfe_widths(x, y, self.n_features_to_select, self.step)
+        return self._refit(x, y, widths)
+
+    def _refit(self, x, y, widths):
+        self.estimator_, self.support_, self.ranking_ = _eliminate(self.estimator, x, y, widths)
+        self.n_features_ = int(widths[0])
+        return self._store(self.support_, x)
+
+    @property
+    def classes_(self):
+        return self.estimator_.classes_
+
+    def predict(self, X):
+        selected = self.transform(X)
+        return self.estimator_.predict(selected)
+
+    def score(self, X, y):
+        selected = self.transform(X)
+        return self.estimator_.score(selected, y)
 
 
-class RFECV(_MaskSelector):
-    """Recursive feature elimination with cross-validation."""
-    _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
-    _requires_y = True
+class RFECV(RFE):
+    """Score one elimination path per fold and refit at the best width."""
     _params = ("estimator", "step", "min_features_to_select", "cv")
 
     def __init__(self, estimator, *, step=1, min_features_to_select=1, cv=5):
@@ -230,29 +299,26 @@ class RFECV(_MaskSelector):
         self.cv = cv
 
     def fit(self, X, y):
-        import copy
         from .model_selection import _cv_splits
-        x = _array(X)
-        y_arr = np.asarray(y)
-        n_features = x.shape[1]
-        min_f = _integer(self.min_features_to_select, "min_features_to_select", 1)
-        splits = _cv_splits(self.cv, x, y_arr, classifier=_estimator_type_of(self.estimator) == "classifier")
-        best_score, best_k = -np.inf, n_features
-        for k in range(min_f, n_features + 1):
-            rfe = RFE(self.estimator, n_features_to_select=k, step=self.step)
-            scores = []
-            for train, test in splits:
-                rfe.fit(x[train], y_arr[train])
-                scores.append(float(rfe.estimator_.score(x[test][:, rfe.support_], y_arr[test])))
-            m = float(np.mean(scores))
-            if m > best_score:
-                best_score, best_k = m, k
-        final = RFE(self.estimator, n_features_to_select=best_k, step=self.step).fit(x, y_arr)
-        self.estimator_ = final.estimator_
-        self.support_ = final.support_
-        self.ranking_ = final.ranking_
-        self.n_features_ = final.n_features_
-        return self._store(self.support_, x)
+        x, y = _array(X), np.asarray(y)
+        widths = _rfe_widths(x, y, self.min_features_to_select, self.step, cv=True)
+        splits = _cv_splits(self.cv, x, y, classifier=self._estimator_type == "classifier")
+        if not splits:
+            raise ValueError("Expected at least one validation split")
+        scores = np.empty((len(splits), len(widths)))
+        results = {"n_features": widths}
+        for i, (train, test) in enumerate(splits):
+            scores[i], masks, ranks = _rfe_fold(self.estimator, x, y, widths, train, test)
+            results[f"split{i}_test_score"] = scores[i]
+            results[f"split{i}_support"] = masks
+            results[f"split{i}_ranking"] = ranks
+        results["mean_test_score"] = scores.mean(axis=0)
+        results["std_test_score"] = scores.std(axis=0)
+        # First maximum in ascending width order keeps the smaller subset on ties.
+        best = np.argmax(scores.sum(axis=0))
+        self._refit(x, y, widths[best:])
+        self.cv_results_ = results
+        return self
 
 
 class SelectFromModel(_MaskSelector):
@@ -265,7 +331,6 @@ class SelectFromModel(_MaskSelector):
         self.max_features = max_features
 
     def fit(self, X, y=None):
-        import copy
         x = _array(X)
         self.estimator_ = copy.deepcopy(self.estimator).fit(x, y) if y is not None else copy.deepcopy(self.estimator).fit(x)
         imp = _feature_importance(self.estimator_)
@@ -292,7 +357,6 @@ class SequentialFeatureSelector(_MaskSelector):
         self.cv = cv
 
     def fit(self, X, y=None):
-        import copy
         from .model_selection import _cv_splits
         x = _array(X)
         y_arr = None if y is None else np.asarray(y)

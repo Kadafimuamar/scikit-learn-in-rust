@@ -1,15 +1,24 @@
 //! Unit deviances shared by regression scores and generalized linear models.
-use crate::{Result, Vector};
+use crate::{
+    Result, Vector, array_all,
+    sample_weight::{self, Rules},
+};
 
 /// Half the unit deviance, including the target-only term so a perfect
 /// prediction has zero loss. `mu` must be positive unless `power == 0`.
+#[inline]
 pub(crate) fn half(y: f64, mu: f64, power: f64) -> f64 {
+    if power == 0. {
+        let delta = mu - y;
+        return 0.5 * delta * delta;
+    }
+    positive_mean_half(y, mu, power)
+}
+
+fn positive_mean_half(y: f64, mu: f64, power: f64) -> f64 {
     let delta = mu - y;
     if delta == 0. {
         return 0.;
-    }
-    if power == 0. {
-        return 0.5 * delta * delta;
     }
     if power == 1.5 {
         let root = mu.sqrt();
@@ -65,22 +74,13 @@ impl<'a> Targets<'a> {
     pub fn new(y: &'a Vector, w: Option<&'a Vector>, power: f64) -> Result<Self> {
         if !power.is_finite()
             || y.is_empty()
-            || y.iter()
-                .any(|&v| !v.is_finite() || (power > 0. && v < 0.) || (power >= 2. && v == 0.))
+            || !array_all(y.view(), |v| {
+                v.is_finite() & ((power <= 0.) | (v >= 0.)) & ((power < 2.) | (v > 0.))
+            })
         {
             return Err("invalid targets for the requested Tweedie power");
         }
-        let mass = if let Some(w) = w {
-            if w.len() != y.len() || w.iter().any(|&v| v < 0.) {
-                return Err("expected one nonnegative weight per target");
-            }
-            w.sum()
-        } else {
-            y.len() as f64
-        };
-        if !mass.is_finite() || mass <= 0. {
-            return Err("sample weights require positive finite mass");
-        }
+        let mass = sample_weight::check(w, y.len(), Rules::FINITE_MASS)?;
         Ok(Self {
             y,
             weights: w,
@@ -106,17 +106,19 @@ impl<'a> Targets<'a> {
     }
     fn deviance(&self, predicted: &Vector) -> Result<f64> {
         if predicted.len() != self.y.len()
-            || predicted
-                .iter()
-                .any(|&v| !v.is_finite() || (self.power != 0. && v <= 0.))
+            || !array_all(predicted.view(), |v| {
+                v.is_finite() & ((self.power == 0.) | (v > 0.))
+            })
         {
             return Err("expected one finite prediction per target, positive for nonzero power");
         }
         let mut loss = 0.;
-        for (i, (&y, &mu)) in self.y.iter().zip(predicted).enumerate() {
+        // The domain checks above include excluded rows. For the loss
+        // itself, read the pair only if its normalized weight contributes.
+        for i in 0..self.y.len() {
             let w = self.weight(i);
             if w > 0. {
-                loss += w * half(y, mu, self.power);
+                loss += w * half(self.y[i], predicted[i], self.power);
             }
         }
         let result = 2. * loss;

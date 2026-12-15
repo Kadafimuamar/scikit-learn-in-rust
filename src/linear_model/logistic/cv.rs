@@ -2,7 +2,10 @@
 //! workers share the input matrix, including its sparse representation.
 use super::{LogisticModel, LogisticRegression, Objective, likelihood};
 use crate::{
-    Axis, Labels, Matrix, Result, Vector, argmax, csr::Features, parallel::try_map_bounded,
+    Axis, Labels, Matrix, Result, Vector, argmax,
+    csr::Features,
+    parallel::try_map_bounded,
+    sample_weight::{self, Rules},
     stratified_folds,
 };
 use ndarray::{Array2, Array3, Array4, Array5, s};
@@ -40,12 +43,10 @@ impl LogisticModel {
         scoring: LogisticScore,
     ) -> Result<f64> {
         let mut logits = self.decision_function(x)?;
-        if y.len() != logits.nrows()
-            || weights
-                .is_some_and(|w| w.len() != y.len() || w.iter().any(|&a| a < 0. || !a.is_finite()))
-        {
-            return Err("expected one label and finite nonnegative weight per row");
+        if y.len() != logits.nrows() {
+            return Err("expected one label per row");
         }
+        sample_weight::check(weights, y.len(), Rules::FINITE_MASS)?;
         let (mut total, mut mass) = (0., 0.);
         for (i, row) in logits.rows_mut().into_iter().enumerate() {
             let truth = self

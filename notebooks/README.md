@@ -12,6 +12,9 @@ figures first. **Save animation as SVG** gives you a replay for offline use.
 | [How much is a five-star review worth?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/target-encoding.html) | A single review moving toward the city mean | [target-encoding.ipynb](target-encoding.ipynb) |
 | [Can a bad reading hide its own error?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/ridge-cv.html) | Two ridge fits as one reading rises; check the leave-one-out error with an explicit refit | [ridge-cv.ipynb](ridge-cv.ipynb) |
 | [Can rank two rescue rank one?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/select-fdr.html) | A pair of sensors passing together as the cutoff changes; compare the fitted mask with a sorted scan | [select-fdr.ipynb](select-fdr.ipynb) |
+| [When should a solver go all the way?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/sigmoid-step.html) | A one-class SVM splitting a unit of weight between two readings as the lowest point moves away from the edge | [sigmoid-step.ipynb](sigmoid-step.ipynb) |
+| [Can a copy change which sensor survives?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/variance-layout.html) | Two copies of the same readings crossing a variance cutoff differently as the running sum grows | [variance-layout.ipynb](variance-layout.ipynb) |
+| [Why does the loss curve say 4.83?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/batch-loss.html) | The predictions seen during training versus rescoring the same rows after the last update | [batch-loss.ipynb](batch-loss.ipynb) |
 
 ## Run in Jupyter
 

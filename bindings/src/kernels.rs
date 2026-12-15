@@ -53,6 +53,12 @@ pub fn pairwise<'py>(
 #[pyclass(frozen)]
 pub struct DualRidge(KernelFit);
 
+#[derive(FromPyObject)]
+enum RidgeWeights<'py> {
+    Rows(Y<'py>),
+    Uniform(f64),
+}
+
 #[pymethods]
 impl DualRidge {
     #[new]
@@ -62,14 +68,21 @@ impl DualRidge {
         y: X<'_>,
         options: Options,
         alpha: Vec<f64>,
-        weights: Option<Y<'_>>,
+        weights: Option<RidgeWeights<'_>>,
     ) -> PyResult<Self> {
         let solver = KernelRidge::default().with_kernel(kernel(options, x.view().shape().1)?);
         let y = y.as_array().to_owned();
-        let w = weights.map(|a| a.as_array().to_owned());
-        py.detach(|| solver.fit_targets(x.view(), &y, w.as_ref(), Some(&alpha)))
-            .map(Self)
-            .map_err(invalid)
+        let fit = match weights {
+            Some(RidgeWeights::Uniform(w)) => {
+                py.detach(|| solver.fit_targets_with_uniform_weight(x.view(), &y, w, Some(&alpha)))
+            }
+            Some(RidgeWeights::Rows(w)) => {
+                let w = w.as_array().to_owned();
+                py.detach(|| solver.fit_targets(x.view(), &y, Some(&w), Some(&alpha)))
+            }
+            None => py.detach(|| solver.fit_targets(x.view(), &y, None, Some(&alpha))),
+        };
+        fit.map(Self).map_err(invalid)
     }
     fn coefficients<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray2<f64>> {
         self.0.dual_coef.clone().into_pyarray(py)

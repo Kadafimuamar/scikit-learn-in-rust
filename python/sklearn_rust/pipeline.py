@@ -2,7 +2,7 @@
 import copy
 import numpy as np
 
-from ._base import _Estimator, _Transformer
+from ._base import _Estimator, _estimator_type_of, _tags_of, _Transformer
 
 
 def _clone(est):
@@ -15,6 +15,22 @@ class Pipeline(_Estimator):
 
     def __init__(self, steps):
         self.steps = steps
+
+    @property
+    def _estimator_type(self):
+        return _estimator_type_of(self.steps[-1][1]) if self.steps else None
+
+    def __sklearn_tags__(self):
+        tags = super().__sklearn_tags__()
+        steps = [step for _, step in self.steps if step is not None and step != "passthrough"]
+        tags.input_tags.sparse = all(_tags_of(step).input_tags.sparse for step in steps)
+        final = self.steps[-1][1] if self.steps else None
+        if final is not None and final != "passthrough":
+            last = _tags_of(final)
+            tags.transformer_tags = copy.deepcopy(last.transformer_tags)
+            tags.classifier_tags = copy.deepcopy(last.classifier_tags)
+            tags.regressor_tags = copy.deepcopy(last.regressor_tags)
+        return tags
 
     @property
     def named_steps(self):

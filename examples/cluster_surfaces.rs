@@ -6,8 +6,8 @@ mod hierarchy;
 use sklearn_rust::{
     Matrix, Result, array,
     cluster::{
-        AffinityPropagation, BisectingKMeans, BisectingNode, CentroidInit, KMeans, MeanShift,
-        MiniBatchKMeans, Preference,
+        AffinityPropagation, BisectingKMeans, BisectingNode, CentroidInit, DBSCAN, KMeans,
+        MeanShift, MiniBatchKMeans, Preference,
     },
 };
 
@@ -23,6 +23,34 @@ fn batch(step: usize) -> Matrix {
         let offset = if i & (1 << j) == 0 { -0.043 } else { 0.043 };
         center + d + offset
     })
+}
+
+// The signed weights sum to zero at every slider position. Track both
+// core rows and labels: a point that loses core status may still be a border.
+fn weighted_neighborhoods() -> Result<()> {
+    let rule = DBSCAN::new(1.).with_min_samples(3);
+    let weights = array![2., 1., -3.];
+    let checks = [[0., 0.], [1., 0.], [2., 0.], [5., 0.], [0., 1.], [0.5, 1.]];
+    let normalized = checks.map(|[x, y]| [(x + 1.5) / 8., (y + 4.) / 8.]);
+    println!("export const massChecks = {normalized:?}, massFits = [");
+    for tick in 0..=20 {
+        let position = tick as f64 / 4.;
+        let x = array![[0., 0.], [1., 0.], [position, 0.]];
+        let fit = rule.fit_with_sample_weight(&x, &weights)?;
+        let sums = checks.map(|[a, b]| {
+            x.outer_iter()
+                .zip(&weights)
+                .filter(|(row, _)| (row[0] - a).hypot(row[1] - b) <= rule.eps)
+                .map(|(_, w)| w)
+                .sum::<f64>()
+        });
+        println!(
+            "{},",
+            json!([fit.core_sample_indices, fit.labels.to_vec(), sums])
+        );
+    }
+    println!("];");
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -169,5 +197,6 @@ fn main() -> Result<()> {
         );
     }
     println!("];");
+    weighted_neighborhoods()?;
     hierarchy::render(&x, &points(&probes))
 }

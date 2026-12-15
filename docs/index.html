@@ -181,6 +181,45 @@
           <a href="notebooks/select-fdr.ipynb" download aria-label="Download the false discovery rate notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-sigmoid-step">
+        <div class="eyebrow">One-class SVM</div>
+        <h3>When should a solver go all the way?</h3>
+        <div class="chart" data-chart="sigmoid-step">
+          <img src="notebooks/sigmoid-step.svg" width="480" height="308" alt="The lowest cost is at the right edge. Reading B gets all the weight.">
+        </div>
+        <p>Two readings share one unit of weight. Follow the mint dot to the lowest cost. Change one sensor until the best split moves away from the edge.</p>
+        <div class="book-links">
+          <a href="notebooks/sigmoid-step.html">Read notebook →</a>
+          <a href="#models/sigmoid-step" data-lab="sigmoid-step" aria-label="Open the one-class sigmoid SVM in 3D">3D ↗</a>
+          <a href="notebooks/sigmoid-step.ipynb" download aria-label="Download the one-class SVM notebook">.ipynb ↓</a>
+        </div>
+      </article>
+      <article id="book-variance-layout">
+        <div class="eyebrow">Variance threshold</div>
+        <h3>Can a copy change which sensor survives?</h3>
+        <div class="chart" data-chart="variance-layout">
+          <img src="notebooks/variance-layout.svg" width="480" height="308" alt="At 40,000 rows the orange curve crosses 0.4. The mint curve is still near 0.25.">
+        </div>
+        <p>Repeat the same pair of readings. Watch two ways of adding them up give different answers, then see how a new sensor changes distances in 3D.</p>
+        <div class="book-links">
+          <a href="notebooks/variance-layout.html">Read notebook →</a>
+          <a href="#models/variance-layout" data-lab="variance-layout" aria-label="Open variance threshold in 3D">3D ↗</a>
+          <a href="notebooks/variance-layout.ipynb" download aria-label="Download the variance threshold notebook">.ipynb ↓</a>
+        </div>
+      </article>
+      <article id="book-batch-loss">
+        <div class="eyebrow">Minibatch learning</div>
+        <h3>Why does the loss curve say 4.83?</h3>
+        <div class="chart" data-chart="batch-loss">
+          <img src="notebooks/batch-loss.svg" width="480" height="308" alt="At a learning rate of 1, training records 4.83. Scoring the final model on the same rows gives 3.33.">
+        </div>
+        <p>Follow three predictions through two updates. Change the learning rate to see why the loss during training differs from the final model’s error.</p>
+        <div class="book-links">
+          <a href="notebooks/batch-loss.html">Read notebook →</a>
+          <a href="#models/batch-loss" data-lab="batch-loss" aria-label="Open minibatch loss in 3D">3D ↗</a>
+          <a href="notebooks/batch-loss.ipynb" download aria-label="Download the minibatch learning notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -307,6 +346,12 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false"><small>83</small>Break a score tie</button>
         <button aria-pressed="false"><small>84</small>Zero or missing?</button>
         <button aria-pressed="false"><small>85</small>Count observations</button>
+        <button aria-pressed="false"><small>86</small>Trace a fold</button>
+        <button aria-pressed="false" data-model="weighted-dbscan"><small>87</small>Weigh a neighborhood</button>
+        <button aria-pressed="false" data-model="sigmoid-step"><small>88</small>Split a unit of weight</button>
+        <button aria-pressed="false"><small>89</small>Restore each target</button>
+        <button aria-pressed="false" data-model="variance-layout"><small>90</small>Change the layout</button>
+        <button aria-pressed="false" data-model="batch-loss"><small>91</small>Score each batch</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>

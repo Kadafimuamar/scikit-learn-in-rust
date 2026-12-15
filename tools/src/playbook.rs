@@ -1415,18 +1415,19 @@ pub fn lessons() -> Result<()> {
     );
     let error=browser.eval("
         const {models}=await import('./models.js');
-        const {clusterChecks,lloyd,stream,divisions,modes,exemplars,wardCuts,birchTrees,
+        const {clusterChecks,lloyd,stream,divisions,modes,exemplars,massFits,massChecks,wardCuts,birchTrees,
                prefixes,strengths,partitions}=await import('./cluster-data.js');
         const {mapChecks,stressMaps,paths,localMaps,islands}=await import('./manifold-data.js');
         const {pairedChecks,crossSvd,canonical}=await import('./paired-data.js');
         const {penaltyChecks,groupFits,validations}=await import('./penalty-data.js');
         const {robustChecks,pursuitFits,angleFits,huberFits,consensusFits}=await import('./robust-data.js');
         const {validationChecks,planes,deletedFits,marginFits,logitFits,durationFits}=await import('./validation-data.js');
-        const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits}=await import('./online-data.js');
+        const {onlineChecks,windFits,frontFits,supportFits,audioFits,factorFits,batchChecks,batchFits}=await import('./online-data.js');
         const {nmfChecks,noteFits,pickupFits,topicChecks,topicFits}=await import('./nonnegative-data.js');
         const {sparseChecks,brushFits,thermalFits}=await import('./sparse-data.js');
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
-        const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits}=await import('./feature-data.js');
+        const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits,varianceChecks,varianceFits}=await import('./feature-data.js');
+        const {sigmoidChecks,sigmoidFits}=await import('./kernel-data.js');
         const specs=[['kmeans',lloyd],['mini-batch',stream],['bisecting',divisions],
                      ['mean-shift',modes],['affinity',exemplars],['ward',wardCuts],
                      ['birch',birchTrees],['optics',prefixes],['hdbscan',strengths],['spectral',partitions],
@@ -1446,7 +1447,10 @@ pub fn lessons() -> Result<()> {
                      ['sparse-pca',thermalFits,sparseChecks],['quantile-map',parcelFits,marginalChecks],
                      ['power-map',rainFits,marginalChecks],['bins',contourFits,featureChecks],
                      ['splines',gateFits,featureChecks],['target-encoding',cafeFits,featureChecks],
-                     ['select-fdr',fdrFits,fdrChecks]];
+                     ['select-fdr',fdrFits,fdrChecks],['weighted-dbscan',massFits,massChecks],
+                     ['sigmoid-step',sigmoidFits,sigmoidChecks],
+                     ['variance-layout',varianceFits,varianceChecks],
+                     ['batch-loss',batchFits,batchChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

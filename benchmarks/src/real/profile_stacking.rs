@@ -5,7 +5,11 @@ use anyhow::{Context, Error, Result, ensure};
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sklearn_bench::{Case, Job, Phase, Request, measure};
+use sklearn_bench::{
+    Case, Job, Phase, Request,
+    builds::{Builds, hashes, hex},
+    measure,
+};
 use sklearn_rust::{
     Vector,
     ensemble::{StackingRegressor, SyncTrainer, Trainer},
@@ -17,7 +21,7 @@ use std::{
     fs::File,
     io::{self, Write},
     num::NonZeroUsize,
-    path::PathBuf,
+    path::Path,
     process::{Command, Stdio},
 };
 
@@ -41,9 +45,16 @@ struct Options {
     /// Repeat in alternating worker order (serial, 1, 2, 4 then 4, 2, 1, serial).
     #[arg(long, default_value = "2")]
     rounds: NonZeroUsize,
-    /// Also save the full report to a new file.
-    #[arg(long)]
-    output: Option<PathBuf>,
+    #[command(flatten)]
+    builds: Builds,
+}
+
+#[derive(Serialize)]
+struct Run {
+    build: &'static str,
+    round: usize,
+    #[serde(flatten)]
+    timings: Timings,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -123,8 +134,12 @@ pub fn worker() -> Result<()> {
     Ok(())
 }
 
-fn measure_worker(request: &Request, width: Option<NonZeroUsize>) -> Result<ResultRows> {
-    let mut command = Command::new(env::current_exe()?);
+fn measure_worker(
+    path: &Path,
+    request: &Request,
+    width: Option<NonZeroUsize>,
+) -> Result<ResultRows> {
+    let mut command = Command::new(path);
     crate::limit_threads(&mut command, request.job.threads);
     let mut child = command
         .arg("__stacking")
@@ -158,11 +173,7 @@ fn sha256(values: &[f64]) -> String {
     for value in values {
         digest.update(value.to_le_bytes());
     }
-    digest
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(digest)
 }
 
 fn same(name: &str, serial: &[f64], actual: &[f64]) -> Result<()> {
@@ -178,6 +189,10 @@ fn same(name: &str, serial: &[f64], actual: &[f64]) -> Result<()> {
 
 pub fn run() -> Result<()> {
     let args = Options::parse_from(env::args().skip(1));
+    let Some(builds) = args.builds.prepare()? else {
+        return Ok(());
+    };
+    let before = hashes(&builds)?;
     let (name, _, _, train, test, features) = Case::Year.spec();
     let rows = args.train_rows.unwrap_or(train);
     ensure!(
@@ -204,22 +219,35 @@ pub fn run() -> Result<()> {
         job,
         prepared: Some(data.dir.path().to_owned()),
     };
-    let ResultRows {
-        timings,
-        predictions,
-        columns,
-    } = measure_worker(&request, None)?;
-    let mut runs = vec![timings];
+    let mut reference: Option<(Vec<f64>, Vec<f64>)> = None;
+    let mut runs = Vec::new();
     let mut order = [0, 1, 2, 4];
-    for round in 0..args.rounds.get() {
-        for &width in order.iter().skip(usize::from(round == 0)) {
-            let result = measure_worker(&request, NonZeroUsize::new(width))?;
-            same("prediction", &predictions, &result.predictions)?;
-            same("transform", &columns, &result.columns)?;
-            runs.push(result.timings);
+    let mut workers: Vec<_> = builds.iter().collect();
+    for round in 1..=args.rounds.get() {
+        for &width in &order {
+            for (build, path) in &workers {
+                let result = measure_worker(path, &request, NonZeroUsize::new(width))?;
+                if let Some((predictions, columns)) = &reference {
+                    same("prediction", predictions, &result.predictions)?;
+                    same("transform", columns, &result.columns)?;
+                } else {
+                    reference = Some((result.predictions, result.columns));
+                }
+                runs.push(Run {
+                    build,
+                    round,
+                    timings: result.timings,
+                });
+            }
         }
         order.reverse();
+        workers.reverse();
     }
+    ensure!(
+        before == hashes(&builds)?,
+        "a worker executable changed during the run"
+    );
+    let (predictions, columns) = reference.context("missing serial result")?;
     let rmse =
         |values| root_mean_squared_error(&truth, &Vector::from_vec(values)).map_err(Error::msg);
     let (refits, _) = columns.as_chunks::<{ PENALTIES.len() }>();
@@ -230,10 +258,10 @@ pub fn run() -> Result<()> {
         "dataset": name, "job": request.job, "folds": FOLDS, "alphas": PENALTIES,
         "predictions_sha256": sha256(&predictions), "transform_sha256": sha256(&columns),
         "rmse_years": rmse(predictions)?, "mean_baseline_rmse_years": rmse(dummy)?,
-        "member_rmse_years": member_rmse, "runs": runs,
+        "member_rmse_years": member_rmse, "runs": runs, "builds": before,
     });
     let text = serde_json::to_string_pretty(&report)?;
-    if let Some(path) = args.output {
+    if let Some(path) = args.builds.output {
         writeln!(File::create_new(path)?, "{text}")?;
     }
     println!("{text}");

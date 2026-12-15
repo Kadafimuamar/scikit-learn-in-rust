@@ -1,0 +1,300 @@
+{
+  "builds": [
+    {
+      "build": "baseline",
+      "sha256": "b71f555b2eb43588ab22a69bfd509c18de54fb4a90c01c7ffe60841457641c1a"
+    },
+    {
+      "build": "current",
+      "sha256": "a08bc986afdff92d1dd17bf49af59f5db8c81abd35fea6432902449ab744b5d1"
+    }
+  ],
+  "dataset": "Fashion-MNIST",
+  "host": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "job": {
+    "case": "fashion-mnist-mlp",
+    "features": 784,
+    "repeats": 3,
+    "seed": 42,
+    "test": 10000,
+    "threads": 1,
+    "train": 60000
+  },
+  "results": {
+    "correct": 8290,
+    "labels_sha256": "1dabc0b3dbd42dd5c49b968e7982299e817a433550086ef33a8d45aafa937347",
+    "parameters_sha256": "7fb15eae44e0df9427b20577e01a1f0da6f5001e4d427b36e6b2738c1fec8c62",
+    "probabilities_sha256": "2bf325b5cae253fd8a0b7c08f13b1c493a94d65c3a64fd8f844addeeea63ef39"
+  },
+  "revisions": {
+    "baseline": "34cc9ee",
+    "current": "1bb5d1b"
+  },
+  "runs": [
+    {
+      "build": "baseline",
+      "fit": {
+        "baseline_mib": 366.546875,
+        "extra_mib": 5.6875,
+        "median_ms": 429.43262500000003,
+        "peak_mib": 372.234375,
+        "rows_per_second": 139719.24000883722,
+        "trials_ms": [
+          429.43262500000003,
+          426.39191700000003,
+          429.6395
+        ]
+      },
+      "losses": [
+        0.7747993482118233,
+        0.5241559049418077,
+        0.47836256061919485
+      ],
+      "predict_proba": {
+        "baseline_mib": 432.5625,
+        "extra_mib": 0.46875,
+        "median_ms": 13.033332999999999,
+        "peak_mib": 433.03125,
+        "rows_per_second": 767263.4467330805,
+        "trials_ms": [
+          13.323792,
+          13.033332999999999,
+          12.7405
+        ]
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "fit": {
+        "baseline_mib": 366.5625,
+        "extra_mib": 0.671875,
+        "median_ms": 420.923625,
+        "peak_mib": 367.234375,
+        "rows_per_second": 142543.67404538055,
+        "trials_ms": [
+          420.956375,
+          420.923625,
+          418.772084
+        ]
+      },
+      "losses": [
+        0.7747993482118233,
+        0.5241559049418077,
+        0.47836256061919485
+      ],
+      "predict_proba": {
+        "baseline_mib": 427.546875,
+        "extra_mib": 2.46875,
+        "median_ms": 12.809875,
+        "peak_mib": 430.015625,
+        "rows_per_second": 780647.7424643098,
+        "trials_ms": [
+          12.881042,
+          12.809875,
+          12.577875
+        ]
+      },
+      "round": 1
+    },
+    {
+      "build": "current",
+      "fit": {
+        "baseline_mib": 366.5625,
+        "extra_mib": 1.078125,
+        "median_ms": 421.54712500000005,
+        "peak_mib": 367.640625,
+        "rows_per_second": 142332.84119776642,
+        "trials_ms": [
+          423.57475,
+          421.54712500000005,
+          420.317084
+        ]
+      },
+      "losses": [
+        0.7747993482118233,
+        0.5241559049418077,
+        0.47836256061919485
+      ],
+      "predict_proba": {
+        "baseline_mib": 427.765625,
+        "extra_mib": 2.46875,
+        "median_ms": 12.899000000000001,
+        "peak_mib": 430.234375,
+        "rows_per_second": 775253.8956508256,
+        "trials_ms": [
+          12.888458,
+          13.896917,
+          12.899000000000001
+        ]
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "fit": {
+        "baseline_mib": 366.546875,
+        "extra_mib": 6.0,
+        "median_ms": 428.777833,
+        "peak_mib": 372.546875,
+        "rows_per_second": 139932.6070104935,
+        "trials_ms": [
+          437.554708,
+          426.833084,
+          428.777833
+        ]
+      },
+      "losses": [
+        0.7747993482118233,
+        0.5241559049418077,
+        0.47836256061919485
+      ],
+      "predict_proba": {
+        "baseline_mib": 432.5625,
+        "extra_mib": 0.46875,
+        "median_ms": 12.878916,
+        "peak_mib": 433.03125,
+        "rows_per_second": 776462.8638000279,
+        "trials_ms": [
+          12.878916,
+          12.875124999999999,
+          12.935
+        ]
+      },
+      "round": 2
+    },
+    {
+      "build": "baseline",
+      "fit": {
+        "baseline_mib": 366.546875,
+        "extra_mib": 5.6875,
+        "median_ms": 431.873917,
+        "peak_mib": 372.234375,
+        "rows_per_second": 138929.43666704465,
+        "trials_ms": [
+          434.023917,
+          431.873917,
+          425.678958
+        ]
+      },
+      "losses": [
+        0.7747993482118233,
+        0.5241559049418077,
+        0.47836256061919485
+      ],
+      "predict_proba": {
+        "baseline_mib": 432.546875,
+        "extra_mib": 0.46875,
+        "median_ms": 12.818542,
+        "peak_mib": 433.015625,
+        "rows_per_second": 780119.923155067,
+        "trials_ms": [
+          12.818542,
+          12.861541,
+          12.766375
+        ]
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "fit": {
+        "baseline_mib": 366.5625,
+        "extra_mib": 1.28125,
+        "median_ms": 423.20662500000003,
+        "peak_mib": 367.84375,
+        "rows_per_second": 141774.71820059526,
+        "trials_ms": [
+          420.518166,
+          427.437542,
+          423.20662500000003
+        ]
+      },
+      "losses": [
+        0.7747993482118233,
+        0.5241559049418077,
+        0.47836256061919485
+      ],
+      "predict_proba": {
+        "baseline_mib": 428.015625,
+        "extra_mib": 2.46875,
+        "median_ms": 13.082042,
+        "peak_mib": 430.484375,
+        "rows_per_second": 764406.6576150727,
+        "trials_ms": [
+          13.157916,
+          12.890916,
+          13.082042
+        ]
+      },
+      "round": 3
+    },
+    {
+      "build": "current",
+      "fit": {
+        "baseline_mib": 366.5625,
+        "extra_mib": 0.671875,
+        "median_ms": 420.992208,
+        "peak_mib": 367.234375,
+        "rows_per_second": 142520.45254006222,
+        "trials_ms": [
+          421.008667,
+          420.992208,
+          418.99895799999996
+        ]
+      },
+      "losses": [
+        0.7747993482118233,
+        0.5241559049418077,
+        0.47836256061919485
+      ],
+      "predict_proba": {
+        "baseline_mib": 427.234375,
+        "extra_mib": 2.46875,
+        "median_ms": 12.809958,
+        "peak_mib": 429.703125,
+        "rows_per_second": 780642.6843866311,
+        "trials_ms": [
+          12.818541,
+          12.809958,
+          12.57525
+        ]
+      },
+      "round": 4
+    },
+    {
+      "build": "baseline",
+      "fit": {
+        "baseline_mib": 366.546875,
+        "extra_mib": 5.890625,
+        "median_ms": 426.231084,
+        "peak_mib": 372.4375,
+        "rows_per_second": 140768.7103364803,
+        "trials_ms": [
+          424.347666,
+          426.231084,
+          431.623625
+        ]
+      },
+      "losses": [
+        0.7747993482118233,
+        0.5241559049418077,
+        0.47836256061919485
+      ],
+      "predict_proba": {
+        "baseline_mib": 432.5625,
+        "extra_mib": 0.46875,
+        "median_ms": 12.88175,
+        "peak_mib": 433.03125,
+        "rows_per_second": 776292.041065849,
+        "trials_ms": [
+          13.118459000000001,
+          12.88175,
+          12.81175
+        ]
+      },
+      "round": 4
+    }
+  ],
+  "settings": "32 ReLU units, L2 α = 1e-4, SGD η = 0.05, no momentum, 128-row batches, 3 ordered epochs"
+}

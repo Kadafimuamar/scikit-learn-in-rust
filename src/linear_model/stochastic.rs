@@ -2,8 +2,11 @@
 //! multiple epochs; `partial_fit` runs one and retains the learning clock.
 use super::{LinearModel, SolverStop};
 use crate::{
-    Array1, Axis, Labels, Matrix, Result, Vector, csr::Features, logit::binary_probabilities,
+    Array1, Axis, Labels, Matrix, Result, Vector,
+    csr::Features,
+    logit::binary_probabilities,
     mt19937::Mt19937,
+    sample_weight::{self, Rules},
 };
 use ndarray::{ArrayView1, ArrayViewMut1, linalg::general_mat_vec_mul};
 use rayon::prelude::*;
@@ -88,14 +91,7 @@ impl Default for SgdOptions {
 
 fn validate(x: Features<'_>, w: Option<&Vector>) -> Result<()> {
     x.validate(|_| true)?;
-    if let Some(w) = w {
-        if w.len() != x.shape().0 || w.iter().any(|v| !v.is_finite() || *v < 0.) {
-            return Err("expected one finite nonnegative weight per sample");
-        }
-        if !w.iter().any(|v| *v > 0.) {
-            return Err("sample weights must have positive mass");
-        }
-    }
+    sample_weight::check(w, x.shape().0, Rules::POSITIVE)?;
     Ok(())
 }
 

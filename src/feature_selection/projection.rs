@@ -1,5 +1,5 @@
 //! Apply fitted selections in feature order, including public, editable masks.
-use crate::{Axis, Matrix, Result, check_shape, finite_matrix, matrix_all};
+use crate::{Axis, Matrix, Result, array_all, check_shape, finite_matrix};
 use ndarray::{ArrayView2, ArrayViewMut2};
 use rayon::prelude::*;
 
@@ -26,7 +26,7 @@ pub(super) fn project_with(
     // Column-major and strided features can use ndarray's column copies.
     // An empty discovery set still requires checking the whole input.
     if x.strides()[1] != 1 || indices.is_empty() {
-        if !matrix_all(x.view(), &valid) {
+        if !array_all(x.view(), &valid) {
             return Err(error);
         }
         return Ok(x.select(Axis(1), indices));

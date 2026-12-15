@@ -71,6 +71,7 @@ class _Online(_Estimator):
 
 class SGDRegressor(_Online, _Regressor):
     """Weighted linear regression with one pass per partial_fit call."""
+    _sparse_input = True
     def __init__(self, loss="squared_error", *, penalty="l2", alpha=.0001, l1_ratio=.15,
                  fit_intercept=True, max_iter=1000, tol=.001, shuffle=True, epsilon=.1,
                  random_state=None, learning_rate="invscaling", eta0=.01, power_t=.25,
@@ -90,6 +91,7 @@ class SGDRegressor(_Online, _Regressor):
 
 class SGDClassifier(_Online, _Classifier):
     """Binary and one-vs-rest SGD. Declare all classes on the first partial_fit."""
+    _sparse_input = True
     _params = _Online._params + ("class_weight",)
 
     def __init__(self, loss="hinge", *, penalty="l2", alpha=.0001, l1_ratio=.15,
@@ -116,10 +118,7 @@ class SGDClassifier(_Online, _Classifier):
             known = supplied
         if known is None:
             raise ValueError("Supply classes for the first batch")
-        y = np.asarray(y)
-        if y.ndim != 1 or not np.isin(y, known).all():
-            raise ValueError("Expected a vector of known labels")
-        codes = np.searchsorted(known, y).astype(np.uintp)
+        codes = self._known_labels(y, known)
         return self._update(X, codes, sample_weight, True, known)
 
     def predict(self, X):
@@ -154,6 +153,8 @@ class Perceptron(SGDClassifier):
 
 class SGDOneClassSVM(_Online):
     """Linear outlier detector with a learned offset."""
+    _estimator_type = "outlier_detector"
+    _sparse_input = True
     _offset = True
     _params = ("nu", "fit_intercept", "max_iter", "tol", "shuffle", "random_state",
                "learning_rate", "eta0", "power_t", "average")

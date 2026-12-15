@@ -1,8 +1,8 @@
-//! Terrain bands, commuting profiles, café ratings and discovery counts.
+//! Terrain bands, commuting profiles, café ratings and feature selection.
 use serde_json::json;
 use sklearn_rust::{
     Matrix, Result, Vector, array,
-    feature_selection::GenericUnivariateSelect,
+    feature_selection::{GenericUnivariateSelect, VarianceThreshold},
     preprocessing::{
         BinStrategy, KBinsDiscretizer, SplineExtrapolation, SplineTransformer, TargetEncoder,
         TargetType,
@@ -154,6 +154,55 @@ fn discoveries() -> Result<()> {
     Ok(())
 }
 
+fn variance_layout() -> Result<()> {
+    // P and Q differ only in A. The two axes span [offset, offset+1]
+    // and [0, 2]. Use dyadic probe positions exact at this offset.
+    let offset = 1e12;
+    let checks = [[0., 0.5], [1., 0.5], [0.25, 0.875], [0.5, 0.], [0.75, 0.25]];
+    let query = Matrix::from_shape_fn((checks.len(), 2), |(i, j)| {
+        if j == 0 {
+            offset + checks[i][0]
+        } else {
+            2. * checks[i][1]
+        }
+    });
+    println!(
+        "export const varianceChecks={}, varianceFits=[",
+        json!(checks)
+    );
+    for n in (5_000..=100_000).step_by(5_000) {
+        let x = Matrix::from_shape_fn((n, 2), |(i, j)| {
+            let bit = (i % 2) as f64;
+            if j == 0 { offset + bit } else { 2. * bit }
+        });
+        let fit = VarianceThreshold(0.4).fit(&x)?;
+        let mean = x.column(0).iter().fold(0., |sum, &v| sum + v) / n as f64;
+        let center = fit.transform(&array![[mean, 1.]])?;
+        let selected = fit.transform(&query)?;
+        let distances: Vec<_> = selected
+            .rows()
+            .into_iter()
+            .map(|row| {
+                row.iter()
+                    .zip(&center)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+            })
+            .collect();
+        println!(
+            "{},",
+            json!([
+                mean - offset,
+                fit.variances()[0],
+                fit.indices().contains(&0),
+                distances
+            ])
+        );
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     println!(
         "export const featureChecks={};",
@@ -162,5 +211,6 @@ fn main() -> Result<()> {
     terrain()?;
     commuters()?;
     cafes()?;
-    discoveries()
+    discoveries()?;
+    variance_layout()
 }

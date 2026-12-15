@@ -2,7 +2,7 @@
 import numpy as np
 
 from . import _native
-from ._base import _Classifier, _Estimator, _array, _features, _integer
+from ._base import _Classifier, _Estimator, _array, _features, _integer, _tags_of
 
 
 def _partial_labels(y, n):
@@ -18,6 +18,7 @@ def _partial_labels(y, n):
 
 class LabelPropagation(_Classifier, _Estimator):
     """Diffuse labels across an RBF or nearest-neighbor graph, fixing known labels."""
+    _sparse_input = True
     _params = ("kernel", "gamma", "n_neighbors", "max_iter", "tol")
     alpha = None
 
@@ -49,6 +50,7 @@ class LabelPropagation(_Classifier, _Estimator):
 
 class LabelSpreading(LabelPropagation):
     """Diffuse labels on the normalized graph with soft clamping."""
+    _sparse_input = True
     _params = LabelPropagation._params + ("alpha",)
 
     def __init__(self, kernel="rbf", *, gamma=20., n_neighbors=7, alpha=.2,
@@ -64,6 +66,7 @@ class LabelSpreading(LabelPropagation):
 
 class SelfTrainingClassifier(_Classifier, _Estimator):
     """Refit a probabilistic classifier using high-confidence pseudo-labels."""
+    _sparse_input = property(lambda self: _tags_of(self.estimator).input_tags.sparse)
     _params = ("estimator", "threshold", "criterion", "k_best", "max_iter")
 
     def __init__(self, estimator, *, threshold=.75, criterion="threshold", k_best=10, max_iter=10):

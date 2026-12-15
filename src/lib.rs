@@ -31,6 +31,7 @@ pub mod dummy;
 pub mod ensemble;
 pub mod feature_extraction;
 pub mod feature_selection;
+mod folds;
 pub mod frozen;
 pub mod gaussian_process;
 pub mod impute;
@@ -51,13 +52,20 @@ pub mod naive_bayes;
 pub mod neighbors;
 pub mod neural_network;
 mod parallel;
+mod patience;
 pub mod pipeline;
 pub mod preprocessing;
 pub mod random_projection;
+mod reduction;
+mod sample_weight;
 pub mod semi_supervised;
 pub mod svm;
 pub mod tree;
 pub mod workflow;
+
+use folds::{
+    check_folds, kfold, stratified_folds, stratified_ids, stratified_kfold, validation_range,
+};
 
 #[cfg(feature = "full")]
 mod catalog;
@@ -66,7 +74,10 @@ pub use catalog::*;
 
 // Check packed values in blocks so the inner loop can compare several
 // values at a time. Only the block boundary needs a short-circuit branch.
-fn matrix_all(x: ndarray::ArrayView2<'_, f64>, valid: impl Fn(f64) -> bool) -> bool {
+fn array_all<D: ndarray::Dimension>(
+    x: ndarray::ArrayView<'_, f64, D>,
+    valid: impl Fn(f64) -> bool,
+) -> bool {
     if let Some(values) = x.as_slice_memory_order() {
         values
             .chunks(256)
@@ -77,7 +88,7 @@ fn matrix_all(x: ndarray::ArrayView2<'_, f64>, valid: impl Fn(f64) -> bool) -> b
 }
 
 fn finite_matrix(x: ndarray::ArrayView2<'_, f64>) -> bool {
-    matrix_all(x, f64::is_finite)
+    array_all(x, f64::is_finite)
 }
 
 fn check_shape(x: &Matrix, width: usize) -> Result<()> {
@@ -132,73 +143,4 @@ fn classes(x: &Matrix, y: &Labels) -> Result<Vec<usize>> {
 
 fn argmax(scores: ndarray::ArrayView1<f64>) -> usize {
     (1..scores.len()).fold(0, |best, j| if scores[j] > scores[best] { j } else { best })
-}
-
-// Contiguous K-fold validation. Remainder rows go to the first few folds.
-fn validation_range(n: usize, count: usize, fold: usize) -> std::ops::Range<usize> {
-    debug_assert!(fold < count && count <= n);
-    let start = fold * (n / count) + fold.min(n % count);
-    start..start + n / count + usize::from(fold < n % count)
-}
-
-// Distribute the sorted class blocks round-robin, then take a contiguous
-// slice of each class in original row order. First appearance determines
-// the class order, so renaming a label never changes the split.
-fn stratified_folds(y: &Labels, count: usize) -> Result<Vec<Vec<usize>>> {
-    let ids = stratified_ids(y, count, None, true)?;
-    let mut folds = vec![Vec::new(); count];
-    for (i, &id) in ids.iter().enumerate() {
-        folds[id].push(i);
-    }
-    Ok(folds)
-}
-
-fn stratified_ids(
-    y: &Labels,
-    count: usize,
-    mut shuffle: Option<&mut mt19937::Mt19937>,
-    require_two: bool,
-) -> Result<Labels> {
-    if !(2..=y.len()).contains(&count) {
-        return Err("require 2 <= folds <= n_samples");
-    }
-    let mut positions = std::collections::BTreeMap::new();
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    for (i, &label) in y.iter().enumerate() {
-        let j = *positions.entry(label).or_insert_with(|| {
-            groups.push(Vec::new());
-            groups.len() - 1
-        });
-        groups[j].push(i);
-    }
-    if groups.iter().all(|g| g.len() < count) || (require_two && groups.iter().any(|g| g.len() < 2))
-    {
-        return Err("insufficient observations per class for stratification");
-    }
-    let mut ids = Labels::zeros(y.len());
-    let mut start = 0;
-    for group in groups {
-        let mut assignments = Vec::with_capacity(group.len());
-        if group.len() < count {
-            let wrapped = (start + group.len()).saturating_sub(count);
-            assignments.extend(0..wrapped);
-            assignments.extend(start..(start + group.len()).min(count));
-        } else {
-            for i in 0..count {
-                let extra = (i + count - start) % count < group.len() % count;
-                assignments.extend(std::iter::repeat_n(
-                    i,
-                    group.len() / count + usize::from(extra),
-                ));
-            }
-        }
-        if let Some(rng) = &mut shuffle {
-            rng.shuffle(&mut assignments);
-        }
-        start = (start + group.len()) % count;
-        for (i, f) in group.into_iter().zip(assignments) {
-            ids[i] = f;
-        }
-    }
-    Ok(ids)
 }

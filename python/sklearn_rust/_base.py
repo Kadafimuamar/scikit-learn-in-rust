@@ -1,14 +1,39 @@
 """Shared estimator conventions and dense input conversion."""
+from __future__ import annotations
+
+from numbers import Number
+from typing import TYPE_CHECKING, Any, TypeVar
+
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
 from . import _native, metrics
 
+if TYPE_CHECKING:
+    from sklearn.utils import Tags  # type: ignore[import-untyped]
 
-def _array(x):
+_E = TypeVar("_E", bound="_Estimator")
+
+
+def _array(x: ArrayLike) -> NDArray[np.float64]:
     return np.asarray(x, dtype=np.float64)
 
 
-def _require_full(name):
+def _weight_vector(value: ArrayLike | None, rows: int) -> NDArray[np.float64] | None:
+    """Broadcast a number without allocating a second vector before Rust copies it."""
+    if value is None:
+        return None
+    if isinstance(value, Number):
+        return None if value == 1 else np.broadcast_to(_array(value), (rows,))
+    weights = _array(value)
+    if weights.ndim == 0:
+        raise TypeError("Sample weight arrays must have at least one dimension")
+    if weights.ndim != 1:
+        raise ValueError("Sample weights must be a 1D array or scalar")
+    return weights
+
+
+def _require_full(name: str) -> None:
     if not hasattr(_native, "FerroSvc"):
         raise RuntimeError(
             f"{name} requires the 'full' feature (OpenBLAS). "
@@ -16,13 +41,13 @@ def _require_full(name):
         )
 
 
-def _integer(value, name, minimum):
+def _integer(value: Any, name: str, minimum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < minimum:
         raise ValueError(f"{name} must be an integer >= {minimum}")
     return int(value)
 
 
-def _seed(value):
+def _seed(value: Any) -> int:
     if value is None:
         return int(np.random.randint(2**32, dtype=np.int64))
     seed = _integer(value, "random_state", 0)
@@ -31,7 +56,7 @@ def _seed(value):
     return seed
 
 
-def _parallel_limit(n_jobs, count):
+def _parallel_limit(n_jobs: int | None, count: int) -> int:
     """Bound simultaneous fits: None keeps two workspaces, -1 permits all jobs.
 
     Positive integers set an explicit limit, independent of the Rayon pool.
@@ -44,16 +69,16 @@ def _parallel_limit(n_jobs, count):
     return _integer(n_jobs, "n_jobs", 1)
 
 
-def _unpack(result):
+def _unpack(result: Any) -> Any:
     """Convert native CSR parts without importing SciPy for dense output."""
     if not isinstance(result, tuple):
         return result
-    from scipy.sparse import csr_matrix
+    from scipy.sparse import csr_matrix  # type: ignore[import-untyped]
     (data, indices, offsets), shape = result
     return csr_matrix((data, indices.view(np.intp), offsets.view(np.intp)), shape=shape)
 
 
-def _features(x, *, allow_nan=False):
+def _features(x: Any, *, allow_nan: bool = False) -> Any:
     """Accept dense arrays or SciPy sparse objects without densifying them."""
     storage = _native.MissingInput if allow_nan else _native.Input
     if not hasattr(x, "tocsr"):
@@ -68,11 +93,55 @@ def _features(x, *, allow_nan=False):
                        csr.indices.astype(np.uintp, copy=False), csr.data)
 
 
+def _estimator_type_of(estimator: Any) -> str | None:
+    """Estimator type of a wrapped estimator from this package or scikit-learn."""
+    if isinstance(estimator, _Estimator) or not hasattr(estimator, "__sklearn_tags__"):
+        return getattr(estimator, "_estimator_type", None)
+    return estimator.__sklearn_tags__().estimator_type
+
+
+def _tags_of(estimator: Any) -> Tags:
+    from sklearn.utils import get_tags  # type: ignore[import-untyped]
+    return get_tags(estimator)
+
+
 class _Estimator:
-    _params = ()
+    _estimator_type: str | None = None
+    _requires_y: bool | None = None
+    _transformer: bool | None = None
+    _sparse_input: bool = False
+    _allow_nan: bool = False
+    _params: tuple[str, ...] = ()
+
+    if TYPE_CHECKING:
+        # Type-only: a runtime `fit` would make hasattr(est, "fit") true on incomplete subclasses.
+        def fit(self: _E, X: Any, y: Any = None, **kwargs: Any) -> _E: ...
+
+    def __sklearn_tags__(self) -> Tags:
+        # Lazy: scikit-learn is not a runtime dependency.
+        from sklearn.utils import (  # type: ignore[import-untyped]
+            ClassifierTags, RegressorTags, Tags, TargetTags, TransformerTags,
+        )
+        kind = self._estimator_type
+        required = self._requires_y
+        if required is None:
+            required = isinstance(self, (_Classifier, _Regressor))
+        transformer = self._transformer
+        if transformer is None:
+            transformer = hasattr(self, "fit_transform")
+        tags = Tags(
+            estimator_type=kind,
+            target_tags=TargetTags(required=required),
+            transformer_tags=TransformerTags() if transformer else None,
+            classifier_tags=ClassifierTags() if kind == "classifier" else None,
+            regressor_tags=RegressorTags() if kind == "regressor" else None,
+        )
+        tags.input_tags.sparse = self._sparse_input
+        tags.input_tags.allow_nan = self._allow_nan
+        return tags
 
     @staticmethod
-    def _named_items(val):
+    def _named_items(val: Any) -> list[tuple[str, Any]] | None:
         if not isinstance(val, (list, tuple)):
             return None
         items = []
@@ -83,7 +152,7 @@ class _Estimator:
                 return None
         return items
 
-    def get_params(self, deep=True):
+    def get_params(self, deep: bool = True) -> dict[str, Any]:
         out = {}
         for key in self._params:
             val = getattr(self, key)
@@ -101,7 +170,7 @@ class _Estimator:
                             out[f"{name}__{sub_k}"] = sub_v
         return out
 
-    def _replace_named(self, target_name, new_est):
+    def _replace_named(self, target_name: str, new_est: Any) -> bool:
         for key in self._params:
             val = getattr(self, key)
             if (items := self._named_items(val)) is not None:
@@ -115,7 +184,7 @@ class _Estimator:
                         return True
         return False
 
-    def _resolve_named(self, target_name):
+    def _resolve_named(self, target_name: str) -> Any:
         if target_name in self._params:
             return getattr(self, target_name)
         for key in self._params:
@@ -126,10 +195,10 @@ class _Estimator:
                         return est
         raise ValueError(f"Unknown parameter: {target_name}")
 
-    def set_params(self, **params):
+    def set_params(self: _E, **params: Any) -> _E:
         if not params:
             return self
-        nested = {}
+        nested: dict[str, dict[str, Any]] = {}
         for key, value in params.items():
             if "__" in key:
                 head, _, rest = key.partition("__")
@@ -145,36 +214,40 @@ class _Estimator:
             target.set_params(**sub_params)
         return self
 
-    def _fitted(self):
+    def _fitted(self) -> Any:
         if not hasattr(self, "_model"):
             raise ValueError("Call fit first")
         return self._model
 
-    def _store(self, model, x):
+    def _store(self: _E, model: Any, x: Any) -> _E:
         self._model = model
-        self.n_features_in_ = x.shape[1]
+        self.n_features_in_: int = x.shape[1]
         return self
 
 
 class _Transformer(_Estimator):
-    def fit_transform(self, X, y=None):
+    def fit_transform(self, X: Any, y: Any = None) -> Any:
         return self.fit(X, y).transform(X)
 
-    def transform(self, X):
+    def transform(self, X: ArrayLike) -> NDArray[np.float64]:
         return self._fitted().transform(_array(X))
 
 
-class _Regressor:
-    def predict(self, X):
+class _Regressor(_Estimator):
+    _estimator_type = "regressor"
+
+    def predict(self, X: ArrayLike) -> NDArray[np.float64]:
         return self._fitted().predict(_array(X))
 
-    def score(self, X, y, sample_weight=None):
+    def score(self, X: ArrayLike, y: ArrayLike, sample_weight: ArrayLike | None = None) -> float:
         return metrics.r2_score(y, self.predict(X), sample_weight=sample_weight)
 
 
-class _Classifier:
+class _Classifier(_Estimator):
+    _estimator_type = "classifier"
+
     @staticmethod
-    def _labels(y):
+    def _labels(y: ArrayLike) -> tuple[NDArray[Any], NDArray[np.uintp]]:
         labels = np.asarray(y)
         if labels.ndim != 1:
             raise ValueError("Expected one label per row")
@@ -185,9 +258,18 @@ class _Classifier:
         classes, encoded = np.unique(labels, return_inverse=True)
         return classes, encoded.astype(np.uintp, copy=False)
 
-    def predict(self, X):
-        codes = self._fitted().predict(_array(X))
-        return self.classes_[codes]
+    @staticmethod
+    def _known_labels(y: ArrayLike, classes: NDArray[Any]) -> NDArray[np.uintp]:
+        """Encode `y` against `classes`, which must be sorted as `_labels` returns them."""
+        labels = np.asarray(y)
+        if labels.ndim != 1 or not np.isin(labels, classes).all():
+            raise ValueError("Expected a vector of known labels")
+        return np.searchsorted(classes, labels).astype(np.uintp)
 
-    def score(self, X, y):
+    def predict(self, X: ArrayLike) -> NDArray[Any]:
+        codes = self._fitted().predict(_array(X))
+        classes: NDArray[Any] = getattr(self, "classes_")
+        return classes[codes]
+
+    def score(self, X: ArrayLike, y: ArrayLike) -> float:
         return metrics.accuracy_score(y, self.predict(X))

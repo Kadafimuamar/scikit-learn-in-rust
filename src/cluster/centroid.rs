@@ -1,8 +1,12 @@
 //! Lloyd iterations and the shared assignment and seeding kernels. Sampled
 //! batches borrow row IDs, so even repeated draws never copy the data matrix.
 use crate::{
-    Axis, Labels, Matrix, Result, Vector, check, csr::Features, distance2,
-    metrics::pairwise::squared_distance, mt19937::Mt19937,
+    Axis, Labels, Matrix, Result, Vector, check,
+    csr::Features,
+    distance2,
+    metrics::pairwise::squared_distance,
+    mt19937::Mt19937,
+    sample_weight::{self, Rules},
 };
 use rayon::prelude::*;
 
@@ -61,16 +65,7 @@ pub(super) fn cdf(values: impl Iterator<Item = f64>) -> Result<Vec<f64>> {
 impl<'a> Batch<'a> {
     pub fn new(x: Features<'a>, weights: Option<&'a Vector>) -> Result<Self> {
         x.validate(|_| true)?;
-        if let Some(w) = weights {
-            let total = w.sum();
-            if w.len() != x.shape().0
-                || w.iter().any(|&v| v < 0.)
-                || !total.is_finite()
-                || total <= 0.
-            {
-                return Err("expected a nonnegative weight per row with positive finite total");
-            }
-        }
+        sample_weight::check(weights, x.shape().0, Rules::FINITE_MASS)?;
         Ok(Self {
             x,
             weights,

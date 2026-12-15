@@ -271,6 +271,7 @@ class MiniBatchSparsePCA(_Transformer):
 
 class LatentDirichletAllocation(_Transformer):
     """Variational Bayes topics for dense and sparse document counts."""
+    _sparse_input = True
     _params = ("n_components", "doc_topic_prior", "topic_word_prior", "learning_method",
                "learning_decay", "learning_offset", "max_iter", "batch_size", "evaluate_every",
                "total_samples", "perp_tol", "mean_change_tol", "max_doc_update_iter", "random_state")
@@ -381,6 +382,7 @@ class _Nmf(_Components):
 
 class NMF(_Nmf):
     """Nonnegative factors for dense or sparse input, with a fixed dictionary at transform."""
+    _sparse_input = True
     _params = _Nmf._params + ("solver", "shuffle")
 
     def __init__(self, n_components="auto", *, init=None, solver="cd", beta_loss="frobenius",
@@ -399,6 +401,7 @@ class NMF(_Nmf):
 
 class MiniBatchNMF(_Nmf):
     """Online beta-divergence updates with discounted dictionary statistics."""
+    _sparse_input = True
     _params = _Nmf._params + ("batch_size", "max_no_improvement", "forget_factor",
                              "fresh_restarts", "fresh_restarts_max_iter", "transform_max_iter")
 
@@ -475,6 +478,7 @@ class PCA(_Projection):
 
 class KernelPCA(_Transformer):
     """Centered kernel PCA using a dense eigensolver and optional ridge reconstruction."""
+    _sparse_input = True
     _params = ("n_components", "kernel", "gamma", "degree", "coef0", "alpha",
                "fit_inverse_transform", "eigen_solver", "remove_zero_eig")
 
@@ -526,6 +530,7 @@ class KernelPCA(_Transformer):
 
 class IncrementalPCA(_Projection):
     """Retain a truncated basis across batches. Sparse fit densifies one batch at a time."""
+    _sparse_input = True
     _params = ("n_components", "whiten", "batch_size")
 
     def __init__(self, n_components=None, *, whiten=False, batch_size=None):
@@ -596,6 +601,7 @@ class IncrementalPCA(_Projection):
 
 class TruncatedSVD(_Projection):
     """Uncentered SVD. Dense fitting is exact; n_iter and random_state control CSR fitting."""
+    _sparse_input = True
     _params = ("n_components", "n_iter", "random_state")
 
     def __init__(self, n_components=2, *, n_iter=5, random_state=0):

@@ -6,6 +6,7 @@ use sklearn_rust::{
     linear_model::{
         SGDClassifier, SGDOneClassSVM, SGDRegressor, SgdLoss, SgdOptions, SgdRate, SgdRegressorFit,
     },
+    neural_network::{MLPRegressor, MlpOptions},
 };
 use std::f64::consts::TAU;
 
@@ -244,11 +245,47 @@ fn instruments() -> Result<()> {
     Ok(())
 }
 
+// With zero inputs only the bias moves. The first two readings share a
+// prediction, while the third sees the result of their update.
+fn batch_loss() -> Result<()> {
+    let x = Matrix::zeros((3, 1));
+    let checks = [[0., 1.], [1., 0.], [0.5, 0.5], [0.37, 0.81], [0.9, 0.42]];
+    println!("export const batchChecks={}, batchFits=[", json!(checks));
+    for step in 1..=20 {
+        let model = MLPRegressor {
+            options: MlpOptions {
+                hidden_layer_sizes: vec![],
+                alpha: 0.,
+                learning_rate: step as f64 / 20.,
+                shuffle: false,
+                batch_size: 2,
+                max_iter: 1,
+                tol: None,
+                ..Default::default()
+            },
+        };
+        // Isolate the part of the second epoch's starting bias due to
+        // initialization. The two target means contribute the rest.
+        let residual = model.fit(&x, &array![0., 0., 0.])?.layers()[0].biases[0];
+        let mut losses = Vec::new();
+        for [u, v] in checks {
+            let y = array![1. + 4. * u, 3., 1. + 4. * v];
+            let mut fit = model.fit(&x, &y)?;
+            fit.warm_start(&x, &y)?;
+            losses.push(fit.loss_curve()[1]);
+        }
+        println!("{},", json!([residual, losses]));
+    }
+    println!("];");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     println!("export const onlineChecks={};", json!(CHECKS));
     wind()?;
     front()?;
     novelty()?;
     audio()?;
-    instruments()
+    instruments()?;
+    batch_loss()
 }

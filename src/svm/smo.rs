@@ -4,6 +4,8 @@ use super::{Kernel, KernelOptions, SolverStatus, kernel::value};
 use crate::{Result, Vector, csr::Features};
 use std::collections::VecDeque;
 
+mod sigmoid;
+
 pub(super) struct Variable {
     row: usize,
     target: f64,
@@ -45,23 +47,43 @@ pub(super) fn fill(vars: &mut [Variable], mass: f64) -> Result<()> {
 
 // A cache entry is a row of the current binary subproblem, not a row
 // per dual variable (SVR has two per sample). Recycle the LRU allocation.
-struct Rows<'a> {
+struct Rows<'a, T> {
     x: Features<'a>,
     ids: &'a [usize],
     kernel: Kernel,
     capacity: usize,
-    cache: VecDeque<(usize, Vec<f64>)>,
+    cache: VecDeque<(usize, Vec<T>)>,
+    // An empty list admits rows immediately. Otherwise stream the first
+    // visit so a scan of one-use rows does not evict reused rows.
+    defer: Vec<bool>,
 }
 
-impl Rows<'_> {
+impl Rows<'_, f64> {
+    fn add(&mut self, i: usize, step: f64, scores: &mut [f64]) {
+        self.visit(i, std::convert::identity, |j, k| scores[j] += step * k);
+    }
+}
+
+impl<'a, T: Copy + Default> Rows<'a, T> {
+    fn new(x: Features<'a>, ids: &'a [usize], kernel: Kernel, bytes: usize) -> Self {
+        Self {
+            x,
+            ids,
+            kernel,
+            capacity: bytes / size_of::<T>() / ids.len(),
+            cache: VecDeque::new(),
+            defer: Vec::new(),
+        }
+    }
+
     fn entry(&self, i: usize, j: usize) -> f64 {
         value(self.kernel, self.x, self.ids[i], self.x, self.ids[j])
     }
 
-    fn add(&mut self, i: usize, step: f64, scores: &mut [f64]) {
-        if self.capacity == 0 {
-            for (j, s) in scores.iter_mut().enumerate() {
-                *s += step * self.entry(i, j);
+    fn visit(&mut self, i: usize, pack: impl Fn(f64) -> T, mut apply: impl FnMut(usize, T)) {
+        if self.capacity == 0 || self.defer.get_mut(i).is_some_and(std::mem::take) {
+            for j in 0..self.ids.len() {
+                apply(j, pack(self.entry(i, j)));
             }
             return;
         }
@@ -71,15 +93,15 @@ impl Rows<'_> {
             let mut row = if self.cache.len() == self.capacity {
                 self.cache.pop_back().unwrap().1
             } else {
-                vec![0.; scores.len()]
+                vec![T::default(); self.ids.len()]
             };
             for (j, v) in row.iter_mut().enumerate() {
-                *v = self.entry(i, j);
+                *v = pack(self.entry(i, j));
             }
             row
         };
-        for (s, v) in scores.iter_mut().zip(&row) {
-            *s += step * v;
+        for (j, &k) in row.iter().enumerate() {
+            apply(j, k);
         }
         self.cache.push_front((i, row));
     }
@@ -172,13 +194,11 @@ pub(super) fn solve(
     } else {
         vars.len()
     };
-    let mut rows = Rows {
-        x,
-        ids,
-        kernel,
-        capacity: options.cache_bytes / size_of::<f64>() / n,
-        cache: VecDeque::new(),
-    };
+    if matches!(kernel, Kernel::Sigmoid { .. }) {
+        let mut rows = Rows::new(x, ids, kernel, options.cache_bytes);
+        return sigmoid::solve(&mut rows, &mut vars, options);
+    }
+    let mut rows = Rows::new(x, ids, kernel, options.cache_bytes);
     let mut scores = vec![0.; n];
     let mut n_iter = 0;
     let mut refresh = true;

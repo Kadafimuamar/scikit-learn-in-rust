@@ -200,6 +200,7 @@ class RadiusNeighborsRegressor(_Mean, _RadiusNeighbors):
 
 class LocalOutlierFactor(_KQuery):
     """Detect outliers in training data or score new observations with novelty=True."""
+    _estimator_type = "outlier_detector"
     _params = ("n_neighbors", "contamination", "novelty")
 
     def __init__(self, n_neighbors=20, *, contamination="auto", novelty=False):
@@ -239,6 +240,7 @@ class LocalOutlierFactor(_KQuery):
 
 class NeighborhoodComponentsAnalysis(_Transformer):
     """Supervised linear embedding. 'auto' chooses LDA, PCA or identity by rank."""
+    _requires_y = True
     _params = ("n_components", "init", "warm_start", "max_iter", "tol", "random_state")
 
     def __init__(self, n_components=None, *, init="auto", warm_start=False,

@@ -184,6 +184,117 @@ and why a prefix covering every measured variance lets us skip the
 remaining range scan. The proof uses exact integers, given the measured
 variance and bounds.
 
+### Can a copy change which sensor survives?
+
+Repeat two rows 50,000 times: `[1e12, 0]` and `[1e12 + 1, 2]`.
+Sensor A is always half a unit from its midpoint. Its exact population
+variance is **0.25**. Sensor B has variance **1**. At a cutoff of 0.4,
+we would expect to keep only B. Try **Change the layout** in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook)
+before looking at the last row.
+
+| Training rows | A, row-major | A, column-major | Kept by rows / columns |
+|---:|---:|---:|---|
+| 5,000 | 0.250000 | 0.250000 | B / B |
+| 35,000 | 0.387892 | 0.250000 | B / B |
+| 40,000 | 0.400118 | 0.250000 | A and B / B |
+| 100,000 | 0.456874 | 0.250000 | A and B / B |
+
+The two copies contain identical values in identical rows. NumPy's
+`nanvar` adds each column of a row-major table in row order. Once
+the running total passes 2⁵³, neighboring representable totals are at
+least two units apart. Some of the `+1` contributions disappear.
+At 100,000 rows the estimated center is only `0.045166` above the
+baseline. Call that difference `m`. The average squared distance is
+`(m² + (1 − m)²) / 2 = 0.25 + (m − 0.5)²`. The extra spread comes from
+the center error. Subtract the common baseline **before** adding and
+both copies give 0.25.
+
+For a column-major table or a single feature, the selector instead uses
+a [balanced sum](../src/reduction.rs). This can still round: at 45,000
+rows the result is `0.2500000149011612`. A missing reading contributes
+zero to each sum and nothing to the count. Keeping its position in the
+tree matters. The [dense selector](../src/feature_selection/variance/dense.rs)
+deliberately uses ordinary squared deviations, unlike the
+[corrected scaler](#can-a-rounded-mean-double-the-variance).
+
+[Play all 20 sizes](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/variance-layout.html)
+or [run the Rust notebook](../notebooks/variance-layout.ipynb).
+In the [3D experiment](https://dmoliveira.github.io/scikit-learn-in-rust/#models/variance-layout),
+P and Q have the same B reading. Once A passes the cutoff, their squared
+distances to the row-order mean separate. The flat trough becomes a
+bowl, even though the training distribution never changed.
+
+The [pinned comparisons](reliability/runs/variance-layout-2026-12-16.txt)
+check the fitted statistics and support exactly across 144 combinations
+of size, layout, missing pattern and cutoff. A reversed, padded single
+column also checks a tie and the next lower representable cutoff.
+Two [Lean proofs](../proofs/Streaming.lean), `ordered_column_fold` and
+`ordered_row_groups`, show that processing columns together and carrying
+the accumulator through groups of rows preserve the update order. Neither
+proof assumes associativity or guarantees that a rounded mean is exact.
+
+#### Cost of keeping the addition order
+
+The old parallel merge combined independent block means. It reported
+0.381404 for A at 100,000 rows, dropping A even on the row-major input.
+On a different, exactly representable control, both versions agree on
+every statistic, index and selected value. These are medians in ms for
+**two million rows × 16 sensors**, comparing `1d22e83` with `628cc65`.
+Use each before/after pair together; the thread counts ran separately.
+
+| Input | Threads | Cutoff | Packed fit | Padded fit |
+|---|---:|---:|---:|---:|
+| [Complete](profiles/variance-ordered-1t.json) | 1 | 0 | 24.262 → 11.499 | 29.119 → 11.933 |
+| Complete | 1 | 1 | 14.613 → 7.301 | 19.397 → 7.555 |
+| [Complete](profiles/variance-ordered-complete.json) | 4 | 0 | 7.478 → 10.688 | 9.042 → 10.704 |
+| Complete | 4 | 1 | 4.451 → 8.845 | 5.914 → 8.980 |
+| [750,000 NaNs](profiles/variance-ordered-missing.json) | 4 | 0 | 22.541 → 12.614 | 21.568 → 12.866 |
+| 750,000 NaNs | 4 | 1 | 18.721 → 10.516 | 18.901 → 11.159 |
+
+The ordered fit won all 24 single-thread pairs and all 24 pairs with
+missing data. It lost all 24 complete, four-thread pairs. Extrema can
+still run in parallel; merging separately rounded totals would change
+the decision. Complete-data median peak fit RSS fell by 0.19–0.45 MiB.
+Transform results varied on the independent 50,000-row holdout. For
+example, with four threads at zero, the packed complete case went from
+0.153 to 0.159 ms and the padded one from 0.160 to 0.148 ms. Each case
+used six alternating pairs of fresh workers with nine calls per phase.
+For cutoffs 0 and 1, the SHA-256 prefixes of the row-ordered output
+were `30b7bac43c95` and `36dd26eaa146` on complete data, `d26488adc6ec`
+and `0a95cdc50274` with NaNs. They matched across builds and layouts.
+
+<details>
+<summary>Which changes helped, and what happens if the first NaN arrives late?</summary>
+
+1. The first layout-aware loop (`40492e3`) slowed the packed positive
+   [complete fit](profiles/variance-layout-complete.json) from 4.033 to
+   19.368 ms. The [missing control](profiles/variance-layout-missing.json)
+   slowed from 17.558 to 18.605 ms.
+2. Keeping each accumulator for four consecutive additions (`f404686`)
+   improved all 32 paired fits against that loop. For the same packed
+   case the medians were 18.624 → 7.129 ms
+   [without NaNs](profiles/variance-fold-complete.json) and
+   18.553 → 9.604 ms [with NaNs](profiles/variance-fold-missing.json).
+3. The output buffer now temporarily saves the running sums. When the
+   first NaN spoils a plain sum, only that block needs a retry with
+   missing-value counts. Extrema use the same four-row loop. Against
+   `3dff606`, which adds the new fixture to `f404686`, the zero-cutoff
+   medians fell on both [complete](profiles/variance-retry-complete.json)
+   and [intermittent](profiles/variance-retry-missing.json) inputs.
+   Positive-cutoff times were mixed. These controls used four pairs
+   with seven calls per phase and four threads.
+
+Move all 750,000 omissions to the last 125,000 rows with
+`--late-missing`. Six alternating pairs per case, seven calls per phase:
+all 24 [late fits](profiles/variance-retry-late.json) improved. Packed
+zero-cutoff fit fell from 18.963 to 11.883 ms; additional fit RSS was
+0.281 MiB in both builds. Padded zero-cutoff transform rose from 0.164
+to 0.183 ms in six of six pairs. Both builds kept the same held-out NaN
+bits. See the [reproduction commands](../BENCHMARKS.md).
+
+</details>
+
 ### Is an absent reading zero?
 
 It depends on what the absence means. Imagine a sensor sends a `10`
@@ -248,7 +359,7 @@ columns lose one pair of readings in 16: **750,000 missing values**
 across two million rows. Removing both readings from a pair preserves
 the known mean and variance. The independent 50,000-row holdout has
 NaNs in different positions. The first implementation (`b91eb05`)
-skipped individual cells. The [revised loop](../src/feature_selection/variance/missing.rs)
+skipped individual cells. The [revised loop](../src/feature_selection/variance/dense.rs)
 (`43a5f33`) adds zero for a missing contribution and updates each
 column’s observation count separately. It can work across adjacent
 columns without changing the order in which each sensor is summed.
@@ -272,10 +383,10 @@ compares `4300d44` (before missing-value support) to `43a5f33` with
 nine calls per worker. The same fitted statistics, indices and holdout
 digests were required. The packed zero-cutoff transform slowed in all
 six pairs, from 0.148 to 0.153 ms. The other three transform medians
-fell. Fit medians ranged from 4.31 to 9.25 ms in the new build. The
-complete-data path still uses parallel block moments. A late first NaN
-can require a second pass through that path’s input before counting
-observations, so the table applies to the stated missing pattern.
+fell. Fit medians ranged from 4.31 to 9.25 ms in `43a5f33`. That version
+used parallel block moments on complete data. The
+[ordered comparison](#can-a-copy-change-which-sensor-survives) above
+also covers a late first NaN.
 
 ### What does a trillion-byte matrix cost?
 
@@ -478,6 +589,99 @@ held-out transform from 0.1287 to 0.0724 ms (8/8 faster), with peak RSS
 vector: 47.60 → 29.57 ns per transform and update (23/24 faster). Neither
 the borrowed row nor the training pass showed a clear change. All
 800,000 scores matched the earlier Rust build exactly.
+
+## Whose units does a prediction use?
+
+Imagine predicting flow, pressure and a set point. A score of zero might
+mean 1.25 litres per second, 1,010 millibars or a setting of 42. A single
+inverse transformation with one shared center cannot recover all three.
+Fit the feature filter once, then learn the units of **each** response
+from its own training column.
+
+```rust
+use sklearn_rust::{
+    array, compose::{StandardTargetScaler, TransformedTargetRegressor},
+    feature_selection::VarianceThreshold, linear_model::LinearRegression,
+    multioutput::MultiOutputRegressor, pipeline::Pipeline,
+};
+let x = array![[1., 5.], [2., 5.], [3., 5.], [4., 5.]];
+let y = array![[0.5, 980., 42.], [1., 1000., 42.],
+               [1.5, 1020., 42.], [2., 1040., 42.]];
+let line = TransformedTargetRegressor::new(StandardTargetScaler, LinearRegression);
+let fit = Pipeline::new(VarianceThreshold(0.), MultiOutputRegressor::new(line))
+    .fit(&x, &y)?;
+assert_eq!(fit.transformer.indices(), &[0]);
+let out = fit.predict(&array![[5., 500.]])?;
+println!("{:.1}", out.row(0)); // [2.5, 1060.0, 42.0]
+# Ok::<(), sklearn_rust::Error>(())
+```
+
+Why does the second reading of 500 have no effect? It was always 5
+during training. Try **Restore each target** in the
+[playbook](https://dmoliveira.github.io/scikit-learn-in-rust/#playbook).
+Inspect `fit.estimator.estimators()[j].transformer` before looking at the
+predictions. The [regression bridge from @wevonosky](https://github.com/dmoliveira/scikit-learn-in-rust/pull/175)
+also lets a single `LinearRegression` follow a typed `ColumnTransformer`.
+The multioutput wrapper takes a dense matrix and fits each estimator
+separately. For plain least squares with several responses and no per-target
+transformation, `LinearRegression.fit_multiple` shares one dense SVD.
+
+### Why check the divisor as well as the answer?
+
+Suppose the fitted line in training units is `w x + b`. Decoding with
+center `m` and divisor `s` gives slope `s w` and intercept `m + s b`.
+Every squared residual and the Ridge slope penalty scale by `s²`.
+[`Baselines.target_line_units`](../proofs/Baselines.lean) proves that
+identity for a one-feature line with an unpenalized intercept in exact
+integer arithmetic. A mistaken divisor can cancel out of the final answer.
+
+For the [two adjacent readings](#can-a-rounded-mean-double-the-variance)
+near `1e15`, the old target scaler turned a difference of 0.125 into
+1.414. The [target scaler](../src/compose/target.rs) now corrects the
+scatter and uses the feature scaler's numerical constant bound. The
+divisor is one, so the centered difference stays 0.125. At zero offset the
+same difference becomes two standard deviations. The [column sum](../src/reduction.rs)
+keeps the logical order even for reversed, padded vectors. Restarting the
+sum every 8,192 values shifted a 100,003-row test mean by one representable
+step. Reducing the whole column in a balanced tree removed that difference.
+
+The [component checks](../benchmarks/tests/composition_reference.rs) compare
+centers, divisors and every transformed value with scikit-learn. The
+[pipeline comparison](../benchmarks/tests/multi_reference.rs) trains on
+8,192 rows and checks 771 predictions from 257 independent queries, including
+a constant response. [Recorded results](reliability/runs/targets-2026-12-16.txt).
+
+### How much does target scaling cost?
+
+The [matched workers](profiles/target-scale.json) isolate scaling from the
+linear solve. They fit and transform two million targets, then decode 50,000
+independent scores. Each training block has deviations of ±1, ±2, ±3 and
+±4 around 2²⁶, so the variance is exactly 7.5. Padding inserts an unused
+NaN between adjacent readings. Both builds produced identical scores and
+decoded values on this control.
+
+| Layout | Fit, ms | Transform, ms | Decode, ms | Fit peak RSS, MiB |
+|---|---:|---:|---:|---:|
+| Packed | 1.689 → 0.806 | 1.247 → 0.639 | 0.0299 → 0.0142 | 17.27 → 17.27 |
+| Stride two | 2.834 → 0.837 | 1.497 → 1.201 | 0.0340 → 0.0286 | 32.53 → 32.55 |
+
+All 36 matched phase comparisons were faster. A nonfinite target spoils
+the first sum, so valid fits need no separate validation pass. The second
+pass accumulates residuals and squares together. Transformations check
+packed values in blocks. Median extra fit RSS increased from 16 to 32 KiB;
+the forward output still added 15.28 MiB. These are medians of six
+alternating pairs, 11 calls per fresh worker, one thread. Freeze the first
+worker at `64e4619` and run the comparison at `31d2ad9`.
+
+```sh
+cargo xtask reference composition_reference
+cargo xtask reference multi_reference
+cargo run --release --locked -p sklearn-bench --example target_scale -- \
+  --save-worker target/target-scale-control
+cargo run --release --locked -p sklearn-bench --example target_scale -- \
+  --baseline target/target-scale-control --rows 2000000 --threads 1 \
+  --rounds 6 --repeats 11 --output target/target-scale-pairs.json
+```
 
 ## Does scanning eight queries at once change the nearest neighbors?
 

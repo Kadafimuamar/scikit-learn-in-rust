@@ -29,6 +29,7 @@ def _responses(y):
 
 class LinearRegression(_Linear):
     """Weighted least squares via thin SVD for arrays or matrix-free LSQR for CSR."""
+    _sparse_input = True
     _params = ("fit_intercept", "tol")
 
     def __init__(self, *, fit_intercept=True, tol=1e-6):
@@ -43,6 +44,7 @@ class LinearRegression(_Linear):
 
 class HuberRegressor(_Linear):
     """Huber regression with an estimated noise scale and bounded residual influence."""
+    _sparse_input = True
     _params = ("epsilon", "max_iter", "alpha", "warm_start", "fit_intercept", "tol")
 
     def __init__(self, *, epsilon=1.35, max_iter=100, alpha=.0001, warm_start=False,
@@ -65,6 +67,7 @@ class HuberRegressor(_Linear):
 
 class QuantileRegressor(_Linear):
     """Minimize weighted pinball loss with an L1 penalty on slopes."""
+    _sparse_input = True
     _params = ("quantile", "alpha", "fit_intercept", "max_iter", "tol")
 
     def __init__(self, *, quantile=.5, alpha=1., fit_intercept=True, max_iter=10000, tol=1e-10):
@@ -84,6 +87,7 @@ class QuantileRegressor(_Linear):
 
 class RANSACRegressor(_Regressor, _Estimator):
     """Random sample consensus with a weighted linear least-squares estimator."""
+    _sparse_input = True
     _params = ("estimator", "min_samples", "residual_threshold", "max_trials", "max_skips",
                "stop_n_inliers", "stop_score", "stop_probability", "loss", "random_state")
 
@@ -150,6 +154,7 @@ class TheilSenRegressor(_Linear):
 
 class Ridge(_Linear):
     """Weighted ridge; dense single-output batches also support partial_fit."""
+    _sparse_input = True
     _params = ("alpha", "fit_intercept")
 
     def __init__(self, alpha=1.0, *, fit_intercept=True):
@@ -208,6 +213,7 @@ class _RidgeGrid:
 
 class RidgeCV(_RidgeGrid, _Linear):
     """Select a penalty by exact leave-one-out error or contiguous fold R²."""
+    _sparse_input = True
     _params = ("alphas", "fit_intercept", "cv", "store_cv_results", "alpha_per_target")
 
     def __init__(self, alphas=(.1, 1., 10.), *, fit_intercept=True, cv=None,
@@ -257,6 +263,7 @@ class _RidgeLabels(_Classifier, _Estimator):
 
 class RidgeClassifier(_RidgeLabels):
     """Ridge on signed binary or one-vs-rest targets."""
+    _sparse_input = True
     _params = ("alpha", "fit_intercept", "class_weight")
 
     def __init__(self, alpha=1., *, fit_intercept=True, class_weight=None):
@@ -268,6 +275,7 @@ class RidgeClassifier(_RidgeLabels):
 
 class RidgeClassifierCV(_RidgeGrid, _RidgeLabels):
     """Select by deleted squared margin error or stratified fold accuracy."""
+    _sparse_input = True
     _params = ("alphas", "fit_intercept", "cv", "class_weight", "store_cv_results")
 
     def __init__(self, alphas=(.1, 1., 10.), *, fit_intercept=True, cv=None,
@@ -384,16 +392,19 @@ class _Generalized(_Linear):
 
 class PoissonRegressor(_Generalized):
     """Log-link regression for counts and rates, with optional exposure weights."""
+    _sparse_input = True
     power = 1.
 
 
 class GammaRegressor(_Generalized):
     """Log-link regression for positive, continuous targets."""
+    _sparse_input = True
     power = 2.
 
 
 class TweedieRegressor(_Generalized):
     """Elastic-net GLM. Automatic link is log for positive powers, identity otherwise."""
+    _sparse_input = True
     _params = _Generalized._params + ("power", "link")
 
     def __init__(self, *, power=0., alpha=1., l1_ratio=0., fit_intercept=True, link="auto",
@@ -428,6 +439,7 @@ class _Coordinate(_Linear):
 
 class ElasticNet(_Coordinate):
     """Cyclic coordinate descent for positive alpha and a mix of L1 and L2 penalties."""
+    _sparse_input = True
     _params = ("alpha", "l1_ratio", "fit_intercept", "max_iter", "tol", "positive")
 
     def __init__(self, alpha=1.0, *, l1_ratio=0.5, fit_intercept=True, max_iter=1000,
@@ -452,6 +464,7 @@ class ElasticNet(_Coordinate):
 
 class Lasso(ElasticNet):
     """Cyclic L1-penalized regression with dense or compressed sparse inputs."""
+    _sparse_input = True
     _params = ("alpha", "fit_intercept", "max_iter", "tol", "positive")
 
     def __init__(self, alpha=1.0, *, fit_intercept=True, max_iter=1000, tol=1e-4, positive=False):
@@ -461,6 +474,7 @@ class Lasso(ElasticNet):
 
 class MultiTaskElasticNet(ElasticNet):
     """Joint regression with a feature-wise Euclidean norm penalty."""
+    _sparse_input = True
     _params = ("alpha", "l1_ratio", "fit_intercept", "max_iter", "tol")
     _joint = True
 
@@ -471,6 +485,7 @@ class MultiTaskElasticNet(ElasticNet):
 
 class MultiTaskLasso(MultiTaskElasticNet):
     """Select a shared set of features across related targets."""
+    _sparse_input = True
     _params = ("alpha", "fit_intercept", "max_iter", "tol")
 
     def __init__(self, alpha=1., *, fit_intercept=True, max_iter=1000, tol=1e-4):
@@ -479,6 +494,7 @@ class MultiTaskLasso(MultiTaskElasticNet):
 
 class ElasticNetCV(_Coordinate):
     """Select penalties by mean validation MSE on contiguous K-fold splits."""
+    _sparse_input = True
     _params = ("l1_ratio", "eps", "alphas", "fit_intercept", "max_iter", "tol", "cv",
                "positive", "n_jobs")
 
@@ -513,6 +529,7 @@ class ElasticNetCV(_Coordinate):
 
 class LassoCV(ElasticNetCV):
     """L1-only regression with a warm-started penalty path per fold."""
+    _sparse_input = True
     _params = ("eps", "alphas", "fit_intercept", "max_iter", "tol", "cv", "positive", "n_jobs")
 
     def __init__(self, *, eps=1e-3, alphas=100, fit_intercept=True, max_iter=1000,
@@ -523,6 +540,7 @@ class LassoCV(ElasticNetCV):
 
 class MultiTaskElasticNetCV(ElasticNetCV):
     """Choose the group penalty and L2 mixture for a target matrix."""
+    _sparse_input = True
     _params = ("l1_ratio", "eps", "alphas", "fit_intercept", "max_iter", "tol", "cv", "n_jobs")
     _joint = True
 
@@ -534,6 +552,7 @@ class MultiTaskElasticNetCV(ElasticNetCV):
 
 class MultiTaskLassoCV(MultiTaskElasticNetCV):
     """Choose the shared feature penalty by cross-validation."""
+    _sparse_input = True
     _params = ("eps", "alphas", "fit_intercept", "max_iter", "tol", "cv", "n_jobs")
 
     def __init__(self, *, eps=1e-3, alphas=100, fit_intercept=True, max_iter=1000,
@@ -743,6 +762,7 @@ class LogisticRegression(_Classifier, _Estimator):
     Uses L-BFGS on dense or sparse features. Specify alpha (scikit-learn 1.10)
     or the older inverse strength C. Use class weights or 'balanced'.
     """
+    _sparse_input = True
     _params = ("alpha", "C", "fit_intercept", "max_iter", "tol", "class_weight")
 
     def __init__(self, *, alpha=1.0, C=None, fit_intercept=True, max_iter=100,
@@ -843,9 +863,6 @@ class LogisticRegressionCV(LogisticRegression):
 
     def score(self, X, y, sample_weight=None):
         model = self._fitted()
-        labels = np.asarray(y)
-        if labels.ndim != 1 or not np.isin(labels, self.classes_).all():
-            raise ValueError("Expected one known label per row")
-        codes = np.searchsorted(self.classes_, labels).astype(np.uintp)
+        codes = self._known_labels(y, self.classes_)
         w = None if sample_weight is None else _array(sample_weight)
         return model.score(_features(X), codes, self.scoring == "neg_log_loss", w)

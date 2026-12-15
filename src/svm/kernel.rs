@@ -14,6 +14,7 @@ pub struct KernelOptions {
     /// None selects RBF with gamma = 1 / (n_features * variance(X)).
     /// Also accepts linear, RBF, Laplacian and nonnegative polynomial
     /// kernels, or a caller-supplied positive semidefinite Gram matrix.
+    /// OneClassSVM also accepts a potentially indefinite sigmoid kernel.
     pub kernel: Option<Kernel>,
     /// Maximum cached kernel values in bytes, excluding linear workspace.
     /// A budget smaller than a row streams entries without caching.
@@ -50,6 +51,23 @@ pub(super) fn value(kernel: Kernel, x: Features<'_>, i: usize, y: Features<'_>, 
             degree,
             coef0,
         } => (gamma * dot() + coef0).powi(degree as i32),
+        Kernel::Sigmoid { gamma, coef0 } => {
+            // Preserve feature order: even small rounding differences in
+            // the diagonal can change a nonconvex solver's working set.
+            let product = if let (Features::Dense(a), Features::Dense(b)) = (x, y)
+                && let (Some(u), Some(v)) = (a.as_slice(), b.as_slice())
+            {
+                let p = a.ncols();
+                u[i * p..][..p]
+                    .iter()
+                    .zip(&v[j * p..][..p])
+                    .map(|(a, b)| a * b)
+                    .sum()
+            } else {
+                dot()
+            };
+            (gamma * product + coef0).tanh()
+        }
         Kernel::Rbf(g) => (-g * squared_distance(x, i, y, j)).exp(),
         Kernel::Laplacian(g) => (-g * sum(x, i, y, j, |u, v| (u - v).abs())).exp(),
         Kernel::Precomputed => entry(x, i, j),
@@ -58,6 +76,35 @@ pub(super) fn value(kernel: Kernel, x: Features<'_>, i: usize, y: Features<'_>, 
 }
 
 impl KernelOptions {
+    /// Dense `gamma="scale"` using NumPy's two-pass variance reduction.
+    /// A one-ulp change can affect the active set of an indefinite kernel.
+    pub fn scaled_gamma(x: &Matrix) -> Result<f64> {
+        use crate::reduction::column_sums;
+        check(x, x.ncols())?;
+        let x = x.as_standard_layout();
+        let values = x.as_slice().unwrap();
+        let n = values.len() as f64;
+        // The flat NumPy iterator reduces one buffer at a time.
+        fn sum(values: &[f64], f: impl Fn(f64) -> [f64; 1]) -> f64 {
+            values
+                .chunks(8192)
+                .map(|part| column_sums(part.into(), &f)[0])
+                .sum()
+        }
+        let mean = sum(values, |v| [v]) / n;
+        let variance = sum(values, |v| [(v - mean).powi(2)]) / n;
+        let gamma = if variance == 0. {
+            1.
+        } else {
+            1. / (x.ncols() as f64 * variance)
+        };
+        if gamma.is_finite() && gamma > 0. {
+            Ok(gamma)
+        } else {
+            Err("invalid scaled gamma; rescale features")
+        }
+    }
+
     fn resolve(self, x: Features<'_>) -> Result<Kernel> {
         stopping(self.max_iter, self.tol)?;
         let (n, p) = x.shape();
@@ -508,6 +555,9 @@ fn validate_nu(nu: f64) -> Result<()> {
 
 /// Estimate the support of a distribution. The dual uses the LIBSVM
 /// scale: 0 <= alpha_i <= weight_i, sum(alpha) = nu * sum(weights).
+/// With a sigmoid kernel the dual need not be convex. Convergence then
+/// describes a first-order condition, not a global minimum. A zero
+/// iteration limit returns the initial feasible point for this kernel.
 #[derive(Clone, Copy, Debug)]
 pub struct OneClassSVM {
     pub nu: f64,
@@ -556,7 +606,16 @@ impl OneClassSVM {
     fn train(&self, x: Features<'_>, w: Option<&Vector>) -> Result<OneClassSVMFit> {
         validate_nu(self.nu)?;
         let weights = penalties(x, 1., w)?;
-        let kernel = self.options.resolve(x)?;
+        let kernel = match self.options.kernel {
+            Some(kernel @ Kernel::Sigmoid { .. }) => {
+                kernel.validate(x)?;
+                if !self.options.tol.is_finite() || self.options.tol <= 0. {
+                    return Err("expected finite positive tolerance");
+                }
+                kernel
+            }
+            _ => self.options.resolve(x)?,
+        };
         let ids: Vec<_> = (0..weights.len()).filter(|&i| weights[i] > 0.).collect();
         let mut vars: Vec<_> = ids
             .iter()

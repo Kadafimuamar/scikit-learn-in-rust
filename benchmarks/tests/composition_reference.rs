@@ -1,18 +1,18 @@
 #![cfg(feature = "reference")]
 
-use numpy::IntoPyArray;
+use numpy::{IntoPyArray, ToPyArray};
 use pyo3::{
     prelude::*,
     types::{PyDict, PyList},
 };
 use sklearn_rust::{
-    Array2, array,
+    Array2, Axis, Matrix, Vector, array,
     compose::{
-        Column, ColumnTransformer, MixedData, Output, StandardTargetScaler,
+        Column, ColumnTransformer, InverseTransform, MixedData, Output, StandardTargetScaler,
         TransformedTargetRegressor,
     },
     linear_model::Ridge,
-    pipeline::FeatureUnion,
+    pipeline::{FeatureUnion, FitTransform, Transform},
 };
 
 #[test]
@@ -102,6 +102,70 @@ fn transformed_target_regressor_matches_sklearn() -> PyResult<()> {
             .extract()?;
         for (a, b) in actual.iter().zip(expected) {
             assert!((a - b).abs() < 1e-10);
+        }
+        Ok(())
+    })
+}
+
+fn compare_units(py: Python<'_>, y: &Vector) -> PyResult<()> {
+    // TransformedTargetRegressor passes each response as a column.
+    let column = y.view().insert_axis(Axis(1)).to_pyarray(py);
+    let fit = py
+        .import("sklearn.preprocessing")?
+        .call_method0("StandardScaler")?
+        .call_method1("fit", (&column,))?;
+    let native = StandardTargetScaler.fit(y).unwrap();
+    for (name, actual) in [("mean_", native.mean), ("scale_", native.scale)] {
+        let expected: f64 = fit.getattr(name)?.get_item(0)?.extract()?;
+        assert_eq!(actual, expected, "{name} at {} rows", y.len());
+    }
+    let scores = native.transform(y).unwrap();
+    let expected = fit.call_method1("transform", (column,))?;
+    py.import("numpy.testing")?.call_method1(
+        "assert_array_equal",
+        (scores.view().insert_axis(Axis(1)).to_pyarray(py), expected),
+    )?;
+    assert_eq!(native.inverse_transform(&scores).unwrap(), *y);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn standard_target_scaler_handles_rounding_and_numerical_constants() -> PyResult<()> {
+    Python::initialize();
+    Python::attach(|py| {
+        let a = 1e15_f64;
+        let b = 1e12_f64;
+        for y in [
+            array![a, a.next_up()],
+            array![b, f64::from_bits(b.to_bits() + 9)],
+            array![0.1, 0.1, 0.1],
+            array![0., 0.125],
+        ] {
+            compare_units(py, &y)?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires the pinned scikit-learn reference environment"]
+fn target_units_at_column_reduction_boundaries() -> PyResult<()> {
+    Python::initialize();
+    Python::attach(|py| {
+        for n in [
+            7, 8, 15, 16, 127, 128, 129, 8191, 8192, 8193, 65_537, 100_003,
+        ] {
+            let mut y = Matrix::from_shape_fn((n, 2), |(i, j)| {
+                if j == 0 {
+                    1e8 + (i % 37) as f64 / 10.
+                } else {
+                    f64::NAN
+                }
+            })
+            .remove_axis(Axis(1));
+            y.invert_axis(Axis(0));
+            compare_units(py, &y)?;
         }
         Ok(())
     })

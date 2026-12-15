@@ -1823,6 +1823,180 @@ x = csr_matrix((values, [0, 1, 0, 1], [0, 2, 4, 4]), shape=(3, 2))
 fit = VarianceThreshold(3.75).fit(x)
 print(x.nnz, "stored, keep", fit.get_support(indices=True))
 # 4 stored, keep [0]`
+  },
+  {
+    title: "Which readings did the model see?",
+    text: "A mean predictor ignores its input and averages the readings it trained on. With seven readings and three folds, the first fold holds out 1, 2 and 3. That leaves 4, 5, 6 and 7, so the first three predictions are all 5.5. The final model learns from these held-out predictions. After the refit, the mean is 4.",
+    try: "Change the last reading from 7 to 70. Which two held-out predictions stay the same? Work out the new refit mean before you run it.",
+    imports: "Matrix, dummy::{DummyRegressor, Statistic}, ensemble::StackingRegressor, linear_model::Ridge",
+    rust: `let x = Matrix::zeros((7, 1));
+let y = array![1., 2., 3., 4., 5., 6., 7.];
+let fit = StackingRegressor {
+    folds: 3,
+    base: vec![Box::new(|x, y| {
+        let mean = DummyRegressor::fit(x, y, Statistic::Mean)?;
+        Ok(Box::new(move |q| mean.predict(q)))
+    })],
+    final_estimator: Box::new(|z, y| {
+        println!("Held out: {}", z.column(0));
+        let ridge = Ridge::new(1.).fit(z, y)?;
+        Ok(Box::new(move |q| ridge.predict(q)))
+    }),
+}.fit(&x, &y)?;
+println!("Refit: {}", fit.transform(&x)?.column(0));`,
+    python: `from sklearn_rust import DummyRegressor, Ridge, StackingRegressor
+
+class Trace(Ridge):
+    def fit(self, X, y):
+        print("Held out:", X[:, 0])
+        return super().fit(X, y)
+
+x = [[0.]] * 7
+y = [1, 2, 3, 4, 5, 6, 7]
+base = [("mean", DummyRegressor())]
+fit = StackingRegressor(base, final_estimator=Trace(), cv=3).fit(x, y)
+print("Refit:", fit.transform(x)[:, 0])`
+  },
+  {
+    title: "Can weights that sum to zero form a cluster?",
+    text: "DBSCAN adds weights within a radius, including the point itself. The first two points are exactly one unit apart. Each sees 2 + 1 = 3, enough to become a core point. The negative weight at 5 is too far away to count. The three weights sum to zero, but their local sums tell a different story.",
+    try: "Move the last point from 5 to 2. Which point loses core status but keeps its cluster label? Move it to 1. Why is every point now noise?",
+    imports: "cluster::DBSCAN",
+    rust: `let x = array![[0.], [1.], [5.]];
+let w = array![2., 1., -3.];
+let fit = DBSCAN::new(1.).with_min_samples(3)
+    .fit_with_sample_weight(&x, &w)?;
+println!("Core rows: {:?}", fit.core_sample_indices);
+println!("Labels: {}", fit.labels);
+// Core rows: [0, 1]  Labels: [0, 0, -1]`,
+    python: `from sklearn_rust.cluster import DBSCAN
+
+x = [[0.], [1.], [5.]]
+w = [2., 1., -3.]
+fit = DBSCAN(eps=1, min_samples=3).fit(x, sample_weight=w)
+print("Core rows:", fit.core_sample_indices_)
+print("Labels:", fit.labels_)
+# Core rows: [0 1]  Labels: [0 0 -1]`
+  },
+  {
+    title: "Should the solver take the whole step?",
+    text: "A one-class SVM learns from examples without labels. Here two rows share one unit of weight. Move a fraction t from A to B. The change in cost is bend × t² / 2 − gap × t. The starting gap is positive, so moving helps. If the bend is zero or negative, every larger step helps more. Give B the whole unit.",
+    try: "Set d to 0.8, then 2. Both curves bend up. Which one reaches its lowest point before the end? Compare the weights with the 3D fit.",
+    imports: "svm::Kernel",
+    rust: `let d = 0.;
+let x = array![[2., 0.], [1., d]];
+let k = Kernel::Sigmoid { gamma: 0.5, coef0: 0. }.gram(&x)?;
+let gap = k[[0, 0]] - k[[0, 1]];
+let bend = k[[0, 0]] + k[[1, 1]] - 2. * k[[0, 1]];
+let t = if bend > 0. { (gap / bend).min(1.) } else { 1. };
+println!("Bend {bend:.3}, A {:.3}, B {t:.3}", 1. - t);
+// Bend -0.097, A 0.000, B 1.000`,
+    python: `from sklearn_rust.metrics import pairwise_kernels
+
+d = 0.
+x = [[2., 0.], [1., d]]
+k = pairwise_kernels(x, metric="sigmoid", gamma=.5, coef0=0.)
+gap = k[0, 0] - k[0, 1]
+bend = k[0, 0] + k[1, 1] - 2 * k[0, 1]
+t = min(gap / bend, 1.) if bend > 0 else 1.
+print(f"Bend {bend:.3f}, A {1-t:.3f}, B {t:.3f}")
+# Bend -0.097, A 0.000, B 1.000`
+  },
+  {
+    title: "Whose units does a prediction use?",
+    text: "Predict flow, pressure and a constant set point from two sensors. The second sensor always reads 5 in training, so the pipeline drops it. Each output gets its own center, divisor and fitted line. An internal score of zero means 1.25 for flow, 1010 for pressure and 42 for the set point.",
+    try: "Replace 500 in the query with −50000. Does any prediction move? Now change the first reading from 5 to 0. Which output stays at 42, and why does its divisor equal one?",
+    imports: "compose::{StandardTargetScaler, TransformedTargetRegressor}, feature_selection::VarianceThreshold, linear_model::LinearRegression, multioutput::MultiOutputRegressor, pipeline::Pipeline",
+    rust: `let x = array![[1., 5.], [2., 5.], [3., 5.], [4., 5.]];
+let y = array![[0.5, 980., 42.], [1., 1000., 42.],
+               [1.5, 1020., 42.], [2., 1040., 42.]];
+let line = TransformedTargetRegressor::new(StandardTargetScaler, LinearRegression);
+let fit = Pipeline::new(VarianceThreshold(0.), MultiOutputRegressor::new(line))
+    .fit(&x, &y)?;
+for output in fit.estimator.estimators() {
+    let units = &output.transformer;
+    println!("Center {}, divisor {:.3}", units.mean, units.scale);
+}
+let out = fit.predict(&array![[5., 500.]])?;
+println!("{:.1}", out.row(0)); // [2.5, 1060.0, 42.0]`,
+    python: `from sklearn_rust import (LinearRegression, MultiOutputRegressor, Pipeline,
+    StandardScaler, TransformedTargetRegressor, VarianceThreshold)
+
+x = [[1., 5.], [2., 5.], [3., 5.], [4., 5.]]
+y = [[0.5, 980., 42.], [1., 1000., 42.],
+     [1.5, 1020., 42.], [2., 1040., 42.]]
+line = TransformedTargetRegressor(LinearRegression(), transformer=StandardScaler())
+fit = Pipeline([("keep", VarianceThreshold()),
+                ("lines", MultiOutputRegressor(line))]).fit(x, y)
+units = [model.transformer_ for model in fit.named_steps["lines"].estimators_]
+means = [u.mean_[0] for u in units]
+scales = [u.scale_[0] for u in units]
+for m, s in zip(means, scales):
+    print(f"Center {m}, divisor {s:.3f}")
+out = fit.predict([[5., 500.0]])
+print(out[0].round(1).tolist())  # [2.5, 1060.0, 42.0]`
+  },
+  {
+    title: "Can a copy change which sensor survives?",
+    text: "The first sensor alternates between a trillion and a trillion plus one. Its exact variance is 0.25. Adding those readings one at a time loses part of the signal, so the mean drifts and the squared distances grow. A column-major copy lets the selector add readings in balanced pairs. The values and row order stay the same.",
+    try: "Set the offset to zero. Do the two masks agree now? Restore the offset and try a cutoff of 0.25. Why does a sensor exactly at the cutoff drop out?",
+    imports: "Matrix, feature_selection::VarianceThreshold",
+    rust: `let offset = 1e12;
+let rows = Matrix::from_shape_fn((100_000, 2), |(i, j)| {
+    let bit = (i % 2) as f64;
+    if j == 0 { offset + bit } else { 2. * bit }
+});
+let columns = rows.t().as_standard_layout().into_owned().reversed_axes();
+assert_eq!(rows, columns);
+for x in [&rows, &columns] {
+    let fit = VarianceThreshold(0.4).fit(x)?;
+    println!("{:.3} {:?}", fit.variances()[0], fit.indices());
+}
+// 0.457 [0, 1]
+// 0.250 [1]`,
+    python: `import numpy as np
+from sklearn_rust import VarianceThreshold
+
+offset = 1e12
+bit = np.arange(100_000, dtype=float) % 2
+rows = np.column_stack((offset + bit, 2 * bit))
+columns = np.asfortranarray(rows)
+assert np.array_equal(rows, columns)
+for x in (rows, columns):
+    fit = VarianceThreshold(0.4).fit(x)
+    print(f"{fit.variances_[0]:.3f}", fit.get_support(True).tolist())
+# 0.457 [0, 1]
+# 0.250 [1]`
+  },
+  {
+    title: "Which predictions go into the loss curve?",
+    text: "A network sees three zero inputs, so it learns just one number. A unit step moves it to the mean of each batch. In epoch two it predicts 5 for targets 1 and 3, updates to 2, then predicts 2 for target 5. Each row contributes half its squared error. The last row gets one vote out of three.",
+    try: "Average the two batch losses with equal weights. Why do you get 4.75 instead of 4.83? Now reverse the targets. Compare the two orders at a smaller learning rate in 3D.",
+    imports: "Matrix, neural_network::{MLPRegressor, MlpOptions}",
+    rust: `let x = Matrix::zeros((3, 1));
+let y = array![1., 3., 5.];
+let fit = MLPRegressor { options: MlpOptions {
+    hidden_layer_sizes: vec![], alpha: 0., learning_rate: 1.,
+    batch_size: 2, shuffle: false, max_iter: 2, tol: None,
+    ..Default::default()
+}}.fit(&x, &y)?;
+let errors = fit.predict(&x)? - &y;
+let rescored = errors.dot(&errors) / 6.;
+println!("Epoch 2: {:.3}, rescored: {rescored:.3}", fit.loss_curve()[1]);
+// Epoch 2: 4.833, rescored: 3.333`,
+    python: `from sklearn_rust.metrics import mean_squared_error
+
+# Replay the two unit steps: each ends at that batch's mean.
+y = [1., 3., 5.]
+bias = y[-1]  # end of epoch 1
+seen = []
+for batch in (y[:2], y[2:]):
+    seen.extend([bias] * len(batch))
+    bias = sum(batch) / len(batch)
+during = mean_squared_error(y, seen) / 2
+rescored = mean_squared_error(y, [bias] * len(y)) / 2
+print(f"Epoch 2: {during:.3f}, rescored: {rescored:.3f}")
+# Epoch 2: 4.833, rescored: 3.333`
   }
 ];
 

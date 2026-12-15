@@ -11,6 +11,20 @@ theorem weighted_dual (s t alpha z y : Int)
   have := congrArg (fun v => s*v) solve
   grind
 
+-- For nonnegative weights we can test the sum instead of scanning a
+-- second time for a contributor. Signed neighborhood weights need not
+-- satisfy the hypothesis. This statement uses exact integer arithmetic.
+theorem zero_mass_iff (weights : List Int) (valid : ∀ w ∈ weights, 0 ≤ w) :
+    weights.sum = 0 ↔ ∀ w ∈ weights, w = 0 := by
+  suffices 0 ≤ weights.sum ∧ (weights.sum = 0 ↔ ∀ w ∈ weights, w = 0) from this.2
+  induction weights with
+  | nil => simp
+  | cons w ws ih =>
+    simp only [List.forall_mem_cons] at valid
+    obtain ⟨hs, hz⟩ := ih valid.2
+    simp only [List.sum_cons, List.forall_mem_cons, ← hz]
+    omega
+
 -- For positive unit changes a,b, lengths u,v become a*u,b*v.
 -- Cross-multiplying the cosines eliminates the two denominators.
 theorem cosine_scale (pairs : List (Int × Int)) (a b u v : Int) :
@@ -188,6 +202,30 @@ theorem smo_change (a b t kaa kab kbb p q : Int) :
     f (a+t) (b-t) - f a b = (kaa+kbb-2*kab)*t^2 - 2*gap*t := by
   dsimp
   grind
+
+-- On a flat or concave pair segment with a positive gap, every larger
+-- feasible step gives a strictly smaller objective. The endpoint is best.
+theorem smo_downhill_endpoint (curvature gap s t : Int)
+    (flat : curvature ≤ 0) (descent : 0 < gap) (start : 0 ≤ s) (later : s < t) :
+    curvature*t^2 - 2*gap*t < curvature*s^2 - 2*gap*s := by
+  have squares := Int.mul_self_le_mul_self start (Int.le_of_lt later)
+  have bend := Int.mul_le_mul_of_nonpos_left flat squares
+  have slope := Int.mul_lt_mul_of_pos_left later descent
+  grind
+
+-- For a symmetric training kernel, earlier rows contribute to score i
+-- before its diagonal. Finish with the suffix of row i instead of the
+-- suffix of column i. No reassociation of additions is needed.
+theorem smo_triangle_score {α : Type} [Add α] [Mul α]
+    (k : Nat → Nat → α) (symmetric : ∀ i j, k i j = k j i)
+    (weight : Nat → α) (i : Nat) (earlier later : List Nat) (init : α) :
+    let partialScore := earlier.foldl (fun s j => s + weight j * k j i) init
+    later.foldl (fun s j => s + weight j * k i j) (partialScore + weight i * k i i) =
+      (earlier ++ i :: later).foldl (fun s j => s + weight j * k j i) init := by
+  have same : (fun s j => s + weight j * k i j) = (fun s j => s + weight j * k j i) := by
+    funext s j
+    rw [symmetric i j]
+  simp only [List.foldl_append, List.foldl_cons, same]
 
 -- One coordinate of (I + S K S) z = S K b, S = sqrt(W) diagonal.
 -- Here q = (K S z)ᵢ and t = (K b)ᵢ. Substituting a = b - S z

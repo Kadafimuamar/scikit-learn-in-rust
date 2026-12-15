@@ -57,6 +57,111 @@ fn zero_weight_removes_a_landmark_and_precomputed_predictions_agree() -> Result<
 }
 
 #[test]
+fn kernel_ridge_rejects_weights_without_positive_mass() {
+    let x = array![[0.], [1.], [3.]];
+    let y = array![[1.], [2.], [-1.]];
+    let fit = KernelRidge::new(0.2).fit_targets(&x, &y, Some(&array![0., 0., 0.]), None);
+    assert_eq!(fit.err(), Some("sample weights must have positive mass"));
+}
+
+#[test]
+fn uniform_weight_broadcasts_and_zero_still_checks_training_inputs() -> Result<()> {
+    let x = array![[0., 1.], [1., 2.], [4., -1.]];
+    let y = array![[1., -1.], [2., 3.], [-1., 4.]];
+    let q = array![[2., 1.], [0., -1.]];
+    let ridge = KernelRidge::new(0.2);
+    for weight in [1., 0.25, 3.] {
+        let scalar = ridge.fit_targets_with_uniform_weight(&x, &y, weight, None)?;
+        let rows = ridge.fit_targets(&x, &y, Some(&array![weight, weight, weight]), None)?;
+        assert_eq!(scalar.dual_coef, rows.dual_coef);
+        assert_eq!(scalar.predict_targets(&q)?, rows.predict_targets(&q)?);
+    }
+    let mut zero = ridge.fit_targets_with_uniform_weight(&x, &y, -0., None)?;
+    assert!(zero.predict_targets(&array![[1.]]).is_err());
+    assert!(zero.predict_targets(&array![[1., f64::NAN]]).is_err());
+    assert_eq!(zero.predict_targets(&q)?, array![[0., 0.], [0., 0.]]);
+    // Public coefficients remain editable even after a zero fit.
+    zero.dual_coef[[0, 0]] = 2.;
+    assert_eq!(zero.predict_targets(&q)?, array![[2., 0.], [-2., 0.]]);
+    for bad in [f64::INFINITY, f64::NAN, -0.01] {
+        assert!(
+            ridge
+                .fit_targets_with_uniform_weight(&x, &y, bad, None)
+                .is_err()
+        );
+    }
+    for kernel in [Kernel::Chi2(1.), Kernel::Rbf(-1.), Kernel::Precomputed] {
+        assert!(
+            ridge
+                .with_kernel(kernel)
+                .fit_targets_with_uniform_weight(&x, &y, 0., None)
+                .is_err()
+        );
+    }
+    assert!(
+        ridge
+            .fit_targets_with_uniform_weight(&x, &y, 0., Some(&[-1.]))
+            .is_err()
+    );
+    let mut invalid = x;
+    invalid[[2, 1]] = f64::NAN;
+    assert!(
+        ridge
+            .fit_targets_with_uniform_weight(&invalid, &y, 0., None)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn precomputed_symmetry_includes_implicit_zeros_even_at_zero_weight() -> Result<()> {
+    let ridge = KernelRidge::default().with_kernel(Kernel::Precomputed);
+    let y = array![[2.], [4.]];
+    // The tolerance must hold from both sides of the diagonal.
+    for delta in [1e-10, 1e-10_f64.next_up(), 1.] {
+        let gram = array![[1., delta], [0., 1.]];
+        let sparse = Features::from(&gram).to_csr()?;
+        for input in [Features::Dense(&gram), Features::Sparse(&sparse)] {
+            let ok = delta == 1e-10;
+            assert_eq!(ridge.kernel.gram(input).is_ok(), ok);
+            assert_eq!(
+                ridge
+                    .fit_targets_with_uniform_weight(input, &y, 0., None)
+                    .is_ok(),
+                ok
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn zero_projection_checks_queries_and_observes_strided_coefficient_edits() -> Result<()> {
+    use sklearn_rust::Matrix;
+
+    let x = Matrix::eye(129);
+    let mut fit = KernelRidge::default()
+        .with_kernel(Kernel::Precomputed)
+        .fit_targets_with_uniform_weight(&x, &Matrix::ones((129, 2)), 0., None)?;
+    let mut q = Matrix::zeros((1, 129));
+    q[[0, 128]] = 2.;
+    let sparse = Features::from(&q).to_csr()?;
+    assert!(fit.predict_targets(&array![[1.]]).is_err());
+    assert_eq!(fit.predict_targets(&sparse)?, array![[0., 0.]]);
+    // The only nonzero value is past the first 256-element validation
+    // block. Reversing the rows then moves it off the query support.
+    fit.dual_coef[[128, 1]] = f64::MIN_POSITIVE;
+    assert_eq!(fit.predict_targets(&q)?[[0, 1]], 2. * f64::MIN_POSITIVE);
+    fit.dual_coef.invert_axis(Axis(0));
+    assert_eq!(fit.predict_targets(&sparse)?, array![[0., 0.]]);
+    fit.dual_coef[[128, 0]] = -3.;
+    assert_eq!(fit.predict_targets(&sparse)?, array![[-6., 0.]]);
+    fit.dual_coef = Matrix::zeros((128, 2));
+    assert!(fit.predict_targets(&q).is_err());
+    Ok(())
+}
+
+#[test]
 fn all_landmarks_reconstruct_the_rbf_kernel() -> Result<()> {
     let x = array![[0., 1.], [1., 0.], [3., 2.], [4., 0.]];
     let kernel = Kernel::Rbf(0.4);

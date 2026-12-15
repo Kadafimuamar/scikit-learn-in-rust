@@ -2,7 +2,7 @@
 import numpy as np
 
 from . import _native
-from ._base import _array, _features, _integer, _unpack, _Classifier, _Transformer
+from ._base import _array, _estimator_type_of, _features, _integer, _unpack, _Classifier, _Transformer
 
 
 def f_classif(X, y):
@@ -30,6 +30,8 @@ def _matrix(X):
 
 class VarianceThreshold(_Transformer):
     """Ignore missing observations while counting implicit sparse zeros."""
+    _sparse_input = True
+    _allow_nan = True
     _params = ("threshold",)
 
     def __init__(self, threshold=0.0):
@@ -66,6 +68,8 @@ class VarianceThreshold(_Transformer):
 
 class GenericUnivariateSelect(_Transformer):
     """Rank or test columns once, then reuse the learned mask on held-out rows."""
+    _sparse_input = True
+    _requires_y = True
     _params = ("score_func", "mode", "param")
     _parameter = "param"
 
@@ -125,6 +129,7 @@ class GenericUnivariateSelect(_Transformer):
 
 
 class SelectKBest(GenericUnivariateSelect):
+    _requires_y = False
     _params = ("score_func", "k")
     _parameter, mode = "k", "k_best"
 
@@ -133,6 +138,7 @@ class SelectKBest(GenericUnivariateSelect):
 
 
 class SelectPercentile(GenericUnivariateSelect):
+    _requires_y = False
     _params = ("score_func", "percentile")
     _parameter = mode = "percentile"
 
@@ -171,12 +177,17 @@ class _MaskSelector(_Transformer):
         return np.flatnonzero(mask) if indices else mask.copy()
 
     def transform(self, X):
+        mask = self._fitted()
         x = _matrix(X)
-        return x[:, self._fitted()]
+        if x.shape[1] != self.n_features_in_:
+            raise ValueError("Feature count changed")
+        return x[:, mask]
 
 
 class RFE(_MaskSelector):
     """Feature ranking with recursive feature elimination."""
+    _estimator_type = property(lambda self: _estimator_type_of(self.estimator))
+    _requires_y = True
     _params = ("estimator", "n_features_to_select", "step")
 
     def __init__(self, estimator, *, n_features_to_select=None, step=1):
@@ -208,8 +219,20 @@ class RFE(_MaskSelector):
         self.n_features_ = int(support.sum())
         return self._store(support, x)
 
+    @property
+    def classes_(self):
+        return self.estimator_.classes_
 
-class RFECV(_MaskSelector):
+    def predict(self, X):
+        selected = self.transform(X)
+        return self.estimator_.predict(selected)
+
+    def score(self, X, y):
+        selected = self.transform(X)
+        return self.estimator_.score(selected, y)
+
+
+class RFECV(RFE):
     """Recursive feature elimination with cross-validation."""
     _params = ("estimator", "step", "min_features_to_select", "cv")
 
@@ -221,7 +244,7 @@ class RFECV(_MaskSelector):
 
     def fit(self, X, y):
         import copy
-        from .model_selection import _is_classifier, _kfold_splits
+        from .model_selection import _kfold_splits
         x = _array(X)
         y_arr = np.asarray(y)
         n_features = x.shape[1]
@@ -229,7 +252,7 @@ class RFECV(_MaskSelector):
         splits = (
             list(self.cv.split(x, y_arr))
             if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), _integer(self.cv, "cv", 2), y=y_arr, stratified=_is_classifier(self.estimator))
+            else _kfold_splits(len(x), _integer(self.cv, "cv", 2), y=y_arr, stratified=_estimator_type_of(self.estimator) == "classifier")
         )
         best_score, best_k = -np.inf, n_features
         for k in range(min_f, n_features + 1):
@@ -237,7 +260,7 @@ class RFECV(_MaskSelector):
             scores = []
             for train, test in splits:
                 rfe.fit(x[train], y_arr[train])
-                scores.append(float(rfe.estimator_.score(x[test][:, rfe.support_], y_arr[test])))
+                scores.append(float(rfe.score(x[test], y_arr[test])))
             m = float(np.mean(scores))
             if m > best_score:
                 best_score, best_k = m, k
@@ -287,7 +310,7 @@ class SequentialFeatureSelector(_MaskSelector):
 
     def fit(self, X, y=None):
         import copy
-        from .model_selection import _is_classifier, _kfold_splits
+        from .model_selection import _kfold_splits
         x = _array(X)
         y_arr = None if y is None else np.asarray(y)
         n_features = x.shape[1]
@@ -295,7 +318,7 @@ class SequentialFeatureSelector(_MaskSelector):
         splits = (
             list(self.cv.split(x, y_arr))
             if hasattr(self.cv, "split")
-            else _kfold_splits(len(x), _integer(self.cv, "cv", 2), y=y_arr, stratified=_is_classifier(self.estimator))
+            else _kfold_splits(len(x), _integer(self.cv, "cv", 2), y=y_arr, stratified=_estimator_type_of(self.estimator) == "classifier")
         )
         selected = np.zeros(n_features, dtype=bool) if self.direction == "forward" else np.ones(n_features, dtype=bool)
         while selected.sum() != target:

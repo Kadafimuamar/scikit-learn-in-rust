@@ -1,8 +1,8 @@
-"""Dense and sparse univariate scoring and selection."""
+"""Dense and sparse feature scoring and selection."""
 import numpy as np
 
 from . import _native
-from ._base import _array, _features, _integer, _Classifier, _Transformer
+from ._base import _array, _features, _integer, _unpack, _Classifier, _Transformer
 
 
 def f_classif(X, y):
@@ -28,6 +28,42 @@ def _matrix(X):
     return x
 
 
+class VarianceThreshold(_Transformer):
+    """Ignore missing observations while counting implicit sparse zeros."""
+    _params = ("threshold",)
+
+    def __init__(self, threshold=0.0):
+        self.threshold = threshold
+
+    def _fit(self, x):
+        model = _native.Variance(x, self.threshold)
+        self.variances_ = model.variances()
+        return self._store(model, x)
+
+    def fit(self, X, y=None):
+        return self._fit(_features(X, allow_nan=True))
+
+    def fit_transform(self, X, y=None):
+        x = _features(X, allow_nan=True)
+        self._fit(x)
+        return _unpack(self._model.transform(x, False))
+
+    def get_support(self, indices=False):
+        kept = self._fitted().indices().view(np.intp)
+        if indices:
+            return kept
+        mask = np.zeros(self.n_features_in_, dtype=bool)
+        mask[kept] = True
+        return mask
+
+    def transform(self, X):
+        return _unpack(self._fitted().transform(_features(X, allow_nan=True), False))
+
+    def inverse_transform(self, X):
+        """Restore the training width with zeros in discarded columns."""
+        return _unpack(self._fitted().transform(_features(X, allow_nan=True), True))
+
+
 class GenericUnivariateSelect(_Transformer):
     """Rank or test columns once, then reuse the learned mask on held-out rows."""
     _params = ("score_func", "mode", "param")
@@ -41,7 +77,9 @@ class GenericUnivariateSelect(_Transformer):
     def fit(self, X, y=None):
         x = _matrix(X)
         result = self.score_func(x, y)
-        if isinstance(result, tuple):
+        # A flat list is still a score vector, even with exactly two features.
+        paired_list = isinstance(result, list) and len(result) == 2 and not np.isscalar(result[0])
+        if isinstance(result, tuple) or paired_list:
             scores, p = map(_array, result)
         elif self.mode in ("percentile", "k_best"):
             scores, p = _array(result), None

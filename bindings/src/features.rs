@@ -10,14 +10,54 @@ use sklearn_rust::{
     },
 };
 
-enum Storage {
+pub(crate) enum Storage<const ALLOW_NAN: bool> {
     Dense(Matrix),
-    Sparse(CsrMatrix),
+    Sparse(CsrMatrix<ALLOW_NAN>),
 }
 
-/// Own the input while Rust runs outside the interpreter.
-#[pyclass(frozen)]
-pub struct Input(Storage);
+// PyO3 classes must be concrete. Keep the two constructors distinct:
+// only estimators accepting MissingInput can ever see stored CSR NaNs.
+macro_rules! input {
+    ($name:ident, $allow_nan:literal, $constructor:ident) => {
+        /// Own the input while Rust runs outside the interpreter.
+        #[pyclass(frozen)]
+        pub struct $name(pub(crate) Storage<$allow_nan>);
+
+        #[pymethods]
+        impl $name {
+            #[new]
+            fn new(x: X<'_>) -> Self {
+                Self(Storage::Dense(x.as_array().to_owned()))
+            }
+
+            #[staticmethod]
+            fn csr(
+                py: Python<'_>,
+                shape: (usize, usize),
+                offsets: Classes<'_>,
+                indices: Classes<'_>,
+                values: Y<'_>,
+            ) -> PyResult<Self> {
+                let offsets = offsets.as_array().to_vec();
+                let indices = indices.as_array().to_vec();
+                let values = values.as_array().to_vec();
+                py.detach(move || CsrMatrix::$constructor(shape, offsets, indices, values))
+                    .map(|x| Self(Storage::Sparse(x)))
+                    .map_err(invalid)
+            }
+
+            #[getter]
+            fn shape(&self) -> (usize, usize) {
+                match &self.0 {
+                    Storage::Dense(x) => x.dim(),
+                    Storage::Sparse(x) => x.shape(),
+                }
+            }
+        }
+    };
+}
+input!(Input, false, new);
+input!(MissingInput, true, with_missing);
 
 impl Input {
     pub fn view(&self) -> Features<'_> {
@@ -28,36 +68,11 @@ impl Input {
     }
 }
 
-#[pymethods]
-impl Input {
-    #[new]
-    fn new(x: X<'_>) -> Self {
-        Self(Storage::Dense(x.as_array().to_owned()))
-    }
-
-    #[staticmethod]
-    fn csr(
-        py: Python<'_>,
-        shape: (usize, usize),
-        offsets: Classes<'_>,
-        indices: Classes<'_>,
-        values: Y<'_>,
-    ) -> PyResult<Self> {
-        let offsets = offsets.as_array().to_vec();
-        let indices = indices.as_array().to_vec();
-        let values = values.as_array().to_vec();
-        py.detach(move || CsrMatrix::new(shape, offsets, indices, values))
-            .map(|x| Self(Storage::Sparse(x)))
-            .map_err(invalid)
-    }
-
-    #[getter]
-    fn shape(&self) -> (usize, usize) {
-        self.view().shape()
-    }
-}
-
-pub(crate) fn output(py: Python<'_>, x: CsrMatrix, sparse: bool) -> PyResult<Bound<'_, PyAny>> {
+pub(crate) fn output<const ALLOW_NAN: bool>(
+    py: Python<'_>,
+    x: CsrMatrix<ALLOW_NAN>,
+    sparse: bool,
+) -> PyResult<Bound<'_, PyAny>> {
     if !sparse {
         return Ok(py.detach(move || x.to_dense()).into_pyarray(py).into_any());
     }

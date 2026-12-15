@@ -11,6 +11,27 @@ theorem weighted_dual (s t alpha z y : Int)
   have := congrArg (fun v => s*v) solve
   grind
 
+-- For positive unit changes a,b, lengths u,v become a*u,b*v.
+-- Cross-multiplying the cosines eliminates the two denominators.
+theorem cosine_scale (pairs : List (Int × Int)) (a b u v : Int) :
+    (pairs.map (fun p => (a*p.1)*(b*p.2))).sum * (u*v) =
+      (pairs.map (fun p => p.1*p.2)).sum * ((a*u)*(b*v)) := by
+  induction pairs with
+  | nil => simp
+  | cons pair rest ih =>
+    simp only [List.map_cons, List.sum_cons, Int.add_mul, ih]
+    grind
+
+-- Unlike squared distance, the dot product needs only the intersection
+-- of the two supports, even if the sparse inputs store explicit zeros.
+theorem dot_intersection (pairs : List (Int × Int)) :
+    ((pairs.filter (fun p => p.1 != 0 && p.2 != 0)).map (fun p => p.1*p.2)).sum =
+      (pairs.map (fun p => p.1*p.2)).sum := by
+  induction pairs with
+  | nil => rfl
+  | cons pair rest ih =>
+    by_cases hx : pair.1 = 0 <;> by_cases hy : pair.2 = 0 <;> simp [hx, hy, ih]
+
 -- Centering a linear kernel equals taking an inner product after subtracting
 -- the training mean, including for a test row x not used to fit that mean.
 theorem centered_linear (coords : List (Int × Int × Int)) :

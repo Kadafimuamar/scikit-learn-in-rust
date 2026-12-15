@@ -1426,7 +1426,7 @@ pub fn lessons() -> Result<()> {
         const {nmfChecks,noteFits,pickupFits,topicChecks,topicFits}=await import('./nonnegative-data.js');
         const {sparseChecks,brushFits,thermalFits}=await import('./sparse-data.js');
         const {marginalChecks,parcelFits,rainFits}=await import('./marginal-data.js');
-        const {featureChecks,contourFits,gateFits,cafeFits}=await import('./feature-data.js');
+        const {featureChecks,contourFits,gateFits,cafeFits,fdrChecks,fdrFits}=await import('./feature-data.js');
         const specs=[['kmeans',lloyd],['mini-batch',stream],['bisecting',divisions],
                      ['mean-shift',modes],['affinity',exemplars],['ward',wardCuts],
                      ['birch',birchTrees],['optics',prefixes],['hdbscan',strengths],['spectral',partitions],
@@ -1445,7 +1445,8 @@ pub fn lessons() -> Result<()> {
                      ['topic-mixtures',topicFits,topicChecks],['dictionary',brushFits,sparseChecks],
                      ['sparse-pca',thermalFits,sparseChecks],['quantile-map',parcelFits,marginalChecks],
                      ['power-map',rainFits,marginalChecks],['bins',contourFits,featureChecks],
-                     ['splines',gateFits,featureChecks],['target-encoding',cafeFits,featureChecks]];
+                     ['splines',gateFits,featureChecks],['target-encoding',cafeFits,featureChecks],
+                     ['select-fdr',fdrFits,fdrChecks]];
         let max=0;
         for(const [id,fits,checks=clusterChecks] of specs) {
             const model=models.find(m=>m.id===id);

@@ -89,6 +89,19 @@ impl Scale {
             .map_err(invalid)?;
         Ok(x.into_pyarray(py))
     }
+    fn inverse_transform<'py>(
+        &self,
+        py: Python<'py>,
+        x: X<'_>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let mut x = x.as_array().to_owned();
+        py.detach(|| self.0.inverse_transform_inplace(&mut x))
+            .map_err(invalid)?;
+        Ok(x.into_pyarray(py))
+    }
+    fn count(&self) -> usize {
+        self.0.count()
+    }
     fn mean(&self) -> Vec<f64> {
         self.0.mean().to_vec()
     }
@@ -276,6 +289,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<topics::Topics>()?;
     m.add_class::<discriminant::GaussianRule>()?;
     m.add_class::<features::Input>()?;
+    m.add_class::<features::MissingInput>()?;
     m.add_class::<features::Vocabulary>()?;
     m.add_class::<features::Tfidf>()?;
     m.add_class::<features::DictVec>()?;

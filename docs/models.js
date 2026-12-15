@@ -15,7 +15,7 @@ import {windFits,frontFits,normalSites,supportFits,audioFits,factorFits} from ".
 import {noteFits,pickupFits,topicFits} from "./nonnegative-data.js";
 import {brushMarks,brushFits,thermalFits} from "./sparse-data.js";
 import {parcelFits,rainScale} from "./marginal-data.js";
-import {contourFits,gateCounts,reviews,cityMean} from "./feature-data.js";
+import {contourFits,gateCounts,reviews,cityMean,fdrFits} from "./feature-data.js";
 
 // Two-feature examples for the model lab. Surface coordinates are in [0,1]².
 const sq = (x,z,[a,b]) => (x-a)**2 + (z-b)**2;
@@ -619,6 +619,24 @@ function cafeScores(prior) {
   };
 }
 
+function discoveries(percent) {
+  const [cuts,grid]=fdrFits[percent];
+  // Each bin ends at one inclusive rank cutoff. Rust evaluated the
+  // 36 bin pairs, including the sixth bin beyond all five cutoffs.
+  const bin=u=>{
+    let i=0;
+    while(i<5 && u/20>cuts[i]) i++;
+    return i;
+  };
+  const probe=(x,z)=>grid[6*bin(x)+bin(z)];
+  const both=probe(.36,.36), moved=probe(.36,.86);
+  return {
+    probe,height:(x,z)=>probe(x,z)/5,pitch:.68,
+    pins:[[.36,.36,`PAIR: ${both} KEPT`],[.36,.86,`S3 UP: ${moved} KEPT`]],
+    readout:`Raise S3 from 0.018 to 0.043 · ${both} → ${moved} of 5 kept`
+  };
+}
+
 function dbscan(eps) {
   const rows = [...sites,[.07,.08]];
   const near = (x,z) => rows.filter(p => sq(x,z,p) <= eps*eps).length;
@@ -1213,5 +1231,11 @@ export const models = [
     title:"How much is a five-star rating worth?",
     text:"Each point on this city grid represents a café. Two cafés earn five stars, one from a single review and one from sixty. Height shows the score for a future visit. Add the equivalent of several city-average reviews and see which rating changes more.",
     label:"Prior reviews",range:[0,20,1,3]
+  },
+  {
+    id:"select-fdr",name:"False discovery rate",build:discoveries,
+    title:"Can one sensor change another’s fate?",
+    text:"The axes are p-values for sensors S1 and S3, from 0 to 0.05. Height counts how many of five sensors pass the Benjamini–Hochberg rule. At 5%, compare the two marked points. Only S3’s p-value rises, but S1 drops out too. Move the target to 6%. What changes?",
+    label:"Target α (%)",range:[0,10,1,5]
   }
 ];

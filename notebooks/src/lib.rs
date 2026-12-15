@@ -1,6 +1,6 @@
 //! Small, self-contained SVG figures for the Rust notebooks and playbook.
 pub use sklearn_rust;
-use sklearn_rust::{Matrix, Vector, cluster::Clusters};
+use sklearn_rust::{Matrix, Vector, cluster::Clusters, feature_selection::Selected};
 use std::fmt::Write;
 
 const MINT: &str = "#91e8d0";
@@ -236,4 +236,111 @@ pub fn ratings(scores: &[[f64; 2]], mean: f64, prior: usize) -> Chart {
     }
     let [one, many] = scores[prior];
     p.finish(format!("{prior} prior reviews. One review: {one:.2} stars. Sixty reviews: {many:.2} stars. City mean {mean:.2}."))
+}
+
+/// Two lines on the same six sensors. Keep the axes fixed as a reading moves.
+pub fn omitted_reading(actual: &Vector, fitted: &Vector, omitted: &Vector, row: usize) -> Chart {
+    let mut p = Plot::default();
+    let x = |i: usize| 68. + 73. * i as f64;
+    let y = |v: f64| 244. - 14. * v;
+    for tick in [0., 4., 8., 12.] {
+        p.grid(y(tick), &tick.to_string());
+    }
+    let focus = x(row);
+    write!(
+        p.0,
+        r#"<path d="M{focus} 48V244" stroke="{MUTED}" stroke-dasharray="4 5"/>"#
+    )
+    .unwrap();
+    for (i, (name, series, color)) in [("With", fitted, ORANGE), ("Without", omitted, MINT)]
+        .into_iter()
+        .enumerate()
+    {
+        let left = 20. + i as f64 * 218.;
+        p.line((left, 26.), (left + 20., 26.), color, 3.5);
+        p.label(
+            left + 30.,
+            31.,
+            "start",
+            color,
+            &format!("{name} #{}: {:.2}", row + 1, series[row]),
+        );
+        let d = path(series.iter().enumerate().map(|(j, &v)| (x(j), y(v))));
+        write!(
+            p.0,
+            r#"<path d="{d}" stroke="{color}" fill="none" stroke-width="3"/>"#
+        )
+        .unwrap();
+        p.dot(focus, y(series[row]), 6., color);
+    }
+    for (i, &value) in actual.iter().enumerate() {
+        p.dot(x(i), y(value), if i == row { 6.5 } else { 4.5 }, TEXT);
+        p.label(x(i), 266., "middle", MUTED, &(i + 1).to_string());
+    }
+    p.label(
+        249.,
+        295.,
+        "middle",
+        TEXT,
+        &format!("Sensor #{} reported {:.1}", row + 1, actual[row]),
+    );
+    p.finish(format!(
+        "Sensor {} read {:.1}. Ridge predicts {:.2} with this reading and {:.2} without it.",
+        row + 1,
+        actual[row],
+        fitted[row],
+        omitted[row]
+    ))
+}
+
+/// Show the five-sensor step-up example in rank order. Dot colors come
+/// from the fitted support, not from comparing each dot with the line.
+pub fn discoveries(fit: &Selected, alpha: f64) -> Chart {
+    let mut order = [0, 1, 2, 3, 4];
+    order.sort_by(|&i, &j| fit.pvalues[i].total_cmp(&fit.pvalues[j]));
+    let mut p = Plot::default();
+    let x = |rank: usize| 59. + 77. * rank as f64;
+    let y = |v: f64| 240. - 1820. * v;
+    for v in [0., 0.02, 0.04, 0.06, 0.08, 0.1] {
+        p.grid(y(v), &format!("{v:.2}"));
+    }
+    p.label(15., 27., "start", ORANGE, &format!("α = {alpha:.2}"));
+    p.label(222., 27., "middle", MUTED, "p-value");
+    p.label(
+        460.,
+        27.,
+        "end",
+        MINT,
+        &format!("{} of 5 kept", fit.indices.len()),
+    );
+    p.label(15., 267., "start", MUTED, "Rank");
+    p.label(15., 291., "start", MUTED, "Sensor");
+    p.line((x(0), y(0.)), (x(5), y(alpha)), ORANGE, 3.);
+    for (i, &column) in order.iter().enumerate() {
+        let rank = i + 1;
+        let cx = x(rank);
+        let cutoff = y((alpha / 5.) * rank as f64);
+        p.line((cx - 6., cutoff), (cx + 6., cutoff), ORANGE, 3.);
+        let value = fit.pvalues[column];
+        let kept = fit.indices.contains(&column);
+        let color = if kept { MINT } else { TEXT };
+        p.dot(cx, y(value), if kept { 8. } else { 5. }, color);
+        write!(p.0, r#"<text x="{cx}" y="{:.1}" text-anchor="middle" fill="{color}" stroke="{BG}" stroke-width="4" paint-order="stroke">{value:.3}</text>"#, y(value)-13.).unwrap();
+        p.label(cx, 267., "middle", MUTED, &rank.to_string());
+        p.label(cx, 291., "middle", color, &format!("S{}", column + 1));
+    }
+    let names = fit
+        .indices
+        .iter()
+        .map(|j| format!("S{}", j + 1))
+        .collect::<Vec<_>>();
+    let kept = if names.is_empty() {
+        "none".into()
+    } else {
+        names.join(", ")
+    };
+    p.finish(format!(
+        "At α = {alpha:.2}, {} of 5 sensors pass. Sensors kept: {kept}.",
+        fit.indices.len()
+    ))
 }

@@ -66,20 +66,29 @@ pub use catalog::*;
 
 // Check packed values in blocks so the inner loop can compare several
 // values at a time. Only the block boundary needs a short-circuit branch.
-fn finite_matrix(x: ndarray::ArrayView2<'_, f64>) -> bool {
+fn matrix_all(x: ndarray::ArrayView2<'_, f64>, valid: impl Fn(f64) -> bool) -> bool {
     if let Some(values) = x.as_slice_memory_order() {
         values
             .chunks(256)
-            .all(|block| block.iter().fold(true, |ok, v| ok & v.is_finite()))
+            .all(|block| block.iter().fold(true, |ok, &v| ok & valid(v)))
     } else {
-        x.iter().all(|v| v.is_finite())
+        x.iter().all(|&v| valid(v))
     }
 }
 
-fn check(x: &Matrix, width: usize) -> Result<()> {
+fn finite_matrix(x: ndarray::ArrayView2<'_, f64>) -> bool {
+    matrix_all(x, f64::is_finite)
+}
+
+fn check_shape(x: &Matrix, width: usize) -> Result<()> {
     if x.is_empty() || x.ncols() != width {
         return Err("expected non-empty X with matching feature count");
     }
+    Ok(())
+}
+
+fn check(x: &Matrix, width: usize) -> Result<()> {
+    check_shape(x, width)?;
     if !finite_matrix(x.view()) {
         return Err("X must be finite");
     }
@@ -192,13 +201,4 @@ fn stratified_ids(
         }
     }
     Ok(ids)
-}
-
-fn folds(n: usize, count: usize) -> Result<Vec<(Vec<usize>, Vec<usize>)>> {
-    if count < 2 || count > n {
-        return Err("require 2 <= folds <= n_samples");
-    }
-    Ok((0..count)
-        .map(|f| (0..n).partition(|&i| i % count != f))
-        .collect())
 }

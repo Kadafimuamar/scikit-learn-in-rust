@@ -9,7 +9,6 @@
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-ff875a?logo=rust)](Cargo.toml)
 [![Lean 4](https://img.shields.io/badge/Lean-4.36-91e8d0)](proofs/Streaming.lean)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Support via Stripe](https://img.shields.io/badge/Support-Stripe-635bff?logo=stripe&logoColor=white)](https://buy.stripe.com/8x200i8bSgVe3Vl3g8bfO00)
 
 **An experimental, open-source Rust project for exploring the science behind machine learning.**
 
@@ -54,8 +53,12 @@ Each notebook has three steps, two saved figures and a short experiment.
 | [![Two arrival peaks](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/kde.svg)](https://dmoliveira.github.io/scikit-learn-in-rust/#book-kde) | [![Fifteen riders and three stops](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/kmeans.svg)](https://dmoliveira.github.io/scikit-learn-in-rust/#book-kmeans) | [![One review versus sixty](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/target-encoding.svg)](https://dmoliveira.github.io/scikit-learn-in-rust/#book-target-encoding) |
 | [Kernel density · .ipynb](notebooks/kde.ipynb) | [K-means · .ipynb](notebooks/kmeans.ipynb) | [Target encoding · .ipynb](notebooks/target-encoding.ipynb) |
 
+[Can a bad reading hide its own error?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/ridge-cv.html)
+Move one sensor reading and compare two fitted lines in the
+[leave-one-out notebook](notebooks/ridge-cv.ipynb).
+
 [Run in Jupyter →](notebooks/README.md#run-in-jupyter) ·
-[Play all three charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
+[Play all four charts →](https://dmoliveira.github.io/scikit-learn-in-rust/#notebooks)
 
 ## 🔭 Explore models in 3D
 
@@ -1132,9 +1135,10 @@ estimators remain available via `sklearn_rust::neighbors::backend`.
 - [Contributing](CONTRIBUTING.md) · Next: more reference datasets, sparse classifiers
   and additional bindings. Changes land by feature.
 
-## ❤️ Support
+## 🤝 Contributors
 
-[Donate via Stripe](https://buy.stripe.com/8x200i8bSgVe3Vl3g8bfO00) to support
-new lessons, experiments and maintenance. The library and playbook are free.
+- **[Diego Marinho](https://github.com/dmoliveira)** — project maintainer.
+- **[Community contributors](https://github.com/dmoliveira/scikit-learn-in-rust/graphs/contributors)** — code, tests and documentation.
+- **GPT (OpenAI)** — AI assistant for drafting this README.
 
 [MIT](LICENSE) · Independent project, unaffiliated with scikit-learn.

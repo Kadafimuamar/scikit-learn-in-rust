@@ -115,6 +115,15 @@ impl Case {
         self.online() || self.images() || matches!(self, Self::Covertype | Self::Year)
     }
 
+    /// A generated sensor stream can grow beyond the default suite size.
+    pub fn train_limit(self) -> Option<usize> {
+        match self {
+            Self::Scale => Some(2_000_000),
+            _ if self.prefix() => Some(self.spec().3),
+            _ => None,
+        }
+    }
+
     pub fn online(self) -> bool {
         self.criteo() || matches!(self, Self::Higgs | Self::Susy)
     }
@@ -423,4 +432,30 @@ impl Job {
 fn normal(rng: &mut StdRng) -> f64 {
     (-2. * (1. - rng.random::<f64>()).ln()).sqrt()
         * (std::f64::consts::TAU * rng.random::<f64>()).cos()
+}
+
+#[test]
+fn sensor_training_prefixes_have_an_independent_fixed_holdout() -> Result<()> {
+    let mut job = Job {
+        case: Case::Scale,
+        train: 1_000,
+        test: 97,
+        features: Case::Scale.spec().5,
+        seed: 42,
+        threads: 1,
+        repeats: 1,
+        average: None,
+        batch_rows: None,
+    };
+    let (prefix, _) = job.split(true)?;
+    let holdout = job.split(false)?;
+    job.train = 5_000;
+    let (larger, _) = job.split(true)?;
+    assert_eq!(
+        prefix,
+        larger.slice_axis(Axis(0), (..prefix.nrows()).into())
+    );
+    assert_eq!(holdout, job.split(false)?);
+    assert_ne!(holdout.0.row(0), larger.row(0));
+    Ok(())
 }

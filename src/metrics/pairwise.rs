@@ -1,11 +1,13 @@
 //! Kernels on pairs of dense or CSR rows. Projecting onto coefficients
 //! computes the cross-kernel in blocks rather than a test-by-training matrix.
 use crate::{
-    Axis, Matrix, Result, Vector, check,
+    Axis, Matrix, Result, check,
     csr::{CsrMatrix, Features},
 };
 use ndarray::linalg::general_mat_mul;
 use rayon::prelude::*;
+
+mod cosine;
 
 /// Euclidean distances over jointly observed entries, scaled by the square
 /// root of (total columns / shared columns). A pair sharing no data gives NaN.
@@ -62,11 +64,20 @@ pub(crate) fn nan_distance(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kernel {
     Linear,
+    /// Normalized dot product, with zero similarity for a zero row.
+    /// Extreme finite rows are rescaled before taking products.
     Cosine,
     Rbf(f64),
     Laplacian(f64),
-    Polynomial { gamma: f64, degree: u32, coef0: f64 },
-    Sigmoid { gamma: f64, coef0: f64 },
+    Polynomial {
+        gamma: f64,
+        degree: u32,
+        coef0: f64,
+    },
+    Sigmoid {
+        gamma: f64,
+        coef0: f64,
+    },
     AdditiveChi2,
     Chi2(f64),
     Precomputed,
@@ -125,7 +136,7 @@ fn dense(x: Features<'_>) -> Matrix {
     }
 }
 
-// All supported coordinate functions are symmetric and zero at (0,0).
+// All supported coordinate functions are zero at (0,0).
 // A merged CSR walk visits just the union of the two rows' supports.
 pub(crate) fn sum(
     x: Features<'_>,
@@ -154,15 +165,18 @@ pub(crate) fn sum(
             total + row.map(|(_, v)| term(0., v)).sum::<f64>()
         }
         _ => {
-            let (a, b) = match (x, y) {
-                (Features::Sparse(a), Features::Dense(b)) => (a.row(i), b.row(j)),
-                (Features::Dense(a), Features::Sparse(b)) => (b.row(j), a.row(i)),
+            let (a, b, swapped) = match (x, y) {
+                (Features::Sparse(a), Features::Dense(b)) => (a.row(i), b.row(j), false),
+                (Features::Dense(a), Features::Sparse(b)) => (b.row(j), a.row(i), true),
                 _ => unreachable!(),
             };
             let mut row = a.peekable();
             b.iter()
                 .enumerate()
-                .map(|(k, &v)| term(row.next_if(|&(l, _)| l == k).map_or(0., |(_, u)| u), v))
+                .map(|(k, &v)| {
+                    let u = row.next_if(|&(l, _)| l == k).map_or(0., |(_, u)| u);
+                    if swapped { term(v, u) } else { term(u, v) }
+                })
                 .sum()
         }
     }
@@ -176,7 +190,7 @@ struct Pairs<'a> {
     x: Features<'a>,
     y: Features<'a>,
     kernel: Kernel,
-    norms: Option<(Vector, Vector)>,
+    norms: Option<cosine::Norms>,
 }
 
 impl Pairs<'_> {
@@ -193,11 +207,6 @@ impl Pairs<'_> {
         };
         match self.kernel {
             Kernel::Linear => dot(),
-            Kernel::Cosine => {
-                let (a, b) = self.norms.as_ref().unwrap();
-                let d = a[i] * b[j];
-                if d == 0. { 0. } else { dot() / d }
-            }
             Kernel::Polynomial {
                 gamma,
                 degree,
@@ -208,11 +217,13 @@ impl Pairs<'_> {
             Kernel::Laplacian(g) => (-g * sum(self.x, i, self.y, j, |a, b| (a - b).abs())).exp(),
             Kernel::AdditiveChi2 => -chi(),
             Kernel::Chi2(g) => (-g * chi()).exp(),
-            Kernel::Precomputed => unreachable!(),
+            Kernel::Precomputed | Kernel::Cosine => unreachable!(),
         }
     }
     fn fill(&self, start: usize, mut block: ndarray::ArrayViewMut2<'_, f64>) {
-        if let (Kernel::Linear, Features::Dense(a), Features::Dense(b)) =
+        if let Some(norms) = &self.norms {
+            norms.fill(self.x, self.y, start, block);
+        } else if let (Kernel::Linear, Features::Dense(a), Features::Dense(b)) =
             (self.kernel, self.x, self.y)
         {
             let rows = a.slice(ndarray::s![start..start + block.nrows(), ..]);
@@ -250,14 +261,7 @@ impl Kernel {
         if !valid {
             return Err("invalid kernel parameters");
         }
-        let lengths = |a: Features<'_>| {
-            Vector::from_shape_fn(a.shape().0, |i| {
-                let mut n = 0.0_f64;
-                a.visit(i, |_, v| n += v * v);
-                n.sqrt()
-            })
-        };
-        let norms = (self == Self::Cosine).then(|| (lengths(x), lengths(y)));
+        let norms = (self == Self::Cosine).then(|| cosine::Norms::new(x, y));
         Ok(Pairs {
             x,
             y,

@@ -1,0 +1,13 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+cargo xtask reference rank_reference
+
+running 7 tests
+test interpolated_percentiles_on_repeated_and_nonfinite_scores ... ok
+test k_best_preserves_late_ties_including_signed_zeros ... ok
+test missing_scores_are_tied_with_the_smallest_finite_score ... ok
+test percentile_preserves_early_signed_zero_ties ... ok
+test percentile_rounds_an_interpolated_cutoff_onto_an_endpoint ... ok
+test stable_top_k_on_repeated_and_nonfinite_scores ... ok
+test top_k_ties_cross_blocks_and_a_short_tail ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.58s

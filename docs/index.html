@@ -155,6 +155,32 @@
           <a href="notebooks/target-encoding.ipynb" download aria-label="Download the target encoding notebook">.ipynb ↓</a>
         </div>
       </article>
+      <article id="book-ridge-cv">
+        <div class="eyebrow">Leave-one-out validation</div>
+        <h3>Can a bad reading hide its own error?</h3>
+        <div class="chart" data-chart="ridge-cv">
+          <img src="notebooks/ridge-cv.svg" width="480" height="308" alt="The orange line moves toward sensor five. The mint line was fitted without that reading.">
+        </div>
+        <p>Raise one sensor reading. Compare the prediction from all six sensors with the one from the other five.</p>
+        <div class="book-links">
+          <a href="notebooks/ridge-cv.html">Read notebook →</a>
+          <a href="#models/ridge-cv" data-lab="ridge-cv" aria-label="Open ridge leave-one-out in 3D">3D ↗</a>
+          <a href="notebooks/ridge-cv.ipynb" download aria-label="Download the ridge leave-one-out notebook">.ipynb ↓</a>
+        </div>
+      </article>
+      <article id="book-select-fdr">
+        <div class="eyebrow">False discovery rate</div>
+        <h3>Can rank two rescue rank one?</h3>
+        <div class="chart" data-chart="select-fdr">
+          <img src="notebooks/select-fdr.svg" width="480" height="308" alt="At 5%, the second dot passes the orange line. The first two sensors turn mint together.">
+        </div>
+        <p>Tilt the orange line until two dots turn mint. Then compare the marked points in the 3D lab. Only one p-value changes. Why do both sensors drop out?</p>
+        <div class="book-links">
+          <a href="notebooks/select-fdr.html">Read notebook →</a>
+          <a href="#models/select-fdr" data-lab="select-fdr" aria-label="Open false discovery rate in 3D">3D ↗</a>
+          <a href="notebooks/select-fdr.ipynb" download aria-label="Download the false discovery rate notebook">.ipynb ↓</a>
+        </div>
+      </article>
     </div>
   </section>
   <section class="wrap" id="playbook">
@@ -218,7 +244,7 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="kernel-ridge"><small>20</small>Fit a curved surface</button>
         <button aria-pressed="false" data-model="kernel-pca"><small>21</small>Separate two rings</button>
         <button aria-pressed="false" data-model="label-spreading"><small>22</small>Spread two labels</button>
-        <button aria-pressed="false"><small>23</small>Test many features</button>
+        <button aria-pressed="false" data-model="select-fdr"><small>23</small>Test many features</button>
         <button aria-pressed="false" data-model="knn-imputer"><small>24</small>Borrow nearby values</button>
         <button aria-pressed="false" data-model="bayesian-ridge"><small>25</small>Measure uncertainty</button>
         <button aria-pressed="false"><small>26</small>Prune a predictor</button>
@@ -273,6 +299,14 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
         <button aria-pressed="false" data-model="bins"><small>75</small>Map elevation bands</button>
         <button aria-pressed="false" data-model="splines"><small>76</small>Smooth rush hour</button>
         <button aria-pressed="false" data-model="target-encoding"><small>77</small>Compare café ratings</button>
+        <button aria-pressed="false"><small>78</small>Stack predictions</button>
+        <button aria-pressed="false"><small>79</small>Spot a tiny signal</button>
+        <button aria-pressed="false"><small>80</small>Recover the units</button>
+        <button aria-pressed="false"><small>81</small>Choose a cutoff</button>
+        <button aria-pressed="false"><small>82</small>Compare directions</button>
+        <button aria-pressed="false"><small>83</small>Break a score tie</button>
+        <button aria-pressed="false"><small>84</small>Zero or missing?</button>
+        <button aria-pressed="false"><small>85</small>Count observations</button>
       </div>
       <article id="lesson">
         <h3 id="question">Why split before scaling?</h3>
@@ -413,9 +447,9 @@ cargo ml score target/sessions.json cli/examples/check-sessions.csv</pre>
       </details>
     </div>
   </section>
-  <aside class="wrap support" id="support">
-    <div><h3>Keep the playbook free.</h3><p>Support maintenance, reference checks and new lessons.</p></div>
-    <a class="button" href="https://buy.stripe.com/8x200i8bSgVe3Vl3g8bfO00">Support via Stripe ↗</a>
+  <aside class="wrap contribute" id="contribute">
+    <div><h3>Help improve a lesson</h3><p>Share a clearer example, reproduce a result or report a prediction that surprised you.</p></div>
+    <a class="button" href="https://github.com/dmoliveira/scikit-learn-in-rust/blob/main/CONTRIBUTING.md">How to contribute ↗</a>
   </aside>
 </main>
 <footer class="wrap">

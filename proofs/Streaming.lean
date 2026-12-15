@@ -477,6 +477,203 @@ theorem warning_counts (rows : List (Nat × Nat)) (short long : Nat)
     simp only [List.filter_cons, decide_eq_true_eq]
     split <;> split <;> split <;> grind
 
+-- An approximate center m leaves a residual sum that need not be zero.
+private theorem residual_sums (xs : List Int) (m : Int) :
+    (xs.map (fun x => x-m)).sum = xs.sum - xs.length*m ∧
+    (xs.map (fun x => (x-m)*(x-m))).sum =
+      (xs.map (fun x => x*x)).sum - 2*m*xs.sum + xs.length*m*m := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    grind
+
+-- Subtracting (sum of residuals)^2 / n makes the scatter independent
+-- of the chosen center. Multiply through by n to avoid division.
+theorem corrected_scatter (xs : List Int) (m : Int) :
+    let residuals := xs.map (fun x => x-m)
+    (xs.length : Int)*(residuals.map (fun d => d*d)).sum - residuals.sum*residuals.sum =
+      (xs.length : Int)*(xs.map (fun x => x*x)).sum - xs.sum*xs.sum := by
+  obtain ⟨h₁, h₂⟩ := residual_sums xs m
+  simp only [List.map_map, Function.comp_def, h₁, h₂]
+  grind
+
+-- CSR stores only xs. Each of z implicit zeros contributes -m to
+-- the residual sum and m² to the sum of squares. Include them without
+-- materializing the column. Multiplication by n clears the denominator.
+theorem sparse_corrected_scatter (xs : List Int) (z : Nat) (m : Int) :
+    let n := (xs.length : Int) + z
+    let residual := (xs.map (fun x => x-m)).sum - z*m
+    let squares := (xs.map (fun x => (x-m)*(x-m))).sum + z*m*m
+    n*squares - residual*residual =
+      n*(xs.map (fun x => x*x)).sum - xs.sum*xs.sum := by
+  obtain ⟨h₁, h₂⟩ := residual_sums xs m
+  dsimp
+  rw [h₁, h₂]
+  grind
+
+-- Missing dense inputs are not the implicit zeros of a sparse column.
+-- Accumulating zero for a missing summand and for its squared deviation
+-- agrees with removing the missing observations, provided the divisor
+-- counts only present values. The center m may already be rounded.
+theorem observed_scatter (xs : List (Option Int)) (m : Int) :
+    let seen := xs.filterMap id
+    xs.countP Option.isSome = seen.length ∧
+    (xs.map (fun x => x.getD 0)).sum = seen.sum ∧
+    (xs.map (fun x => (x.getD m - m)*(x.getD m - m))).sum =
+      (seen.map (fun x => (x-m)*(x-m))).sum := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    cases x <;> simp at * <;> grind
+
+-- One CSR column holds stored observations (including explicit zeros)
+-- and stored missing readings. Only the second group is removed from
+-- the population. The remaining rows are implicit, observed zeros.
+theorem sparse_observation_count (stored : List (Option Int)) (rows : Nat)
+    (valid : stored.length ≤ rows) :
+    let missing := stored.countP Option.isNone
+    let zeros := rows - stored.length
+    let seen := (stored.filterMap id).length
+    rows - missing = seen + zeros ∧
+    (rows - missing = 0 ↔ stored.length = rows ∧ seen = 0) := by
+  have parts : stored.length =
+      stored.countP Option.isNone + (stored.filterMap id).length := by
+    induction stored with
+    | nil => simp
+    | cons x xs ih =>
+      cases x <;> simp at * <;> omega
+  dsimp
+  omega
+
+-- At cutoff zero, the measured variance must be positive AND the
+-- training column must contain distinct values. Even if the calculated
+-- variance of a constant is positive, its observed range is zero.
+theorem variance_zero_support (xs : List Int) (lo hi v : Int)
+    (hlo : lo ∈ xs) (hhi : hi ∈ xs)
+    (bounds : ∀ x ∈ xs, lo ≤ x ∧ x ≤ hi) :
+    0 < min v (hi - lo) ↔ 0 < v ∧ ∃ a ∈ xs, ∃ b ∈ xs, a ≠ b := by
+  constructor
+  · intro h
+    exact ⟨by omega, lo, hlo, hi, hhi, by omega⟩
+  · rintro ⟨hv, a, ha, b, hb, different⟩
+    have := bounds a ha
+    have := bounds b hb
+    omega
+
+-- A prefix can certify that the cap will have no effect. The full
+-- minimum can only fall, and the full maximum can only rise.
+theorem variance_range_prefix (v a b lo hi : Int)
+    (left : lo ≤ a) (right : b ≤ hi) (covered : v ≤ b-a) :
+    min v (hi-lo) = v := by omega
+
+-- A fitted mask is a list of training-column indices. Collecting disjoint
+-- row blocks in order preserves row and column order, even for an empty
+-- mask or repeated indices. Each row supplies a value at every valid index.
+theorem projection_blocks {α : Type} {width : Nat}
+    (blocks : List (List (Fin width → α))) (indices : List (Fin width)) :
+    (blocks.map (fun rows => rows.map (fun row => indices.map row))).flatten =
+      blocks.flatten.map (fun row => indices.map row) := by
+  rw [List.map_flatten]
+
+-- A selected column j is sent back to its original position by `source`.
+-- For sparse rows, stored zeros remain present and discarded entries
+-- vanish, even for empty rows. Order and multiplicity are unchanged.
+theorem sparse_projection_inverse {α : Type} (row : List (Nat × α))
+    (keep : Nat → Bool) (target source : Nat → Nat)
+    (roundtrip : ∀ j, keep j → source (target j) = j) :
+    let selected := (row.filter (fun e => keep e.1)).map (fun e => (target e.1, e.2))
+    selected.map (fun e => (source e.1, e.2)) = row.filter (fun e => keep e.1) := by
+  dsimp only
+  rw [List.map_map]
+  refine Eq.trans ?_ (List.map_id (row.filter (fun e => keep e.1)))
+  apply List.map_congr_left
+  intro e he
+  exact Prod.ext (roundtrip e.1 (List.mem_filter.mp he).2) rfl
+
+-- Benjamini–Hochberg: rank r passes if at least r p-values are at or
+-- below its threshold. The count need not change by just one at a tie.
+-- Use integer ranks of the values; cut may be any nondecreasing rule.
+def fdrCount (p : List Nat) (cut : Nat → Nat) (r : Nat) :=
+  p.countP (fun x => decide (x ≤ cut r))
+
+-- Start with k = family size, including tests with undefined p-values,
+-- and list only defined values in p. Each recount lowers the upper bound
+-- or stops. No qualifying rank is lost, so a fixed point is the maximum.
+theorem fdr_tighten (p : List Nat) (cut : Nat → Nat) (k : Nat)
+    (grows : ∀ i j, i ≤ j → cut i ≤ cut j)
+    (covers : ∀ r, r ≤ fdrCount p cut r → r ≤ k) :
+    fdrCount p cut k ≤ k ∧
+    (∀ r, r ≤ fdrCount p cut r → r ≤ fdrCount p cut k) := by
+  have mono (i j : Nat) (le : i ≤ j) : fdrCount p cut i ≤ fdrCount p cut j := by
+    apply List.countP_mono_left
+    intro x _ hx
+    exact decide_eq_true (Nat.le_trans (of_decide_eq_true hx) (grows i j le))
+  constructor
+  · by_cases h : k ≤ fdrCount p cut k
+    · exact covers _ (mono _ _ h)
+    · omega
+  · intro r hr
+    exact Nat.le_trans hr (mono _ _ (covers r hr))
+
+-- In the discovery surface, replace each p-value by the right endpoint
+-- of its bin. No cutoff lies between the value and that endpoint, so
+-- every rank gets the same count. Use ordered integer keys as above.
+theorem fdr_bin_counts (p : List Nat) (cut endpoint : Nat → Nat) (r : Nat)
+    (up : ∀ x ∈ p, x ≤ endpoint x)
+    (first : ∀ x ∈ p, x ≤ cut r → endpoint x ≤ cut r) :
+    fdrCount (p.map endpoint) cut r = fdrCount p cut r := by
+  unfold fdrCount
+  rw [List.countP_map]
+  apply List.countP_congr
+  intro x hx
+  simp only [Function.comp_apply, decide_eq_true_eq]
+  exact ⟨Nat.le_trans (up x hx), first x hx⟩
+
+-- Exact form of the near-constant test for epsilon = 1/D, after clearing
+-- D². A change of measurement units multiplies the mean by k and the
+-- variance by k²; it cannot change the decision in exact arithmetic.
+def within_variance_bound (D n m v : Int) : Prop :=
+  D*D*v ≤ n*D*v + (n*m)*(n*m)
+
+theorem variance_bound_units (D n m v k : Int) (hk : k ≠ 0) :
+    within_variance_bound D n (k*m) (k*k*v) ↔ within_variance_bound D n m v := by
+  have pos : 0 < k*k := by
+    have nn := square_nonneg k
+    have nz := Int.mul_ne_zero hk hk
+    omega
+  unfold within_variance_bound
+  rw [show D*D*(k*k*v) = k*k*(D*D*v) by grind,
+      show n*D*(k*k*v) + n*(k*m)*(n*(k*m)) = k*k*(n*D*v + n*m*(n*m)) by grind]
+  exact Int.mul_le_mul_left pos
+
+-- Work in eighths. Initially m=10^15 and v=1/16 in the original units.
+-- Four more rows, two at each of m ± 4, bring v to 257/32. Retaining the
+-- first block's nonzero scatter matters even though its divisor was one.
+theorem variance_bound_sensor :
+    within_variance_bound (2^52) 4 8000000000000000 4 ∧
+    ¬within_variance_bound (2^52) 4 0 4 ∧
+    ¬within_variance_bound (2^52) 8 8000000000000000 514 := by
+  unfold within_variance_bound
+  decide
+
+-- A score is the rational p/q. Decoding with a new snapshot (n,t)
+-- rather than (m,s) introduces a shift and a scale-dependent error.
+theorem scaler_snapshot_error (x y m n s t p q : Int)
+    (encode : p*s = q*(x-m)) (decode : q*y = p*t + q*n) :
+    q*(y-x) = q*(n-m) + p*(t-s) := by grind
+
+-- With the same snapshot, every decoded score gives the original value.
+-- This includes s = 1 for a numerically constant feature.
+theorem scaler_round_trip (x y m s p q : Int) (denom : q ≠ 0)
+    (encode : p*s = q*(x-m)) (decode : q*y = p*s + q*m) :
+    y = x := by
+  have h := scaler_snapshot_error x y m m s s p q encode decode
+  by_cases eq : y = x
+  · exact eq
+  · have nz := Int.mul_ne_zero denom (show y - x ≠ 0 by omega)
+    grind
+
 -- Re-express a linear prediction after changing the scaler. Before:
 -- w * (x-m)/s + b. After: v * (x-n)/t + c. Clear the denominators.
 theorem rebase_coordinate (w v b c m n s t x : Int)
@@ -1033,6 +1230,41 @@ theorem partition_rank (rows lo hi : List Int) (x : Int) (k : Nat)
       (live.filter (fun a => decide (id a ≤ x))).length_eq]
   have bound := List.length_filter_le (fun a => decide (a < x)) lo
   simp [List.filter_append, left, right]
+  omega
+
+-- A top-k partition puts k-1 entries above the pivot side, but ties may
+-- straddle both sides. Among all scores >= pivot, skipping as many tied
+-- entries as the lower partition contains leaves exactly k selections.
+theorem top_k_ties (rows lo hi : List Int) (pivot : Int) (k : Nat)
+    (live : rows.Perm ((pivot :: lo) ++ hi)) (size : hi.length + 1 = k)
+    (lower : ∀ x ∈ lo, x ≤ pivot) (upper : ∀ x ∈ hi, pivot ≤ x) :
+    (rows.filter (fun x => decide (pivot ≤ x))).length =
+      (lo.filter (fun x => decide (x = pivot))).length + k := by
+  have low : lo.filter (fun x => decide (pivot ≤ x)) =
+      lo.filter (fun x => decide (x = pivot)) := by
+    apply List.filter_congr
+    intro x hx
+    have := lower x hx
+    simp only [decide_eq_decide]
+    omega
+  have high : hi.filter (fun x => decide (pivot ≤ x)) = hi :=
+    List.filter_eq_self.mpr (by simpa using upper)
+  rw [(live.filter (fun x => decide (pivot ≤ x))).length_eq]
+  simp [List.filter_append, low, high]
+  omega
+
+-- A right-to-left scan already holds k later features at least as
+-- strong as the bound. All k outrank an earlier candidate at or below
+-- that bound, including exact ties under the stable top-k rule.
+theorem top_k_prune (later : List (Int × Nat)) (score bound : Int) (i k : Nat)
+    (size : later.length = k) (weak : score ≤ bound)
+    (known : ∀ r ∈ later, bound ≤ r.1 ∧ i < r.2) :
+    (later.filter (fun r => decide (score < r.1 ∨ (score = r.1 ∧ i < r.2)))).length = k := by
+  rw [← size]
+  apply List.length_filter_eq_length_iff.mpr
+  intro r hr
+  have := known r hr
+  apply decide_eq_true
   omega
 
 -- The pairs need not have the same order after sorting on each endpoint.

@@ -108,7 +108,7 @@ impl Experiment {
         comparison: Comparison,
         preparation: Option<Preparation>,
     ) -> Self {
-        let (name, model, parameters, ..) = job.case.spec();
+        let (name, model, parameters, train, test, _) = job.case.spec();
         let parameters = match job.batch_rows {
             Some(n) if job.case.online() => {
                 format!(
@@ -125,7 +125,10 @@ impl Experiment {
         };
         Self {
             dataset: crate::real::source(job.case),
-            train_prefix: (job.case.prefix() && job.train < job.case.spec().3).then_some(job.train),
+            train_prefix: (job.case.train_limit().is_some()
+                && job.train != train
+                && job.test == test)
+                .then_some(job.train),
             preparation,
             job,
             name,

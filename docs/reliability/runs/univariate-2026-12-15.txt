@@ -1,0 +1,13 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+cargo xtask reference univariate_reference
+
+running 7 tests
+test bonferroni_count_features ... ok
+test generic_k_best_count_features ... ok
+test step_up_count_features ... ok
+test step_up_includes_exact_ties_but_excludes_the_next_float ... ok
+test top_fifth_count_features ... ok
+test top_five_count_features ... ok
+test unadjusted_count_features ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s

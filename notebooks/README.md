@@ -10,6 +10,8 @@ figures first. **Save animation as SVG** gives you a replay for offline use.
 | [One rush hour or two?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/kde.html) | Two density peaks merging as bandwidth grows | [kde.ipynb](kde.ipynb) |
 | [Where should the shuttle stop?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/kmeans.html) | The drop in squared distance after each new stop | [kmeans.ipynb](kmeans.ipynb) |
 | [How much is a five-star review worth?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/target-encoding.html) | A single review moving toward the city mean | [target-encoding.ipynb](target-encoding.ipynb) |
+| [Can a bad reading hide its own error?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/ridge-cv.html) | Two ridge fits as one reading rises; check the leave-one-out error with an explicit refit | [ridge-cv.ipynb](ridge-cv.ipynb) |
+| [Can rank two rescue rank one?](https://dmoliveira.github.io/scikit-learn-in-rust/notebooks/select-fdr.html) | A pair of sensors passing together as the cutoff changes; compare the fitted mask with a sorted scan | [select-fdr.ipynb](select-fdr.ipynb) |
 
 ## Run in Jupyter
 

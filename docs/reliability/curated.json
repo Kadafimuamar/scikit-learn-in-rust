@@ -93,6 +93,33 @@
       ]
     },
     {
+      "module": "decomposition",
+      "name": "IncrementalPCA",
+      "tests": [
+        "tests/decompose.rs",
+        "benchmarks/tests/moment_reference.rs"
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference moment_reference",
+          "date": "2026-12-15",
+          "options": "One retained component, two features, two rows then four more. Check the population variances of adjacent high-offset readings and a zero-offset control at each boundary, absolute tolerance 1e-18. Does not compare the singular vectors.",
+          "report": "docs/reliability/runs/moments-2026-12-15.txt",
+          "samples": 6,
+          "status": "passed",
+          "test": "incremental_pca_tracks_the_corrected_variance_at_each_boundary",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ],
+      "theorems": [
+        {
+          "name": "corrected_scatter",
+          "path": "proofs/Streaming.lean",
+          "scope": "The corrected sum of squared deviations is independent of the center in exact arithmetic. This applies to the feature moments, not the SVD."
+        }
+      ]
+    },
+    {
       "checks": [
         {
           "command": "cargo xtask reference ensemble_meta_reference",
@@ -323,6 +350,75 @@
       ]
     },
     {
+      "module": "ensemble",
+      "name": "StackingClassifier",
+      "checks": [
+        {
+          "command": "cargo xtask reference stacking_reference",
+          "date": "2026-12-15",
+          "options": "Two RidgeClassifier bases, three noncontiguous labels, explicit folds of 4/4/3 and width two. Compare every held-out and refitted one-hot block and five predicted labels exactly. Reference uses hard votes and an explicit OneHotEncoder before the final RidgeClassifier.",
+          "report": "docs/reliability/runs/stacking-2026-12-15.txt",
+          "samples": 11,
+          "status": "passed",
+          "test": "classification_hard_vote_blocks_refits_and_predictions",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ],
+      "tests": [
+        "tests/stacking.rs",
+        "benchmarks/tests/stacking_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "stack_fold_cover",
+          "path": "proofs/Baselines.lean",
+          "scope": "After sorting, each row has a unique round-robin fold and position."
+        },
+        {
+          "name": "stack_swap_slot",
+          "path": "proofs/Baselines.lean",
+          "scope": "Advancing the held-out slot by one changes the corresponding compact training position."
+        }
+      ]
+    },
+    {
+      "module": "ensemble",
+      "name": "StackingRegressor",
+      "checks": [
+        {
+          "command": "cargo xtask reference stacking_reference",
+          "date": "2026-12-15",
+          "options": "Two Ridge bases (α = 0.2 and 50), explicit folds of 4/4/3, final Ridge (α = 1), width two. Compare every out-of-fold training feature, ten refitted base predictions and five final predictions to absolute tolerance 1e-10.",
+          "report": "docs/reliability/runs/stacking-2026-12-15.txt",
+          "samples": 11,
+          "status": "passed",
+          "test": "regression_fold_features_refits_and_predictions",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ],
+      "tests": [
+        "tests/stacking.rs",
+        "benchmarks/tests/stacking_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "stack_fold_index",
+          "path": "proofs/Baselines.lean",
+          "scope": "Scattering a held-out prediction recovers its fold index and position."
+        },
+        {
+          "name": "stack_fold_cover",
+          "path": "proofs/Baselines.lean",
+          "scope": "Every training row has exactly one round-robin held-out position, including a short final group."
+        },
+        {
+          "name": "stack_swap_slot",
+          "path": "proofs/Baselines.lean",
+          "scope": "The compact training slot maps to adjacent input rows as the omission advances."
+        }
+      ]
+    },
+    {
       "checks": [
         {
           "command": "cargo xtask reference ensemble_meta_reference",
@@ -342,12 +438,39 @@
       ]
     },
     {
+      "module": "feature_selection",
+      "name": "GenericUnivariateSelect",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs", "benchmarks/tests/rank_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Generic k_best with k=7 and χ² scoring on three classes and 37 count features. Compare scores, p-values, indices, dense and sparse transforms and inverses on 5,003 held-out rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "generic_k_best_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
       "checks": [
         {
           "command": "cargo xtask reference selectors_reference",
           "date": "2026-12-14",
           "options": "Three input features, linear regression, remove one at a time until one remains.",
           "report": "docs/reliability/runs/reference-2026-12-14.txt",
+          "samples": 18,
+          "status": "passed",
+          "test": "rfe_reference",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-15",
+          "options": "Eliminate one column at a time using a linear fit. Compare the single retained column and all 50,000 held-out projections exactly.",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt",
           "samples": 18,
           "status": "passed",
           "test": "rfe_reference",
@@ -371,12 +494,78 @@
           "status": "passed",
           "test": "rfecv_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-15",
+          "options": "Three-fold elimination with step 1 and a linear fit. Check the selected indices and transformed values on 50,000 held-out rows exactly.",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt",
+          "samples": 18,
+          "status": "passed",
+          "test": "rfecv_reference",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
       "name": "RFECV",
       "tests": [
         "benchmarks/tests/selectors_reference.rs"
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectFdr",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs"],
+      "theorems": [
+        {
+          "name": "fdr_tighten",
+          "path": "proofs/Streaming.lean",
+          "scope": "For nondecreasing cutoffs, recounting at an upper bound on every passing rank yields a no-larger bound that still covers every passing rank."
+        },
+        {
+          "name": "fdr_bin_counts",
+          "path": "proofs/Streaming.lean",
+          "scope": "The interactive surface can replace each p-value by its inclusive bin endpoint without changing a rank count when the endpoint crosses no cutoff."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "χ², alpha 0.05, three classes and 37 features. Compare statistics, indices, dense and sparse transforms and inverses on 5,003 held-out rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "step_up_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "20 families of precomputed p-values: adjacent floats at the last and interior ranks, ties, undefined tests, alpha 0 and 1 and a staircase that removes one candidate at a time.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 20,
+          "status": "passed",
+          "test": "step_up_includes_exact_ties_but_excludes_the_next_float",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectFpr",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Unadjusted χ² tests at alpha 0.05. Three classes and 37 features, dense and CSR. Compare scores, p-values, support, transforms and inverses on 5,003 new rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "unadjusted_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
       ]
     },
     {
@@ -390,12 +579,125 @@
           "status": "passed",
           "test": "select_from_model_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-15",
+          "options": "Absolute coefficient threshold 1 on a linear fit. Compare support and transformed values on 50,000 held-out rows exactly.",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt",
+          "samples": 18,
+          "status": "passed",
+          "test": "select_from_model_reference",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
       "name": "SelectFromModel",
       "tests": [
         "benchmarks/tests/selectors_reference.rs"
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectFwe",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Bonferroni χ² tests at alpha 0.05. Compare statistics, indices, dense and sparse transforms and inverses on 5,003 held-out rows with 37 count features.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "bonferroni_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectKBest",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs", "benchmarks/tests/rank_reference.rs"],
+      "theorems": [
+        {
+          "name": "top_k_ties",
+          "path": "proofs/Streaming.lean",
+          "scope": "For a partition about the kth highest score, the number at or above the boundary exceeds k by the number of tied scores in the discarded partition."
+        },
+        {
+          "name": "top_k_prune",
+          "path": "proofs/Streaming.lean",
+          "scope": "If k later columns meet a score bound, an earlier column at or below it loses to all k, including on equal scores."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Five highest χ² scores of 37 features, three classes. Check statistics, indices, dense and sparse transforms and inverses on 5,003 independent rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "top_five_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rank_reference",
+          "date": "2026-12-15",
+          "options": "Eight score arrays and six choices of k per array, including empty and full selections, repeated values, signed zeros, missing and infinite scores. Compare ordered support with the pinned stable sort.",
+          "report": "docs/reliability/runs/rank-2026-12-15.txt",
+          "samples": 48,
+          "status": "passed",
+          "test": "stable_top_k_on_repeated_and_nonfinite_scores",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rank_reference",
+          "date": "2026-12-15",
+          "options": "Precomputed scores with ties, missing values and one last maximum. Compare every index for k=10, 2,560, 2,561, 16,384 and 80,000.",
+          "report": "docs/reliability/runs/rank-2026-12-15.txt",
+          "samples": 163841,
+          "status": "passed",
+          "test": "top_k_ties_cross_blocks_and_a_short_tail",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "SelectPercentile",
+      "tests": ["tests/feature_selection.rs", "benchmarks/tests/univariate_reference.rs", "benchmarks/tests/rank_reference.rs"],
+      "checks": [
+        {
+          "command": "cargo xtask reference univariate_reference",
+          "date": "2026-12-15",
+          "options": "Top 20% of 37 χ² scores, three classes. Compare dense and sparse fits, ordered support, transforms and inverses on 5,003 independent rows.",
+          "report": "docs/reliability/runs/univariate-2026-12-15.txt",
+          "samples": 4097,
+          "status": "passed",
+          "test": "top_fifth_count_features",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rank_reference",
+          "date": "2026-12-15",
+          "options": "Twelve percentages from 0 to 100 on eight score arrays. Check the returned indices for ties, signed zeros, adjacent floats, missing scores and infinities.",
+          "report": "docs/reliability/runs/rank-2026-12-15.txt",
+          "samples": 96,
+          "status": "passed",
+          "test": "interpolated_percentiles_on_repeated_and_nonfinite_scores",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference rank_reference",
+          "date": "2026-12-15",
+          "options": "Interpolation between adjacent representable scores rounds onto the higher or lower endpoint. Check the pinned tie slice in both directions.",
+          "report": "docs/reliability/runs/rank-2026-12-15.txt",
+          "samples": 2,
+          "status": "passed",
+          "test": "percentile_rounds_an_interpolated_cutoff_onto_an_endpoint",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
       ]
     },
     {
@@ -409,12 +711,172 @@
           "status": "passed",
           "test": "sequential_reference",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference selectors_reference",
+          "date": "2026-12-15",
+          "options": "Forward selection of one column using linear regression and three folds. Check indices and all 50,000 held-out projections exactly.",
+          "report": "docs/reliability/runs/projection-2026-12-15.txt",
+          "samples": 18,
+          "status": "passed",
+          "test": "sequential_reference",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "feature_selection",
       "name": "SequentialFeatureSelector",
       "tests": [
         "benchmarks/tests/selectors_reference.rs"
+      ]
+    },
+    {
+      "module": "feature_selection",
+      "name": "VarianceThreshold",
+      "tests": [
+        "tests/preprocess.rs",
+        "tests/variance_threshold.rs",
+        "tests/test_feature_selection.py",
+        "benchmarks/tests/moment_reference.rs",
+        "benchmarks/tests/variance_threshold_reference.rs"
+      ],
+      "theorems": [
+        {
+          "name": "variance_zero_support",
+          "path": "proofs/Streaming.lean",
+          "scope": "Given the minimum and maximum of a finite integer column, the zero-cutoff statistic is positive exactly when the measured variance is positive and two observations differ."
+        },
+        {
+          "name": "variance_range_prefix",
+          "path": "proofs/Streaming.lean",
+          "scope": "A prefix range that already covers the variance certifies that the full range cannot reduce it. Exact integer arithmetic."
+        },
+        {
+          "name": "observed_scatter",
+          "path": "proofs/Streaming.lean",
+          "scope": "Counting only present observations and zeroing missing contributions gives the same sum and scatter as filtering first, for any chosen integer center."
+        },
+        {
+          "name": "sparse_observation_count",
+          "path": "proofs/Streaming.lean",
+          "scope": "For a column with at most one entry per row, the row count less stored missing readings equals stored observations plus implicit zeros. This count vanishes exactly when every row stores a missing reading."
+        },
+        {
+          "name": "sparse_corrected_scatter",
+          "path": "proofs/Streaming.lean",
+          "scope": "Accounting for implicit zeros in the residual sum and sum of squares gives corrected scatter over the full column. Denominators cleared, integer arithmetic."
+        },
+        {
+          "name": "sparse_projection_inverse",
+          "path": "proofs/Streaming.lean",
+          "scope": "If the column maps are inverses on selected positions, restoring a projected sparse row gives the original retained entries in order."
+        },
+        {
+          "name": "projection_blocks",
+          "path": "proofs/Streaming.lean",
+          "scope": "For a fixed list of valid column indices, projecting blocks of rows and joining them in order gives the same values as projecting all rows together."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Four CSR rows, seven columns and four cutoffs. Stored NaNs, an entirely missing feature, a stored signed zero, implicit zeros, adjacent readings and an undefined range. Compare statistics, support and both sparse column maps on four held-out rows.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "stored_nans_implicit_zeros_and_sparse_inverse",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "8,191 CSR rows, 257 columns, empty rows and different missing counts per column. Compare every training statistic and support exactly at three cutoffs.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 8191,
+          "status": "passed",
+          "test": "missing_sparse_columns_with_empty_rows_and_distinct_divisors",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Four rows, seven CSR features, four cutoffs. Adjacent readings near 1e15, implicit and stored zeros, full and partial columns. Compare statistics, indices and CSR parts after selection and inverse on four held-out rows.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "sparse_variance_includes_implicit_zeros_and_corrects_rounded_centers",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "8,191 sparse rows with 73 columns including empty rows. Compare exact training statistics and support at three cutoffs and both directions on 513 dense queries.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 8191,
+          "status": "passed",
+          "test": "sparse_empty_rows_and_dense_held_out_inverse",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Four rows, six columns and four cutoffs. Partial and entirely missing features, undefined ranges, constant roundoff, two held-out rows with NaNs and rejection of a nonfinite dense inverse.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "missing_columns_observed_counts_and_held_out_nans",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Three two-row matrices with a missing reading and either a positive infinity, a negative infinity or no variation. Both fits reject each matrix.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 6,
+          "status": "passed",
+          "test": "missing_data_still_rejects_infinite_training_values_and_no_variation",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Two training rows, five features, two held-out rows and seven cutoffs including signed zeros, a tiny variance, ties and 20. Check fitted statistics, indices and selected values exactly.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 2,
+          "status": "passed",
+          "test": "only_zero_cutoffs_cap_the_statistic_at_the_training_range",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Three copies of 0.1 leave a tiny positive variance around the rounded mean. Compare the statistic and support exactly at zero and at 1e-36.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 3,
+          "status": "passed",
+          "test": "constant_roundoff_is_guarded_only_at_zero",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Four empty selections, eight total rows: repeated constants, a single row, squared deviations that underflow and equality to the largest variance. Both implementations reject the fit.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "empty_support_is_a_fit_error",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference moment_reference",
+          "date": "2026-12-15",
+          "options": "Two adjacent readings at 1e15 and a zero-offset control. Check ordinary population variances, retained column and transformed values at threshold 0.005.",
+          "report": "docs/reliability/runs/moments-2026-12-15.txt",
+          "samples": 2,
+          "status": "passed",
+          "test": "variance_mask_uses_ordinary_population_variance_at_a_positive_threshold",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
       ]
     },
     {
@@ -481,6 +943,40 @@
           "samples": 8,
           "status": "passed",
           "test": "optimized_rbf_regression",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        }
+      ]
+    },
+    {
+      "module": "kernel_ridge",
+      "name": "KernelRidge",
+      "tests": ["tests/kernels.rs", "benchmarks/tests/cosine_reference.rs"],
+      "theorems": [
+        {
+          "name": "weighted_dual",
+          "path": "proofs/Kernels.lean",
+          "scope": "Given the weighted solve, each scaled coefficient times its penalty equals the weighted residual, including at zero weight."
+        },
+        {
+          "name": "cosine_scale",
+          "path": "proofs/Kernels.lean",
+          "scope": "When positive row scales multiply the corresponding lengths, they cancel in the normalized dot product. Integer identity with denominators cleared."
+        },
+        {
+          "name": "dot_intersection",
+          "path": "proofs/Kernels.lean",
+          "scope": "Removing coordinates where either entry is zero preserves the integer dot product."
+        }
+      ],
+      "checks": [
+        {
+          "command": "cargo xtask reference cosine_reference",
+          "date": "2026-12-15",
+          "options": "Cosine kernel, 19 features, two targets with penalties 0.25 and 1.5, zero and positive weights. Check dual coefficients, cross-kernel and predictions for 389 held-out rows, both dense and CSR on each side.",
+          "report": "docs/reliability/runs/cosine-2026-12-15.txt",
+          "samples": 65,
+          "status": "passed",
+          "test": "weighted_cosine_ridge_dense_csr_and_mixed",
           "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ]
@@ -1346,6 +1842,7 @@
       "name": "GaussianNB",
       "tests": [
         "tests/online_gaussian.rs",
+        "benchmarks/tests/moment_reference.rs",
         "benchmarks/tests/online_gaussian_reference.rs",
         "benchmarks/tests/stream_reference.rs",
         "benchmarks/tests/stream_reference/changes/blend.rs",
@@ -1384,6 +1881,16 @@
         }
       ],
       "checks": [
+        {
+          "command": "cargo xtask reference moment_reference",
+          "date": "2026-12-15",
+          "options": "Two classes, one high-offset feature with adjacent readings. Check both posterior probabilities at three probes, absolute tolerance 1e-12. The class variances use deviations from the rounded mean.",
+          "report": "docs/reliability/runs/moments-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "gaussian_likelihoods_use_deviations_from_the_rounded_mean",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
         {
           "command": "cargo xtask reference online_gaussian_reference",
           "date": "2026-12-15",
@@ -1625,6 +2132,21 @@
       "benchmarks": [
         {
           "case": "scale"
+        },
+        {
+          "case": "scale",
+          "revision": "7b391f7",
+          "report": "docs/reliability/runs/scale-2m-corrected.json"
+        },
+        {
+          "case": "scale",
+          "revision": "d75afe2",
+          "report": "docs/reliability/runs/scale-2m-after.json"
+        },
+        {
+          "case": "scale",
+          "revision": "fd90e3e",
+          "report": "docs/reliability/runs/scale-2m-before.json"
         }
       ],
       "checks": [
@@ -1657,20 +2179,76 @@
           "status": "passed",
           "test": "standard_scaler_constant_column_matches_sklearn",
           "version": "Rust 1.100.0 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference preprocessing_reference",
+          "date": "2026-12-15",
+          "options": "Four initial rows plus two two-row batches, four features. One constant feature begins varying in the last batch; another stays constant. Compare count, means, population variances, scales and two fixed probes at each boundary, absolute tolerance 1e-12.",
+          "report": "docs/reliability/runs/preprocessing-partial-fit-reference-2026-12-15.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "standard_scaler_constant_to_varying_partial_fit_matches_sklearn",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.3"
+        },
+        {
+          "command": "cargo xtask reference scaler_precision_reference",
+          "date": "2026-12-15",
+          "options": "Four values at 1e15 ± 0.25, then four at 1e15 ± 4. Two control columns. Check mean, population variance and scale exactly at both boundaries; compare matrix and borrowed-row transforms on two probes.",
+          "report": "docs/reliability/runs/scaler-precision-2026-12-15.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "near_constant_scale_changes_without_discarding_variance",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference scaler_precision_reference",
+          "date": "2026-12-15",
+          "options": "A positive sum of squares whose population variance rounds to zero. Check the unit divisor and two finite held-out transforms.",
+          "report": "docs/reliability/runs/scaler-precision-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "variance_that_rounds_to_zero_uses_unit_scale",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference scaler_inverse_reference",
+          "date": "2026-12-15",
+          "options": "Restore three independent three-feature scores after four and eight observations, including constant and near-constant measurements. Compare both storage modes and counts exactly; reject a one-column input.",
+          "report": "docs/reliability/runs/scaler-inverse-2026-12-15.txt",
+          "samples": 8,
+          "status": "passed",
+          "test": "inverse_scores_and_count_follow_the_current_batch_boundary",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference moment_reference",
+          "date": "2026-12-15",
+          "options": "Two adjacent values near 1e15 and a zero-offset control with 1:1 and 3:1 frequencies. Compare both fits and an unequal merge with partial_fit, absolute tolerance 1e-18.",
+          "report": "docs/reliability/runs/moments-2026-12-15.txt",
+          "samples": 6,
+          "status": "passed",
+          "test": "corrected_scaler_scatter_survives_an_unequal_merge",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
         }
       ],
       "module": "preprocessing",
       "name": "StandardScaler",
       "source": [
-        "src/preprocessing.rs"
+        "src/preprocessing/standard.rs",
+        "src/preprocessing/standard/moments.rs",
+        "src/preprocessing/standard/matrix.rs"
       ],
       "tests": [
         "tests/checkpoints.rs",
         "tests/online_scaler.rs",
+        "tests/scaler_units.rs",
         "tests/online_rebase.rs",
         "benchmarks/tests/online_scaler_reference.rs",
         "benchmarks/tests/online_rebase_reference.rs",
-        "benchmarks/tests/preprocessing_reference.rs"
+        "benchmarks/tests/preprocessing_reference.rs",
+        "benchmarks/tests/scaler_precision_reference.rs",
+        "benchmarks/tests/moment_reference.rs",
+        "benchmarks/tests/scaler_inverse_reference.rs"
       ],
       "theorems": [
         {
@@ -1682,6 +2260,31 @@
           "name": "rebase_coordinate",
           "path": "proofs/Streaming.lean",
           "scope": "A change in a feature’s center and scale preserves its linear prediction with the corresponding coefficient and intercept change, after clearing denominators."
+        },
+        {
+          "name": "variance_bound_units",
+          "path": "proofs/Streaming.lean",
+          "scope": "In exact arithmetic, multiplying measurements by a nonzero integer preserves the relative variance-bound decision."
+        },
+        {
+          "name": "variance_bound_sensor",
+          "path": "proofs/Streaming.lean",
+          "scope": "Exact decisions for the high-offset sensor, zero-offset control and updated sensor, measured in eighths."
+        },
+        {
+          "name": "scaler_snapshot_error",
+          "path": "proofs/Streaming.lean",
+          "scope": "The exact shift in a decoded score when the center and divisor have changed since encoding."
+        },
+        {
+          "name": "scaler_round_trip",
+          "path": "proofs/Streaming.lean",
+          "scope": "Using the same snapshot to encode and decode a rational score recovers the original reading in exact arithmetic."
+        },
+        {
+          "name": "corrected_scatter",
+          "path": "proofs/Streaming.lean",
+          "scope": "For an arbitrary finite list of integers, subtracting the residual correction yields a scatter independent of the chosen center, after clearing the denominator."
         }
       ]
     },

@@ -1,5 +1,5 @@
 use ndarray::s;
-use sklearn_rust::{Axis, Result, Vector, array, preprocessing::StandardScaler};
+use sklearn_rust::{Axis, Matrix, Result, Vector, array, preprocessing::StandardScaler};
 
 fn close(actual: &Vector, expected: &Vector) {
     assert_eq!(actual.len(), expected.len());
@@ -64,6 +64,112 @@ fn learning_the_spike_first_masks_its_size() -> Result<()> {
 }
 
 #[test]
+fn adjacent_values_recover_their_variance_for_every_frequency_and_layout() -> Result<()> {
+    let lo = 1e15_f64;
+    let hi = lo.next_up();
+    // Column k has k high values. No intermediate mean is representable
+    // except at the two ends, but every expected variance is dyadic.
+    let x = Matrix::from_shape_fn((64, 65), |(i, k)| if i < k { hi } else { lo });
+    let expected = Vector::from_shape_fn(65, |k| {
+        (k * (64 - k)) as f64 * (hi - lo).powi(2) / (64. * 64.)
+    });
+    let reversed = x
+        .t()
+        .as_standard_layout()
+        .into_owned()
+        .reversed_axes()
+        .slice_move(s![..;-1, ..]);
+    for rows in [&x, &reversed] {
+        let fit = StandardScaler::fit(rows)?;
+        assert_eq!(fit.variance(), expected);
+        assert_eq!(fit.scale(), Vector::ones(65));
+    }
+    Ok(())
+}
+
+#[test]
+fn packed_and_padded_batches_agree_with_an_uneven_final_chunk() -> Result<()> {
+    for width in [2, 3, 8, 15, 16, 17, 65] {
+        let rows = 2 * (65_536 / width) + 3;
+        let padded = Matrix::from_shape_fn((rows, width + 1), |(i, j)| {
+            if j == width {
+                return f64::NAN;
+            }
+            let local = ((13 * i + 5 * j) % 97) as f64 / 97.;
+            [1e12, local, -1e12, -local][i % 4]
+        })
+        .slice_move(s![.., ..width]);
+        let packed = padded.as_standard_layout().into_owned();
+        assert!(!padded.is_standard_layout());
+        same_state(
+            &StandardScaler::fit(&packed)?,
+            &StandardScaler::fit(&padded)?,
+        );
+    }
+    // A contiguous single column has a different reduction order in ndarray.
+    let column = Matrix::from_shape_fn((8191, 1), |(i, _)| [1e16, 1., -1e16, 1.][i % 4]);
+    let expected = column.mean_axis(Axis(0)).unwrap();
+    assert_eq!(StandardScaler::fit(&column)?.mean(), &expected);
+    Ok(())
+}
+
+#[test]
+fn a_finite_correction_can_have_an_overflowing_numerator() -> Result<()> {
+    let lo = 2_f64.powi(562);
+    let hi = lo.next_up();
+    let step = hi - lo;
+    assert!((4. * step).powi(2).is_infinite());
+    let x = Matrix::from_shape_fn((8, 2), |(i, j)| {
+        let value = if i % 2 == 0 { lo } else { hi };
+        if j == 0 { value } else { -value }
+    });
+    let fit = StandardScaler::fit(&x)?;
+    assert_eq!(fit.variance(), Vector::from_elem(2, (step / 2.).powi(2)));
+    assert_eq!(fit.scale(), array![1., 1.]);
+    Ok(())
+}
+
+#[test]
+fn the_same_spread_can_cross_the_precision_bound_as_count_grows() -> Result<()> {
+    let m = 2_f64.powi(50);
+    let pair = array![[m - 0.75, -m - 0.75, -0.75], [m + 0.75, -m + 0.75, 0.75],];
+    let mut fit = StandardScaler::fit(&pair)?;
+    assert_eq!(fit.scale(), array![0.75, 0.75, 0.75]);
+    fit.merge(&fit.clone())?;
+    assert_eq!(fit.count(), 4);
+    assert_eq!(fit.variance(), array![0.5625, 0.5625, 0.5625]);
+    assert_eq!(fit.scale(), array![1., 1., 0.75]);
+    let probe = array![m + 1.5, 0., -m - 1.5, 0., 1.5];
+    let mut out = [91., 92., 93., 94., 95.];
+    fit.transform_one_into(probe.slice(s![..;2]), &mut out[..3])?;
+    assert_eq!(out, [1.5, -1.5, 2., 94., 95.]);
+    // The first four observations must still contribute 4 × 0.5625.
+    fit.partial_fit_one(&[m + 10., -m - 10., 10.])?;
+    assert_eq!(fit.mean(), &array![m + 2., -m - 2., 2.]);
+    assert_eq!(fit.variance(), Vector::from_elem(3, 16.45));
+    assert_eq!(fit.scale(), Vector::from_elem(3, 16.45_f64.sqrt()));
+    Ok(())
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn resuming_a_near_constant_feature_retains_its_positive_scatter()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let m = 1e15;
+    let pair = |d: f64| array![[m - d], [m + d], [m - d], [m + d]];
+    let fit = StandardScaler::fit(&pair(0.25))?;
+    let mut resumed: StandardScaler = serde_json::from_slice(&serde_json::to_vec(&fit)?)?;
+    same_state(&fit, &resumed);
+    assert_eq!(resumed.scale(), array![1.]);
+    assert_eq!(resumed.variance(), array![0.0625]);
+    assert_eq!(resumed.transform_one(&[m + 0.5])?, array![0.5]);
+    resumed.partial_fit(&pair(4.))?;
+    assert_eq!(resumed.variance(), array![257. / 32.]);
+    assert_eq!(resumed.scale(), array![(257_f64 / 32.).sqrt()]);
+    Ok(())
+}
+
+#[test]
 fn rejected_rows_leave_moments_and_output_untouched() -> Result<()> {
     assert!(StandardScaler::fit_one(&[][..]).is_err());
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
@@ -98,6 +204,107 @@ fn rejected_rows_leave_moments_and_output_untouched() -> Result<()> {
     }
     scaler.partial_fit_one(&[5., 1.25])?;
     assert_eq!(scaler.mean(), &array![3., 0.75]);
+    Ok(())
+}
+
+#[test]
+fn the_smallest_divisor_accepts_the_last_finite_result_but_not_its_successor() -> Result<()> {
+    let tiny = 2_f64.powi(-537);
+    let scaler = StandardScaler::fit(&array![[-2., -tiny], [2., tiny]])?;
+    assert_eq!(scaler.scale(), array![2., tiny]);
+    let largest = f64::MAX * tiny;
+    let mut out = [0.; 2];
+    scaler.transform_one_into(&[f64::MAX, -largest], &mut out)?;
+    assert_eq!(out, [f64::MAX / 2., -f64::MAX]);
+    for value in [largest.next_up(), -largest.next_up()] {
+        assert_eq!(
+            scaler.transform_one_into(&[1., value], &mut out),
+            Err("standardization overflow")
+        );
+        assert_eq!(out, [f64::MAX / 2., -f64::MAX]);
+    }
+    Ok(())
+}
+
+#[test]
+fn narrow_and_wide_rows_commit_only_after_the_last_feature_passes() -> Result<()> {
+    for width in [1, 8, 16, 17, 97] {
+        let x = Matrix::from_shape_fn((2, width), |(i, _)| if i == 0 { -0.25 } else { 0.25 });
+        let fit = StandardScaler::fit(&x)?;
+        let mut probe = Vector::from_shape_fn(width, |i| i as f64 + 0.5);
+        let mut out = Vector::from_elem(width * 2, -7.);
+        for bad in [f64::MAX, f64::NAN, f64::NEG_INFINITY] {
+            probe[width - 1] = bad;
+            assert!(
+                fit.transform_one_into(probe.view(), out.slice_mut(s![..;-2]))
+                    .is_err()
+            );
+            assert!(out.iter().all(|&v| v == -7.));
+            let mut updated = fit.clone();
+            assert!(
+                updated
+                    .partial_fit(&probe.clone().insert_axis(Axis(0)))
+                    .is_err()
+            );
+            same_state(&updated, &fit);
+        }
+        probe[width - 1] = 5.;
+        fit.transform_one_into(probe.view(), out.slice_mut(s![..;-2]))?;
+        assert_eq!(out.slice(s![..;-2]), &probe * 4.);
+        assert!(out.slice(s![..;2]).iter().all(|&v| v == -7.));
+    }
+    Ok(())
+}
+
+#[test]
+fn nonfinite_samples_and_overflow_in_late_chunks_are_distinct_and_atomic() -> Result<()> {
+    // More than two chunks, with only one row in the last one.
+    let mut x = Matrix::ones((8193, 16));
+    let seed = StandardScaler::fit_one(&[2.; 16])?;
+    let mut fit = seed.clone();
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX] {
+        x[[8192, 15]] = bad;
+        let expected = if bad.is_finite() {
+            "feature moments overflow"
+        } else {
+            "X must be finite"
+        };
+        assert_eq!(fit.partial_fit(&x), Err(expected));
+        same_state(&fit, &seed);
+    }
+    x[[0, 1]] = f64::NAN;
+    assert_eq!(fit.partial_fit(&x), Err("X must be finite"));
+    same_state(&fit, &seed);
+    Ok(())
+}
+
+#[test]
+fn bulk_standardization_matches_single_rows_across_memory_layouts() -> Result<()> {
+    let m = 1e15;
+    let fit = StandardScaler::fit(&array![
+        [m - 0.25, -5., 1., 1.5],
+        [m + 0.25, -5., -3., 2.5],
+        [m - 0.25, -5., 4., 3.5],
+        [m + 0.25, -5., 2., 4.5],
+    ])?;
+    for n in [3, 12_401] {
+        let data = Matrix::from_shape_fn((n, 4), |(i, j)| {
+            let v = ((17 * i + j) % 127) as f64 / 8.;
+            if j == 0 { m + v } else { v }
+        });
+        let expected = fit.transform(&data)?;
+        let transposed = data.t().as_standard_layout().into_owned().reversed_axes();
+        let reversed = transposed.slice_move(s![..;-1, ..]);
+        assert_eq!(fit.transform(&reversed)?, expected.slice(s![..;-1, ..]));
+        let mut in_place = reversed.clone();
+        fit.transform_inplace(&mut in_place)?;
+        assert_eq!(in_place, expected.slice(s![..;-1, ..]));
+        let mut row = [0.; 4];
+        for i in 0..n {
+            fit.transform_one_into(data.row(i), &mut row)?;
+            assert_eq!(expected.row(i), ndarray::ArrayView1::from(&row[..]));
+        }
+    }
     Ok(())
 }
 

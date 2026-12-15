@@ -77,3 +77,97 @@ fn all_landmarks_reconstruct_the_rbf_kernel() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn cosine_kernel_handles_extreme_finite_row_scales() -> Result<()> {
+    let x = array![[1e-170, 1e-170], [1e160, 1e160], [-1., -1.], [0., 0.]];
+    let expected = array![
+        [1., 1., -1., 0.],
+        [1., 1., -1., 0.],
+        [-1., -1., 1., 0.],
+        [0., 0., 0., 0.]
+    ];
+    let sparse = Features::Dense(&x).to_csr()?;
+    for actual in [
+        Kernel::Cosine.gram(&x)?,
+        Kernel::Cosine.gram(&sparse)?,
+        Kernel::Cosine.matrix(&x, &sparse)?,
+        Kernel::Cosine.matrix(&sparse, &x)?,
+    ] {
+        assert!((&actual - &expected).iter().all(|v| v.abs() < 1e-14));
+    }
+    Ok(())
+}
+
+#[test]
+fn cosine_respects_strides_scales_and_disjoint_supports_across_blocks() -> Result<()> {
+    use sklearn_rust::{Matrix, csr::CsrMatrix};
+
+    let mut x = Matrix::from_shape_fn((67, 7), |(i, j)| match j {
+        1 => 3.,
+        5 => -4.,
+        _ => (i + 1) as f64,
+    })
+    .slice_move(ndarray::s![.., 1..;2]);
+    let y = array![[0., 0., 5.], [0., -7., 0.], [0., 0., 0.]].slice_move(ndarray::s![.., ..;-1]);
+    // Include a stored zero and a trailing empty row.
+    let sy = CsrMatrix::new((3, 3), vec![0, 2, 3, 3], vec![0, 1, 1], vec![5., 0., -7.])?;
+    for (i, factor) in [(31, f64::from_bits(1)), (32, f64::MAX / 4.), (65, 0.)] {
+        x.row_mut(i).assign(&array![3. * factor, 0., -4. * factor]);
+    }
+    let sx = Features::from(&x).to_csr()?;
+    for a in [Features::from(&x), Features::from(&sx)] {
+        for b in [Features::from(&y), Features::from(&sy)] {
+            let k = Kernel::Cosine.matrix(a, b)?;
+            let reverse = Kernel::Cosine.matrix(b, a)?;
+            for i in 0..67 {
+                let middle = if matches!(i, 31 | 32 | 65) {
+                    0.
+                } else {
+                    (i + 1) as f64
+                };
+                let norm = middle.hypot(5.);
+                let first = if i == 65 { 0. } else { 3. / norm };
+                for (j, value) in [first, -middle / norm, 0.].into_iter().enumerate() {
+                    assert!((k[[i, j]] - value).abs() < 1e-14);
+                    assert!((reverse[[j, i]] - value).abs() < 1e-14);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn cosine_handles_tails_and_sparse_widths_larger_than_an_address_space() -> Result<()> {
+    use sklearn_rust::{Matrix, csr::CsrMatrix};
+
+    let query = array![[3., -4.], [0., 0.]];
+    let mut right = Matrix::from_shape_fn((259, 2), |(i, j)| (i + j) as f64);
+    right.row_mut(128).assign(&array![0., -f64::MAX]);
+    right.row_mut(258).assign(&array![f64::from_bits(1), 0.]);
+    let k = Kernel::Cosine.matrix(&query, &right)?;
+    assert_eq!(k.row(1).sum(), 0.);
+    for i in 0..259 {
+        let v = i as f64;
+        let expected = match i {
+            128 => 0.8,
+            258 => 0.6,
+            _ => (-v - 4.) / (5. * v.hypot(v + 1.)),
+        };
+        assert!((k[[0, i]] - expected).abs() < 1e-14);
+    }
+
+    // A column index would overflow here. Compare stored coordinates only.
+    let wide = CsrMatrix::new(
+        (20, usize::MAX),
+        (0..=20).collect(),
+        (0..20).map(|i| usize::MAX - 1 - i % 2).collect(),
+        vec![1.; 20],
+    )?;
+    let gram = Kernel::Cosine.gram(&wide)?;
+    for ((i, j), &similarity) in gram.indexed_iter() {
+        assert_eq!(similarity, f64::from(i % 2 == j % 2));
+    }
+    Ok(())
+}

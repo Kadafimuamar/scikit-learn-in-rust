@@ -264,4 +264,34 @@ theorem auc_reverse_block (positives below tied above : Nat) :
       2 * positives * (below + tied + above) := by
   grind
 
+-- Stacking writes prediction i of fold f to row f + i*k.  The row is
+-- excluded by that fit's training predicate `row % k != f`.  The inverse
+-- works for a short last block as well: no divisibility assumption on n.
+theorem stack_fold_index (k f i : Nat) (hf : f < k) :
+    (f + i * k) % k = f ∧ (f + i * k) / k = i := by
+  rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hf,
+      Nat.add_mul_div_right _ _ (show 0 < k by omega), Nat.div_eq_of_lt hf, Nat.zero_add]
+  exact ⟨rfl, rfl⟩
+
+theorem stack_fold_cover (k row : Nat) (hk : 0 < k) :
+    row % k < k ∧ row % k + row / k * k = row ∧
+    ∀ f i, f < k → f + i * k = row → f = row % k ∧ i = row / k := by
+  refine ⟨Nat.mod_lt row hk, Nat.mod_add_div' row k, ?_⟩
+  rintro f i hf rfl
+  have inv := stack_fold_index k f i hf
+  exact ⟨inv.1.symm, inv.2.symm⟩
+
+-- With one omission per group, slot f of the compact training block used
+-- to contain original row f+1. Advancing the omission puts row f there.
+theorem stack_swap_slot (k f i : Nat) (hf : f + 1 < k) :
+    f < k - 1 ∧
+    f + i * (k - 1) + i = f + i * k ∧
+    f + i * (k - 1) + (i + 1) = f + 1 + i * k := by
+  have size : k = k - 1 + 1 := by omega
+  have offset : i * k = i * (k - 1) + i := by
+    calc
+      i * k = i * (k - 1 + 1) := congrArg (i * ·) size
+      _ = _ := Nat.mul_succ _ _
+  omega
+
 end Baselines

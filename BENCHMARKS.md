@@ -30,6 +30,92 @@ cargo xtask benchmark all --threads 4 --output target/benchmarks/four-threads
 cargo xtask benchmark --help
 ```
 
+To vary the **scale** experiment, pass `--train-rows` from 1,000 to
+2,000,000. The default is 200,000. The generated training prefix grows
+independently of the 50,000 held-out sensor rows. Start with the
+[precision and performance checks](docs/scaling.md#when-can-a-positive-variance-give-a-divisor-of-one).
+
+For the inverse operation, run a native pair of fresh workers with a new
+output matrix and a reusable buffer. Reverse worker order on alternate
+rounds. The [round-trip check](docs/scaling.md#can-a-score-recover-the-original-reading)
+compares every held-out value and checks that the two paths agree bit for bit.
+
+```sh
+cargo xtask profile-scaling --train-rows 2000000 --threads 4 --repeats 11 --rounds 4 --output target/scale-inverse.json
+```
+
+For [variance-based feature selection](docs/scaling.md#why-does-a-variance-of-100-show-up-as-20),
+compare identical sensor readings with and without a padding slot per row.
+No downloads are needed. Run the first command before editing the estimator,
+then use the saved worker as a control. For a single build, omit `--baseline`.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example variance_threshold -- --save-worker target/mask-before
+cargo run --release --locked -p sklearn-bench --example variance_threshold -- --train-rows 2000000 --threads 4 --repeats 9 --rounds 6 --baseline target/mask-before --output target/mask.json
+```
+
+Each fresh worker checks the indices and every selected value in a fixed
+50,000-row holdout. The coordinator checks the fitted statistics against
+the known spreads, verifies the worker hashes before and after the run,
+and compares output digests across layouts and builds. Only a baseline
+may report uncapped variances at zero. Choose new file names for each run.
+
+For [missing readings](docs/scaling.md#is-an-absent-reading-zero), add
+`--missing` to the second command and choose a fresh output path. Use a
+saved build that also understands `--missing`. The worker omits one in
+16 training pairs for every third sensor and checks held-out NaNs by bit
+pattern. For [sparse storage](docs/scaling.md#what-does-a-trillion-byte-matrix-cost),
+the following experiment checks training statistics, both column maps,
+empty rows and stored signed zeros. It never constructs a dense control.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example sparse_variance -- --save-worker target/csr-mask-before
+cargo run --release --locked -p sklearn-bench --example sparse_variance -- --train-rows 2000000 --threads 1 --repeats 7 --rounds 6 --baseline target/csr-mask-before --output target/csr-mask.json
+cargo run --release --locked -p sklearn-bench --example sparse_variance -- --missing --train-rows 2000000 --threads 1 --repeats 7 --rounds 6 --baseline target/csr-mask-before --output target/csr-missing.json
+cargo xtask reference variance_threshold_reference
+```
+
+For the sparse `--missing` run, both workers must support stored NaNs.
+The same locations are stored as in the finite run. Some pairs now
+contain NaNs, others remain complete. Check each variance against the
+known spread and the [per-column divisor](docs/scaling.md#how-many-observations-does-a-sparse-column-have).
+The report counts missing training entries and retained held-out NaNs.
+
+For [cosine similarity](docs/cosine.md), measure all 1,179,648 pairs of
+768 queries and 1,536 reference rows. The ordinary dense case and four
+representations of a second, sparse sample use independent seeds for each
+side. Every worker checks every similarity against small-integer dot
+products after timing. Compare the same case across builds.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example cosine -- --save-worker target/cosine-control
+cargo run --release --locked -p sklearn-bench --example cosine -- --rows 768 --threads 4 --repeats 7 --rounds 6 --baseline target/cosine-control --output target/cosine.json
+cargo xtask reference cosine_reference
+```
+
+For [false discovery control](docs/selection.md), start with the same
+two million p-values per family. The two cases vary the fraction of
+small p-values. The timer excludes score generation and copying the
+two owned vectors; the memory measurement includes those copies. Each
+worker checks its ordered indices against a full sort after timing.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example select_fdr -- --save-worker target/fdr-before
+cargo run --release --locked -p sklearn-bench --example select_fdr -- --features 2000000 --threads 1 --repeats 7 --rounds 6 --baseline target/fdr-before --output target/fdr.json
+cargo xtask reference univariate_reference
+```
+
+For [score ranking](docs/selection.md#which-sensors-win-a-tie), compare
+top ten, top tenth and the 10% selector on continuous and tied scores.
+Save the first worker before switching revisions. The runner checks all
+selected indices against a stable full sort outside the timing and RSS passes.
+
+```sh
+cargo run --release --locked -p sklearn-bench --example rank_selection -- --save-worker target/rank-before
+cargo run --release --locked -p sklearn-bench --example rank_selection -- --features 2000000 --threads 1 --repeats 7 --rounds 6 --baseline target/rank-before --output target/rank.json
+cargo xtask reference rank_reference
+```
+
 The [Rust coordinator](benchmarks/src/main.rs) uses `uv` to provision CPython
 3.12 and the [pinned reference packages](benchmarks/requirements.txt) in
 `benchmarks/.venv/`, separate from Cargo's build cache. The first run may
@@ -106,6 +192,17 @@ See [sources, settings and limitations](docs/streams/README.md) or
 compares widths 1, 2 and 4 in fresh processes. The thread pool stays at
 four workers. Check both fit time and [peak memory by phase](docs/bounded-folds.md#does-fitting-more-members-at-once-help)
 before deciding how many fits to run together.
+
+For stacking, use the [YearPredictionMSD](#opt-in-public-datasets) cache.
+`cargo xtask profile-stacking` verifies the archive, prepares the official
+split once, then checks every refitted feature and prediction across fresh
+workers. [Read the results](docs/bounded-folds.md#sharing-a-fold-across-models)
+before choosing training and prediction widths. For a short run:
+
+```sh
+cargo xtask dataset fetch year
+cargo xtask profile-stacking --train-rows 10000 --rounds 1 --repeats 3
+```
 
 ### Opt-in public datasets
 

@@ -22,6 +22,24 @@ fn empty_rows_and_invalid_sparse_layouts() -> Result<()> {
 }
 
 #[test]
+fn stored_nans_require_opt_in_and_never_permit_infinities() -> Result<()> {
+    let missing = f64::from_bits(0x7ff8_0000_0000_0123);
+    for v in [missing, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(CsrMatrix::new((1, 1), vec![0, 1], vec![0], vec![v]).is_err());
+        let x = CsrMatrix::with_missing((1, 1), vec![0, 1], vec![0], vec![v]);
+        assert_eq!(x.is_ok(), v.is_nan());
+    }
+    let x = CsrMatrix::with_missing((3, 2), vec![0, 1, 1, 2], vec![1, 0], vec![missing, -0.])?;
+    let (offsets, indices, values) = x.transpose().into_parts();
+    assert_eq!(offsets, [0, 1, 2]);
+    assert_eq!(indices, [2, 0]);
+    assert_eq!(values[0].to_bits(), (-0_f64).to_bits());
+    assert_eq!(values[1].to_bits(), missing.to_bits());
+    assert!(CsrMatrix::with_missing((1, 2), vec![0, 2], vec![1, 1], vec![missing, 1.]).is_err());
+    Ok(())
+}
+
+#[test]
 fn document_frequency_ignores_repetition_and_held_out_terms() -> Result<()> {
     let train = ["Red red blue", "BLUE", "green"];
     let query = ["red red blue", "unseen text", "a blue"];

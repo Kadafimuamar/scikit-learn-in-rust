@@ -1,0 +1,125 @@
+{
+  "unix_seconds": 1797327530,
+  "quick": false,
+  "system": "MacOS 26.4.1 aarch64 · Apple M5 Pro · 18 available CPUs · 64.0 GiB RAM · rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew) · release",
+  "reference": "CPython 3.12.16 · scikit-learn 1.10.0 · NumPy 2.3.5 · SciPy 1.18.1",
+  "experiments": [
+    {
+      "case": "scale",
+      "train": 2000000,
+      "test": 50000,
+      "features": 16,
+      "seed": 42,
+      "threads": 4,
+      "repeats": 11,
+      "name": "Sensor calibration",
+      "model": "StandardScaler",
+      "parameters": "Center and scale, transform held-out rows",
+      "train_prefix": 2000000,
+      "rust": {
+        "fit": {
+          "trials_ms": [
+            8.702708999999999,
+            8.335834,
+            8.58125,
+            8.277332999999999,
+            8.683042,
+            8.353459,
+            8.303042,
+            8.418792,
+            8.388042,
+            8.464208000000001,
+            8.436292
+          ],
+          "median_ms": 8.418792,
+          "rows_per_second": 237563773.995129,
+          "baseline_mib": 250.828125,
+          "peak_mib": 251.421875,
+          "extra_mib": 0.59375
+        },
+        "inference": {
+          "trials_ms": [
+            0.235708,
+            0.24495799999999998,
+            0.24683300000000002,
+            0.228917,
+            0.242917,
+            0.236875,
+            0.22916599999999998,
+            0.297916,
+            0.28575,
+            0.227584,
+            0.230708
+          ],
+          "median_ms": 0.236875,
+          "rows_per_second": 211081794.19525066,
+          "baseline_mib": 257.765625,
+          "peak_mib": 263.90625,
+          "extra_mib": 6.140625
+        }
+      },
+      "python": {
+        "fit": {
+          "trials_ms": [
+            83.689625,
+            81.088708,
+            81.367417,
+            79.356333,
+            78.886375,
+            78.540167,
+            78.609042,
+            78.18162500000001,
+            79.091,
+            82.59562500000001,
+            77.824625
+          ],
+          "median_ms": 79.091,
+          "rows_per_second": 25287327.255945686,
+          "baseline_mib": 348.46875,
+          "peak_mib": 623.265625,
+          "extra_mib": 274.796875
+        },
+        "inference": {
+          "trials_ms": [
+            0.7852910000000001,
+            0.7420420000000001,
+            0.764292,
+            0.73925,
+            0.749417,
+            0.7341249999999999,
+            0.7216250000000001,
+            0.718167,
+            0.845458,
+            0.835625,
+            0.807167
+          ],
+          "median_ms": 0.749417,
+          "rows_per_second": 66718529.20336742,
+          "baseline_mib": 629.40625,
+          "peak_mib": 635.53125,
+          "extra_mib": 6.125
+        }
+      },
+      "fit_ratio": 9.394578224524373,
+      "inference_ratio": 3.1637656992084433,
+      "scores": [
+        {
+          "name": "Max |mean|",
+          "higher_is_better": false,
+          "rust": 0.007352738685909558,
+          "python": 0.007352738685848132
+        },
+        {
+          "name": "Max |std − 1|",
+          "higher_is_better": false,
+          "rust": 0.005838247889052406,
+          "python": 0.005838247889049297
+        }
+      ],
+      "comparison": {
+        "name": "Max absolute gap",
+        "value": 1.965538842796377e-12
+      }
+    }
+  ]
+}

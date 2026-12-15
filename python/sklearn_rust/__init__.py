@@ -35,7 +35,7 @@ from .feature_extraction import (
 )
 from .feature_selection import (
     GenericUnivariateSelect, RFE, RFECV, SelectFdr, SelectFpr, SelectFromModel, SelectFwe,
-    SelectKBest, SelectPercentile, SequentialFeatureSelector,
+    SelectKBest, SelectPercentile, SequentialFeatureSelector, VarianceThreshold,
 )
 from .frozen import FrozenEstimator
 from .gaussian_process import GaussianProcessClassifier, GaussianProcessRegressor
@@ -142,28 +142,6 @@ __all__ = [
 ]
 
 
-class VarianceThreshold(_Transformer):
-    """Select columns above the training variance threshold."""
-    _params = ("threshold",)
-
-    def __init__(self, threshold=0.0):
-        self.threshold = threshold
-
-    def fit(self, X, y=None):
-        x = _array(X)
-        model = _native.Variance(x, self.threshold)
-        self.variances_ = np.asarray(model.variances())
-        return self._store(model, x)
-
-    def get_support(self, indices=False):
-        kept = np.asarray(self._fitted().indices(), dtype=np.intp)
-        if indices:
-            return kept
-        mask = np.zeros(self.n_features_in_, dtype=bool)
-        mask[kept] = True
-        return mask
-
-
 class _Stateless(_Transformer):
     def fit(self, X, y=None):
         x = _array(X)
@@ -206,6 +184,7 @@ class StandardScaler(_Transformer):
     """Population standard deviation, with mergeable training statistics."""
 
     def _stats(self):
+        self.n_samples_seen_ = self._model.count()
         self.mean_ = np.asarray(self._model.mean())
         self.scale_ = np.asarray(self._model.scale())
         self.var_ = np.asarray(self._model.variance())
@@ -222,8 +201,7 @@ class StandardScaler(_Transformer):
         return self._stats()
 
     def inverse_transform(self, X):
-        self._fitted()
-        return _array(X) * self.scale_ + self.mean_
+        return self._fitted().inverse_transform(_array(X))
 
 
 class _ScaleFeatures(_Transformer):

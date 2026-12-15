@@ -69,9 +69,12 @@ impl GaussianNB {
         }
         let mut groups = BTreeMap::new();
         for (label, rows) in indices {
-            groups.insert(label, StandardScaler::fit(&x.select(Axis(0), &rows))?);
+            groups.insert(
+                label,
+                StandardScaler::fit_uncorrected(&x.select(Axis(0), &rows))?,
+            );
         }
-        let mut all = StandardScaler::fit(x)?;
+        let mut all = StandardScaler::fit_uncorrected(x)?;
         // Even a repeated value such as 0.1 can round to different means
         // when summed over different class sizes. Check exact equality only.
         if x.nrows() > 2 {

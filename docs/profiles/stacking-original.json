@@ -1,0 +1,52 @@
+{
+  "alphas": [
+    1.0,
+    100000.0,
+    10000000.0,
+    1000000000.0
+  ],
+  "dataset": "UCI YearPredictionMSD",
+  "folds": 5,
+  "job": {
+    "case": "year",
+    "features": 90,
+    "repeats": 5,
+    "seed": 42,
+    "test": 51630,
+    "threads": 4,
+    "train": 463715
+  },
+  "mean_baseline_rmse_years": 10.852463905136906,
+  "predictions_sha256": "637e3d5bdfc68926fb37b3746128d8eebc3bc83763599d6704dbf58bd1af742a",
+  "rmse_years": 9.510070420797616,
+  "serial": {
+    "fit": {
+      "baseline_mib": 364.109375,
+      "extra_mib": 377.78125,
+      "median_ms": 1270.862583,
+      "peak_mib": 741.890625,
+      "rows_per_second": 364882.09362915833,
+      "trials_ms": [
+        1270.862583,
+        1280.698709,
+        1267.649333,
+        1270.4715410000001,
+        1275.492792
+      ]
+    },
+    "predict": {
+      "baseline_mib": 743.578125,
+      "extra_mib": 0.0625,
+      "median_ms": 4.36775,
+      "peak_mib": 743.640625,
+      "rows_per_second": 11820731.497910824,
+      "trials_ms": [
+        4.339792,
+        4.36775,
+        4.429291999999999,
+        4.342083,
+        4.445916
+      ]
+    }
+  }
+}

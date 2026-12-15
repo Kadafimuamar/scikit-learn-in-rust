@@ -136,6 +136,10 @@ rows and final counts, means and variances agreed exactly.
 | Singleton → borrowed | 203.27 | 32.46 | 6.341 [5.603, 7.207] | 8/8 |
 | Borrowed → borrowed | 29.51 | 31.78 | 0.984 [0.789, 1.082] | 3/8 |
 
+For the later precision change, see the
+[matched runs with the same eight-feature stream](../scaling.md#how-much-does-the-precision-check-cost).
+Those runs also compare separate builds of the borrowed path.
+
 ## 3. Score a skewed stream
 
 The 131,072 labels use three IDs (3, 71 and 1,000,003), with about 90%
@@ -207,7 +211,8 @@ Substitute `x = n + t z` and regroup. The coefficient becomes `w t/s`;
 add `w(n − m)/s` to the intercept for this coordinate. The
 [Lean calculation](../../proofs/Streaming.lean) `rebase_coordinate`
 clears the denominators to check the identity in exact arithmetic.
-Constant columns use unit scale.
+Columns inside the [variance error bound](../scaling.md#when-can-a-positive-variance-give-a-divisor-of-one)
+use unit scale, even when their measured variance is positive.
 
 ```rust
 let mut next = scaler.clone();

@@ -1,0 +1,8 @@
+Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-15
+cargo xtask reference stacking_reference
+
+running 2 tests
+test classification_hard_vote_blocks_refits_and_predictions ... ok
+test regression_fold_features_refits_and_predictions ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s

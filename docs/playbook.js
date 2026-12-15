@@ -466,7 +466,7 @@ print(round(fit.predict_proba([[.61,.42]])[0,1], 3))  # 0.266`
   {
     title: "Which words survive a multiple-testing correction?",
     text: "Each column counts a word in six training documents. Compare the totals in the two classes with a χ² test. At α = 0.05, Bonferroni tests each word against 0.05/3 to control the chance of any false discovery. Benjamini–Hochberg targets the expected fraction of false discoveries among selected words. Learn the mask before looking at the new document.",
-    try: "The second word has p ≈ 0.0253. It misses 0.05/3 but passes the second rank’s 2 × 0.05/3. Change α to 0.03 and predict how many columns each rule will keep. In cross-validation, fit the selector again inside each training fold.",
+    try: "Two p-values pass 0.05. Count again at (0.05 / 3) × 2. The second word’s p ≈ 0.0253 still passes, so keep both. Bonferroni keeps just one. Try α = 0.03. In cross-validation, fit the selector again inside each training fold.",
     imports: "feature_selection::{chi2, SelectFdr, SelectFwe}",
     rust: `let x = array![[1.,1.,4.], [2.,2.,5.], [1.,2.,3.],
                [11.,5.,3.], [12.,4.,4.], [13.,6.,5.]];
@@ -1626,6 +1626,203 @@ stars = [5,4,2,4,3,3]
 fit = TargetEncoder(target_type="continuous", smooth=0, cv=3, shuffle=False)
 print("Training:", fit.fit_transform(cafe, stars))
 print("Future visits:", fit.transform(cafe))`
+  },
+  {
+    title: "Can a model learn from two other models?",
+    text: "Two ridge regressors fit the same sensors with different penalties. To teach the final model, each regressor predicts one row at a time using only the other five. After training, transform shows the two predictions from models refitted on all six rows. Predict passes them to the final model.",
+    try: "Replace 12 with 5 and run again. Which base prediction moves more? Try the exercise on a new row before drawing conclusions about future errors.",
+    imports: "ensemble::{StackingRegressor, Trainer}, linear_model::Ridge",
+    rust: `let x = array![[0.], [1.], [2.], [3.], [4.], [5.]];
+let y = array![1., 2., 3., 4., 12., 6.];
+let ridge = |alpha| -> Trainer<f64> {
+    Box::new(move |x, y| {
+        let model = Ridge::new(alpha).fit(x, y)?;
+        Ok(Box::new(move |q| model.predict(q)))
+    })
+};
+let fit = StackingRegressor {
+    folds: 6, base: vec![ridge(1.), ridge(50.)],
+    final_estimator: ridge(1.),
+}.fit(&x, &y)?;
+let q = array![[4.]];
+println!("Refits: {}", fit.transform(&q)?);
+println!("Stack: {}", fit.predict(&q)?);`,
+    python: `from sklearn_rust import Ridge, StackingRegressor
+
+x = [[i] for i in range(6)]
+y = [1, 2, 3, 4, 12, 6]
+base = [("light", Ridge(alpha=1)), ("heavy", Ridge(alpha=50))]
+fit = StackingRegressor(base, final_estimator=Ridge(alpha=1), cv=6).fit(x, y)
+print("Refits:", fit.transform([[4]]))
+print("Stack:", fit.predict([[4]]))`
+  },
+  {
+    title: "Why is the scale one when the variance is positive?",
+    text: "Two sensors fluctuate by a quarter of a unit. One reads around zero, the other around a quadrillion. The second sensor’s spread is small enough to fall within the variance calculation’s error bound. StandardScaler still subtracts its mean, but divides by one. The original spread still counts when new readings arrive.",
+    try: "Predict which sensor will score a half-unit rise as 2. Then lower the offset to 1e12 and try again. What changed about the variance? What changed about the divisor?",
+    imports: "preprocessing::StandardScaler",
+    rust: `let m = 1e15;
+let batch = |d: f64| array![
+    [-0.25, m-d], [0.25, m+d],
+    [-0.25, m-d], [0.25, m+d],
+];
+let mut fit = StandardScaler::fit(&batch(0.25))?;
+println!("Variance: {}", fit.variance());
+println!("Divisor: {}", fit.scale());
+println!("Scores: {}", fit.transform_one(&[0.5, m+0.5])?);
+fit.partial_fit(&batch(4.))?;
+println!("New divisor: {}", fit.scale());`,
+    python: `from sklearn_rust import StandardScaler
+
+m = 1e15
+def batch(d):
+    return [[-0.25, m-d], [0.25, m+d]] * 2
+
+fit = StandardScaler().fit(batch(0.25))
+print("Variance:", fit.var_)
+print("Divisor:", fit.scale_)
+print("Scores:", fit.transform([[0.5, m+0.5]])[0])
+fit.partial_fit(batch(4))
+print("New divisor:", fit.scale_)`
+  },
+  {
+    title: "Does a score of two always mean 14 °C?",
+    text: "Two readings, 8 and 12 °C, give a mean of 10 and a scale of 2. A reading of 14 °C scores 2. To recover the temperature, multiply the score by the scale and add the mean. Now the sensor moves to a warmer room. Decoding yesterday’s score with the updated scaler answers a different question.",
+    try: "Before running the update, predict the two decoded temperatures. Try a score of zero instead. What do the two answers tell you about the rooms?",
+    imports: "preprocessing::StandardScaler",
+    rust: `let mut live = StandardScaler::fit(&array![[8.], [12.]])?;
+let saved = live.clone();
+let score = saved.transform(&array![[14.]])?;
+live.partial_fit(&array![[18.], [22.]])?;
+for fit in [&saved, &live] {
+    let degrees = fit.inverse_transform(&score)?;
+    println!("{} readings: {:.2} °C", fit.count(), degrees[[0, 0]]);
+}`,
+    python: `from sklearn_rust import StandardScaler
+
+saved = StandardScaler().fit([[8.], [12.]])
+score = saved.transform([[14.]])
+live = StandardScaler().fit([[8.], [12.]])
+live.partial_fit([[18.], [22.]])
+for fit in (saved, live):
+    degrees = fit.inverse_transform(score)[0, 0]
+    print(f"{fit.n_samples_seen_} readings: {degrees:.2f} °C")`
+  },
+  {
+    title: "How can a variance of 100 show up as 20?",
+    text: "A sensor reads −10 and 10. The average squared deviation is 100, but the distance between the readings is 20. At a zero cutoff, VarianceThreshold reports the smaller number. That rule also removes constant sensors whose mean picked up a rounding error. Positive cutoffs use the variance directly.",
+    try: "The second sensor has variance 0.25. Predict which columns survive a cutoff of exactly 0.25, then try 20. Can the new reading of 99 bring the third sensor back?",
+    imports: "feature_selection::VarianceThreshold",
+    rust: `let train = array![[-10., 1., 7.], [10., 2., 7.]];
+let test = array![[3., 4., 99.]];
+for cutoff in [0., 0.25, 20.] {
+    let mask = VarianceThreshold(cutoff).fit(&train)?;
+    println!("{cutoff}: {}", mask.variances());
+    println!("Keep {:?}: {}", mask.indices(), mask.transform(&test)?);
+}`,
+    python: `from sklearn_rust import VarianceThreshold
+
+train = [[-10, 1, 7], [10, 2, 7]]
+test = [[3, 4, 99]]
+for cutoff in (0, 0.25, 20):
+    mask = VarianceThreshold(cutoff).fit(train)
+    print(cutoff, mask.variances_)
+    print("Keep", mask.get_support(indices=True), mask.transform(test))`
+  },
+  {
+    title: "Can two very different readings point the same way?",
+    text: "Compare each velocity with (3, 4). Cosine divides the dot product by both lengths. Changing speed alone leaves the direction unchanged. But squaring a tiny speed can round to zero, and squaring a huge one can overflow. Rust rescales extreme rows before multiplying. A stationary object has no direction, so this kernel returns zero.",
+    try: "Predict the four similarities, then replace the stationary row with (−4, 3). Why does the new row also score zero? Try the ordinary speeds 0.5 and 2 to check that the units cancel.",
+    imports: "metrics::pairwise::Kernel",
+    rust: `let reference = array![[3., 4.]];
+let velocities = array![[3e-170, 4e-170], [3e160, 4e160],
+                        [-3., -4.], [0., 0.]];
+let k = Kernel::Cosine.matrix(&velocities, &reference)?;
+println!("{:.2}", k.column(0)); // [1, 1, -1, 0]`,
+    python: `from sklearn_rust.metrics import pairwise_kernels
+
+reference = [[3, 4]]
+velocities = [[3e-170, 4e-170], [3e160, 4e160],
+              [-3, -4], [0, 0]]
+k = pairwise_kernels(velocities, reference, metric="cosine")
+print(k[:, 0].round(2))  # [1, 1, -1, 0]`
+  },
+  {
+    title: "Are the best two sensors the top 40%?",
+    text: "Five sensors have scores from training. Three tie for first place. The two rules used here break that tie differently. Top-k takes the end of a stable ascending sort, so later columns win. The percentile rule fills open slots with the earliest columns at the cutoff. Both return columns in input order.",
+    try: "Predict which readings survive before running the code. Raise the first score from 4 to 5. Which sensor is now guaranteed a place? A tie-breaking rule says nothing about which sensor will work better on future data.",
+    imports: "Vector, feature_selection::GenericUnivariateSelect",
+    rust: `let scores = array![4., 4., 1., 4., 0.];
+let test = array![[10., 20., 30., 40., 50.]];
+for rule in [GenericUnivariateSelect::KBest(2),
+             GenericUnivariateSelect::Percentile(40.)] {
+    // Neither rule uses p-values.
+    let fit = rule.select(scores.clone(), Vector::ones(5))?;
+    println!("{:?}: {}", fit.indices, fit.transform(&test)?);
+} // [1, 3]: [[20, 40]] then [0, 1]: [[10, 20]]`,
+    python: `import numpy as np
+from sklearn_rust.feature_selection import SelectKBest, SelectPercentile
+
+def scores(x, y):
+    return np.array([4., 4., 1., 4., 0.])
+
+test = [[10, 20, 30, 40, 50]]
+for rule in (SelectKBest(scores, k=2), SelectPercentile(scores, percentile=40)):
+    fit = rule.fit([[0, 0, 0, 0, 0]])
+    print(fit.get_support(indices=True), fit.transform(test))
+# [1 3] [[20. 40.]] then [0 1] [[10. 20.]]`
+  },
+  {
+    title: "Did the sensor count zero, or did it go offline?",
+    text: "The first sensor reports 10, then goes quiet. A sparse count table treats the empty slot as zero. With readings 10 and 0, the sensor varies. A dense NaN means no observation, so only the 10 remains. The second sensor varies in both tables. The third was constant during training.",
+    try: "Which columns will each mask keep? Compare the restored rows. The last sensor now reads 99, yet both answers end in zero. Why can’t inverse selection recover that reading?",
+    imports: "csr::Features, feature_selection::VarianceThreshold",
+    rust: `let counts = array![[10., 1., 7.], [0., 2., 7.]];
+let sparse = Features::from(&counts).to_csr()?;
+let mut offline = counts;
+offline[[1, 0]] = f64::NAN;
+let test = Features::from(&array![[5., 4., 99.]]).to_csr()?;
+let rule = VarianceThreshold(0.);
+for fit in [rule.fit(&sparse)?, rule.fit(&offline)?] {
+    let z = fit.transform_sparse(&test)?;
+    let row = fit.inverse_transform_sparse(&z)?;
+    println!("{:?}: {}", fit.indices(), row.to_dense());
+} // [0, 1]: [[5, 4, 0]] then [1]: [[0, 4, 0]]`,
+    python: `from scipy.sparse import csr_matrix
+from sklearn_rust.feature_selection import VarianceThreshold
+
+counts = csr_matrix([[10., 1., 7.], [0., 2., 7.]])
+offline = [[10., 1., 7.], [float("nan"), 2., 7.]]
+test = csr_matrix([[5., 4., 99.]])
+for train in (counts, offline):
+    fit = VarianceThreshold().fit(train)
+    z = fit.transform(test)
+    row = fit.inverse_transform(z)
+    print(fit.get_support(indices=True), row.toarray())
+# [0 1] [[5. 4. 0.]] then [1] [[0. 4. 0.]]`
+  },
+  {
+    title: "Do two stored entries mean two observations?",
+    text: "Two sensors each store two entries. A third row is empty, so both record zero there. The first sensor stored a NaN and a 4. Its two observations, 4 and 0, have variance 4. The second stored a zero and a 4. Its three observations, 0, 4 and 0, have variance 32/9. Only the first clears 3.75.",
+    try: "Change the cutoff to 3. Which columns survive? Now replace the stored zero with a NaN. Does the number of stored entries change?",
+    imports: "csr::CsrMatrix, feature_selection::VarianceThreshold",
+    rust: `// Row offsets repeat for the empty last row.
+let x = CsrMatrix::with_missing(
+    (3, 2), vec![0, 2, 4, 4], vec![0, 1, 0, 1],
+    vec![f64::NAN, 0., 4., 4.],
+)?;
+let fit = VarianceThreshold(3.75).fit_sparse(&x)?;
+println!("{} stored, keep {:?}", x.nnz(), fit.indices());
+// 4 stored, keep [0]`,
+    python: `from scipy.sparse import csr_matrix
+from sklearn_rust.feature_selection import VarianceThreshold
+
+# Supply the entries directly so the stored zero stays.
+values = [float("nan"), 0., 4., 4.]
+x = csr_matrix((values, [0, 1, 0, 1], [0, 2, 4, 4]), shape=(3, 2))
+fit = VarianceThreshold(3.75).fit(x)
+print(x.nnz, "stored, keep", fit.get_support(indices=True))
+# 4 stored, keep [0]`
   }
 ];
 

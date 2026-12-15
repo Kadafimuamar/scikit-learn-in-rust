@@ -53,18 +53,19 @@ def _unpack(result):
     return csr_matrix((data, indices.view(np.intp), offsets.view(np.intp)), shape=shape)
 
 
-def _features(x):
+def _features(x, *, allow_nan=False):
     """Accept dense arrays or SciPy sparse objects without densifying them."""
+    storage = _native.MissingInput if allow_nan else _native.Input
     if not hasattr(x, "tocsr"):
-        return _native.Input(_array(x))
+        return storage(_array(x))
     if x.ndim != 2:
         raise ValueError("Expected a two-dimensional sparse input")
     csr = x.astype(np.float64, copy=False).tocsr()
     if not csr.has_canonical_format:
         csr = csr.copy()
         csr.sum_duplicates()
-    return _native.Input.csr(csr.shape, csr.indptr.astype(np.uintp, copy=False),
-                             csr.indices.astype(np.uintp, copy=False), csr.data)
+    return storage.csr(csr.shape, csr.indptr.astype(np.uintp, copy=False),
+                       csr.indices.astype(np.uintp, copy=False), csr.data)
 
 
 class _Estimator:

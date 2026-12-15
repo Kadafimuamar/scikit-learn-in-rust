@@ -11,6 +11,7 @@ use std::{
 
 mod cache;
 mod native;
+mod profile_scaling;
 mod quality;
 mod real;
 mod report;
@@ -48,7 +49,7 @@ struct Args {
     /// Cap synthetic splits at 2,048/256 or use a 1,000-row public training prefix.
     #[arg(long)]
     quick: bool,
-    /// Training prefix (at least 1,000) for covertype, year, online SGD or images. Test rows stay fixed.
+    /// Training rows for scale (1,000–2,000,000), covertype, year, online SGD or images. Test rows stay fixed.
     #[arg(long, conflicts_with_all=["quick", "publish"])]
     train_rows: Option<NonZeroUsize>,
     /// Stream updates for online classifiers or Rust Ridge on year or taxi (taxi defaults to 8,192).
@@ -218,6 +219,18 @@ fn main() -> Result<()> {
         environment(true)?;
         return real::profile_neighbors::run();
     }
+    if env::args().nth(1).as_deref() == Some("profile-stacking") {
+        return real::profile_stacking::run();
+    }
+    if env::args().nth(1).as_deref() == Some("profile-scaling") {
+        return profile_scaling::run();
+    }
+    if env::args().nth(1).as_deref() == Some("__scaling") {
+        return profile_scaling::worker();
+    }
+    if env::args().nth(1).as_deref() == Some("__stacking") {
+        return real::profile_stacking::worker();
+    }
     if env::args().nth(1).as_deref() == Some("reference") {
         return reference_tests();
     }
@@ -256,11 +269,10 @@ fn main() -> Result<()> {
         "--batch-rows requires year, taxi or online SGD"
     );
     if let Some(rows) = args.train_rows {
-        ensure!(
-            prefix,
-            "--train-rows requires covertype, year, online SGD or images"
-        );
-        let max = args.case.unwrap().spec().3;
+        let max = args
+            .case
+            .and_then(Case::train_limit)
+            .context("--train-rows requires scale, covertype, year, online SGD or images")?;
         ensure!(
             (1000..=max).contains(&rows.get()),
             "expected 1000..={max} training rows"
@@ -291,12 +303,10 @@ fn main() -> Result<()> {
         .map_or(DEFAULT_SUITE, std::slice::from_ref);
     for &case in cases {
         let (name, model, _, mut train, mut test, features) = case.spec();
-        if prefix {
-            train = if args.quick {
-                1000
-            } else {
-                args.train_rows.map_or(train, NonZeroUsize::get)
-            };
+        if let Some(rows) = args.train_rows {
+            train = rows.get();
+        } else if args.quick && prefix {
+            train = 1000;
         } else if args.quick && case != Case::Digits {
             train = train.min(2048);
             test = test.min(256);

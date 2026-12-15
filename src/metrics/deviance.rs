@@ -6,13 +6,19 @@ use crate::{
 
 /// Half the unit deviance, including the target-only term so a perfect
 /// prediction has zero loss. `mu` must be positive unless `power == 0`.
+#[inline]
 pub(crate) fn half(y: f64, mu: f64, power: f64) -> f64 {
+    if power == 0. {
+        let delta = mu - y;
+        return 0.5 * delta * delta;
+    }
+    positive_mean_half(y, mu, power)
+}
+
+fn positive_mean_half(y: f64, mu: f64, power: f64) -> f64 {
     let delta = mu - y;
     if delta == 0. {
         return 0.;
-    }
-    if power == 0. {
-        return 0.5 * delta * delta;
     }
     if power == 1.5 {
         let root = mu.sqrt();

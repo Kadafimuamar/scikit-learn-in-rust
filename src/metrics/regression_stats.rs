@@ -99,6 +99,23 @@ impl Output {
         self.relative += other.relative;
     }
 
+    // Check even excluded rows, but skip their residuals: two finite
+    // values can have a difference outside the range of f64.
+    fn observe(&mut self, y: f64, p: f64, weight: f64, mass: f64, fraction: f64) -> Result<()> {
+        if !(y.is_finite() & p.is_finite()) {
+            return Err("expected finite observations and predictions");
+        }
+        if weight > 0. {
+            let row = Self::observation(y, p, weight);
+            if mass == 0. {
+                *self = row;
+            } else {
+                self.merge(row, fraction, mass * fraction);
+            }
+        }
+        Ok(())
+    }
+
     #[inline]
     fn try_merge(&mut self, other: Self, fraction: f64, correction: f64) -> Result<()> {
         let mut next = *self;
@@ -189,25 +206,28 @@ impl RegressionStats {
             mass: 0.,
             outputs: vec![Output::default(); y.ncols()],
         };
-        for (i, (a, b)) in y.rows().into_iter().zip(p.rows()).enumerate() {
+        let step = |i: usize, previous: f64| {
             let weight = w.map_or(1., |weights| weights[i]);
-            let mass = state.mass + weight;
+            let mass = previous + weight;
             let fraction = if weight == 0. { 0. } else { weight / mass };
-            for ((&v, &u), out) in a.iter().zip(b).zip(&mut state.outputs) {
-                if !v.is_finite() || !u.is_finite() {
-                    return Err("expected finite observations and predictions");
-                }
-                if weight == 0. {
-                    continue;
-                }
-                let row = Output::observation(v, u, weight);
-                if state.mass == 0. {
-                    *out = row;
-                } else {
-                    out.merge(row, fraction, state.mass * fraction);
-                }
+            (weight, mass, fraction)
+        };
+        // A single target needs no row views or inner column loop. Keep
+        // logical order even when one of the inputs has a negative stride.
+        if let [out] = state.outputs.as_mut_slice() {
+            for (i, (&v, &u)) in y.iter().zip(p).enumerate() {
+                let (weight, mass, fraction) = step(i, state.mass);
+                out.observe(v, u, weight, state.mass, fraction)?;
+                state.mass = mass;
             }
-            state.mass = mass;
+        } else {
+            for (i, (a, b)) in y.rows().into_iter().zip(p.rows()).enumerate() {
+                let (weight, mass, fraction) = step(i, state.mass);
+                for ((&v, &u), out) in a.iter().zip(b).zip(&mut state.outputs) {
+                    out.observe(v, u, weight, state.mass, fraction)?;
+                }
+                state.mass = mass;
+            }
         }
         if !state.mass.is_finite() {
             return Err("sample weight overflow");

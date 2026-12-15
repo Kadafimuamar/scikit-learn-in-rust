@@ -71,8 +71,15 @@ empty rows and stored signed zeros. It never constructs a dense control.
 ```sh
 cargo run --release --locked -p sklearn-bench --example sparse_variance -- --save-worker target/csr-mask-before
 cargo run --release --locked -p sklearn-bench --example sparse_variance -- --train-rows 2000000 --threads 1 --repeats 7 --rounds 6 --baseline target/csr-mask-before --output target/csr-mask.json
+cargo run --release --locked -p sklearn-bench --example sparse_variance -- --missing --train-rows 2000000 --threads 1 --repeats 7 --rounds 6 --baseline target/csr-mask-before --output target/csr-missing.json
 cargo xtask reference variance_threshold_reference
 ```
+
+For the sparse `--missing` run, both workers must support stored NaNs.
+The same locations are stored as in the finite run. Some pairs now
+contain NaNs, others remain complete. Check each variance against the
+known spread and the [per-column divisor](docs/scaling.md#how-many-observations-does-a-sparse-column-have).
+The report counts missing training entries and retained held-out NaNs.
 
 For [cosine similarity](docs/cosine.md), measure all 1,179,648 pairs of
 768 queries and 1,536 reference rows. The ordinary dense case and four

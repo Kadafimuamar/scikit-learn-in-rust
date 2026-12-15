@@ -2113,6 +2113,11 @@
         },
         {
           "path": "proofs/Streaming.lean",
+          "name": "sparse_observation_count",
+          "scope": "For a column with at most one entry per row, the row count less stored missing readings equals stored observations plus implicit zeros. This count vanishes exactly when every row stores a missing reading."
+        },
+        {
+          "path": "proofs/Streaming.lean",
           "name": "sparse_corrected_scatter",
           "scope": "Accounting for implicit zeros in the residual sum and sum of squares gives corrected scatter over the full column. Denominators cleared, integer arithmetic."
         },
@@ -2128,6 +2133,26 @@
         }
       ],
       "checks": [
+        {
+          "test": "stored_nans_implicit_zeros_and_sparse_inverse",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 4,
+          "options": "Four CSR rows, seven columns and four cutoffs. Stored NaNs, an entirely missing feature, a stored signed zero, implicit zeros, adjacent readings and an undefined range. Compare statistics, support and both sparse column maps on four held-out rows.",
+          "command": "cargo xtask reference variance_threshold_reference",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt"
+        },
+        {
+          "test": "missing_sparse_columns_with_empty_rows_and_distinct_divisors",
+          "status": "passed",
+          "date": "2026-12-15",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16",
+          "samples": 8191,
+          "options": "8,191 CSR rows, 257 columns, empty rows and different missing counts per column. Compare every training statistic and support exactly at three cutoffs.",
+          "command": "cargo xtask reference variance_threshold_reference",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt"
+        },
         {
           "test": "sparse_variance_includes_implicit_zeros_and_corrects_rounded_centers",
           "status": "passed",

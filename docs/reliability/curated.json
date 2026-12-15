@@ -756,6 +756,11 @@
           "scope": "Counting only present observations and zeroing missing contributions gives the same sum and scatter as filtering first, for any chosen integer center."
         },
         {
+          "name": "sparse_observation_count",
+          "path": "proofs/Streaming.lean",
+          "scope": "For a column with at most one entry per row, the row count less stored missing readings equals stored observations plus implicit zeros. This count vanishes exactly when every row stores a missing reading."
+        },
+        {
           "name": "sparse_corrected_scatter",
           "path": "proofs/Streaming.lean",
           "scope": "Accounting for implicit zeros in the residual sum and sum of squares gives corrected scatter over the full column. Denominators cleared, integer arithmetic."
@@ -772,6 +777,26 @@
         }
       ],
       "checks": [
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "Four CSR rows, seven columns and four cutoffs. Stored NaNs, an entirely missing feature, a stored signed zero, implicit zeros, adjacent readings and an undefined range. Compare statistics, support and both sparse column maps on four held-out rows.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 4,
+          "status": "passed",
+          "test": "stored_nans_implicit_zeros_and_sparse_inverse",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
+        {
+          "command": "cargo xtask reference variance_threshold_reference",
+          "date": "2026-12-15",
+          "options": "8,191 CSR rows, 257 columns, empty rows and different missing counts per column. Compare every training statistic and support exactly at three cutoffs.",
+          "report": "docs/reliability/runs/variance-threshold-2026-12-15.txt",
+          "samples": 8191,
+          "status": "passed",
+          "test": "missing_sparse_columns_with_empty_rows_and_distinct_divisors",
+          "version": "Rust 1.100.1 · scikit-learn 1.10.0 · CPython 3.12.16"
+        },
         {
           "command": "cargo xtask reference variance_threshold_reference",
           "date": "2026-12-15",

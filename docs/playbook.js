@@ -1800,6 +1800,29 @@ for train in (counts, offline):
     row = fit.inverse_transform(z)
     print(fit.get_support(indices=True), row.toarray())
 # [0 1] [[5. 4. 0.]] then [1] [[0. 4. 0.]]`
+  },
+  {
+    title: "Do two stored entries mean two observations?",
+    text: "Two sensors each store two entries. A third row is empty, so both record zero there. The first sensor stored a NaN and a 4. Its two observations, 4 and 0, have variance 4. The second stored a zero and a 4. Its three observations, 0, 4 and 0, have variance 32/9. Only the first clears 3.75.",
+    try: "Change the cutoff to 3. Which columns survive? Now replace the stored zero with a NaN. Does the number of stored entries change?",
+    imports: "csr::CsrMatrix, feature_selection::VarianceThreshold",
+    rust: `// Row offsets repeat for the empty last row.
+let x = CsrMatrix::with_missing(
+    (3, 2), vec![0, 2, 4, 4], vec![0, 1, 0, 1],
+    vec![f64::NAN, 0., 4., 4.],
+)?;
+let fit = VarianceThreshold(3.75).fit_sparse(&x)?;
+println!("{} stored, keep {:?}", x.nnz(), fit.indices());
+// 4 stored, keep [0]`,
+    python: `from scipy.sparse import csr_matrix
+from sklearn_rust.feature_selection import VarianceThreshold
+
+# Supply the entries directly so the stored zero stays.
+values = [float("nan"), 0., 4., 4.]
+x = csr_matrix((values, [0, 1, 0, 1], [0, 2, 4, 4]), shape=(3, 2))
+fit = VarianceThreshold(3.75).fit(x)
+print(x.nnz, "stored, keep", fit.get_support(indices=True))
+# 4 stored, keep [0]`
   }
 ];
 

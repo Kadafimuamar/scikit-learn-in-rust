@@ -214,8 +214,32 @@ retained columns back in their original positions and fills the gaps
 with zeros. It cannot recover discarded values. Dense selection passes
 through NaNs; dense inverse needs finite values. This library rejects
 infinities even in discarded columns at transform time. The pinned
-selector accepts them at that step. Native CSR stores finite values
-only, and the sparse inverse leaves the inserted zeros implicit.
+selector accepts them at that step. Sparse inverse preserves stored NaNs
+and leaves the inserted zeros implicit.
+
+### How many observations does a sparse column have?
+
+`nnz` counts stored entries, including signed zeros and NaNs. The
+variance divisor is **rows minus stored NaNs**. An empty row contributes
+one zero to every column. Compare the two columns in the playbook's
+**Count observations** example:
+
+| Stored entries, then an empty row | Observations | Mean | Variance | Keep above 3.75? |
+|---|---|---:|---:|---|
+| NaN, 4 | 4, 0 | 2 | 4 | Yes |
+| 0, 4 | 0, 4, 0 | 4/3 | 32/9 | No |
+
+Use [`CsrMatrix::with_missing`](../src/csr.rs) and `fit_sparse` for
+the first case. The resulting `CsrMatrix<true>` is a distinct type:
+an estimator expecting finite CSR cannot accept it by accident.
+`CsrMatrix::new` still requires finite entries. Both constructors
+require sorted, distinct column indices per row. The bindings accept
+SciPy CSR and CSC and combine duplicates before counting.
+
+The [Lean proof](../proofs/Streaming.lean) `sparse_observation_count`
+shows why this works: stored nonmissing entries plus implicit zeros
+equal the number of rows minus stored NaNs. The divisor can be zero
+only when every row explicitly stores a missing reading in that column.
 
 ### How much do missing readings cost?
 
@@ -294,6 +318,50 @@ the scatter identity and that the two column maps preserve exactly the
 retained entries, given an inverse on those columns. The workers checked
 every position and value bit for bit, including signed zeros.
 [Run it yourself](../BENCHMARKS.md).
+
+### Does storing NaNs change the cost?
+
+Repeat the sparse experiment above with the **same row offsets and
+column indices**. In training, replace a pair by NaNs when its column
+`j` is not divisible by three and `(pair + j) % 13 == 0`. In the holdout,
+use `(pair + 3*j) % 11 == 0`. The workers still know each mean is zero.
+They independently count the nonmissing stored entries and divide
+their sum of squares by the full row count less the stored NaNs.
+
+One idea [made things worse](profiles/variance-sparse-mask.json).
+Adding zero or one to a separate missing counter on every entry and
+masking residuals slowed 21 of 24 fits. At 65,536 columns and zero
+cutoff, fit went from 37.48 to 42.83 ms. We discarded that version.
+The revised loop updates the separate counter only for a NaN, stores
+the extrema alongside the sum and count, then uses the output buffer
+for the range bounds. A stored NaN adds zero to both residual sums.
+
+Each cell below compares fit medians in milliseconds from six matched
+pairs per case, on one thread. The [NaN workers](profiles/variance-sparse-missing.json)
+compare the initial missing-aware fit (`d20f612`) to `ec20a13`.
+The [finite control](profiles/variance-sparse-complete.json) compares
+the earlier finite-only fit (`7628250`) to the same final build.
+
+| Width | Cutoff | Training NaNs | Held-out NaNs kept | With NaNs (ms) | Finite (ms) |
+|---:|---|---:|---:|---:|---:|
+| 4,096 | Zero | 793,288 | 61,410 | 25.23 → 23.97 | 20.95 → 19.86 |
+| 4,096 | Positive | 793,288 | 26,602 | 21.86 → 23.97 | 16.82 → 16.83 |
+| 65,536 | Zero | 794,204 | 61,950 | 36.76 → 29.31 | 28.66 → 24.70 |
+| 65,536 | Positive | 794,204 | 26,524 | 26.23 → 25.10 | 21.22 → 21.20 |
+
+At zero the revised fit was faster in **24/24 pairs** across both
+inputs. The wider missing case used 3.10 instead of 4.11 MiB of extra
+fit RSS. Positive cutoffs had no consistent gain (12/24 faster);
+the narrower missing case had a higher median despite four faster pairs.
+The largest median fit peak was 257.70 MiB. At the wider positive
+cutoff the finite peak rose by 0.48 MiB; the benchmark's own new count
+array adds 0.50 MiB at that width, including in the
+[initial finite control](profiles/variance-sparse-finite.json).
+
+Selection and restoration were mixed. The wider zero-cutoff NaN case
+selected 100,000 rows in 1.50 instead of 1.42 ms and restored them in
+0.33 ms in both builds. The output checks include the positions and
+exact bits of all 61,950 retained NaNs.
 
 ### How much does the range check cost?
 

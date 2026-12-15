@@ -1,13 +1,15 @@
 Rust 1.100.1 • scikit-learn 1.10.0 • NumPy 2.3.5 • CPython 3.12.16 • macOS arm64 • 2026-12-15
 cargo xtask reference variance_threshold_reference
 
-running 7 tests
+running 9 tests
 test constant_roundoff_is_guarded_only_at_zero ... ok
 test empty_support_is_a_fit_error ... ok
 test missing_columns_observed_counts_and_held_out_nans ... ok
 test missing_data_still_rejects_infinite_training_values_and_no_variation ... ok
+test missing_sparse_columns_with_empty_rows_and_distinct_divisors ... ok
 test only_zero_cutoffs_cap_the_statistic_at_the_training_range ... ok
 test sparse_empty_rows_and_dense_held_out_inverse ... ok
 test sparse_variance_includes_implicit_zeros_and_corrects_rounded_centers ... ok
+test stored_nans_implicit_zeros_and_sparse_inverse ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s

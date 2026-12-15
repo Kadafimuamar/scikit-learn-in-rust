@@ -110,6 +110,52 @@ def test_grid_search_scores_match_stratified_folds():
     assert_array_equal(actual.cv_results_["mean_test_score"], expected.cv_results_["mean_test_score"])
 
 
+@pytest.mark.parametrize("space,draws,seed", [
+    ({"alpha": [.1, 1., 10.]}, 3, 0),
+    ({"fit_intercept": [False, True], "alpha": np.array([.1, 1., 10.])}, 4, 42),
+    ([{"alpha": [.1, .1]}, {"fit_intercept": [False, True], "alpha": [1., 10.]}], 6, 2),
+    ({"alpha": range(1, 1_000_001)}, 3, 17),
+    ({"alpha": range(1, 101)}, 99, 7),
+])
+def test_finite_randomized_search_draws_scores_and_refit(space, draws, seed):
+    x = np.arange(12.)[:, None]
+    y = 2 * x[:, 0] + 1
+    query = np.array([[-2.], [3.5], [16.]])
+    opts = dict(n_iter=draws, random_state=seed)
+    params = list(ref.ParameterSampler(space, **opts))
+    expected = ref.RandomizedSearchCV(Ridge(), space, cv=3, **opts).fit(x, y)
+    actual = rust.RandomizedSearchCV(rust.Ridge(), space, cv=3, **opts).fit(x, y)
+    assert actual.cv_results_["params"] == params
+    assert_allclose(actual.cv_results_["mean_test_score"], expected.cv_results_["mean_test_score"], atol=1e-12)
+    assert actual.best_params_ == expected.best_params_
+    assert_allclose(actual.predict(query), expected.predict(query), atol=1e-12)
+
+
+def test_randomized_search_caps_budget_and_rejects_empty_values():
+    x = np.arange(12.)[:, None]
+    y = 2 * x[:, 0] + 1
+    space = {"alpha": [.1, 1., 10.]}
+    model = rust.RandomizedSearchCV(rust.Ridge(), space, cv=3, n_iter=5, random_state=0)
+    with pytest.warns(UserWarning, match="smaller than n_iter=5"):
+        model.fit(x, y)
+    assert model.cv_results_["params"] == list(ref.ParameterGrid(space))
+    assert model.best_params_ == {"alpha": .1}
+    for invalid in ([], {"alpha": []}, [{"alpha": []}, space]):
+        with pytest.raises(ValueError, match="empty"):
+            model.set_params(param_distributions=invalid).fit(x, y)
+
+
+def test_randomized_search_distributions_still_draw_with_replacement():
+    from scipy.stats import uniform
+    space = {"alpha": uniform(.1, 2.), "fit_intercept": [True]}
+    x = np.arange(12.)[:, None]
+    model = rust.RandomizedSearchCV(rust.Ridge(), space, n_iter=5, cv=3, random_state=0)
+    params = model.fit(x, x[:, 0]).cv_results_["params"]
+    assert len({p["alpha"] for p in params}) == 5
+    assert all(p["fit_intercept"] for p in params)
+    assert model.fit(x, x[:, 0]).cv_results_["params"] == params
+
+
 def _classes():
     rng = np.random.RandomState(0)
     x = rng.normal(size=(30, 3))

@@ -1,6 +1,18 @@
 use super::{CandidateResult, Direction, GridSearchCV, SelectRows, Split};
 use crate::{Result, mt19937::Mt19937};
 
+/// Draw distinct positions from a finite parameter grid in seeded draw order.
+///
+/// Use this when the configurations themselves are expensive to materialize.
+/// Equal values at different positions are distinct. A budget at least as
+/// large as the grid visits every position once, in grid order.
+pub fn sample_parameter_indices(size: usize, n_iter: usize, seed: u32) -> Result<Vec<usize>> {
+    if size == 0 || n_iter == 0 {
+        return Err("expected nonempty candidates and positive n_iter");
+    }
+    Ok(Mt19937::new(seed).subset(size, n_iter.min(size)))
+}
+
 /// Search a finite list of complete configurations without replacement.
 ///
 /// Supply configurations in grid order, an explicit optimization direction
@@ -46,11 +58,8 @@ impl<P> RandomizedSearchCV<P> {
         predict: impl Fn(&F, &X) -> Result<O>,
         score: impl Fn(&Y, &O) -> Result<f64>,
     ) -> Result<RandomizedSearchResult<F>> {
-        let n = self.candidates.len();
-        if n == 0 || self.n_iter == 0 {
-            return Err("expected nonempty candidates and positive n_iter");
-        }
-        let sampled_indices = Mt19937::new(self.seed).subset(n, self.n_iter.min(n));
+        let sampled_indices =
+            sample_parameter_indices(self.candidates.len(), self.n_iter, self.seed)?;
         let sampled = sampled_indices
             .iter()
             .map(|&i| &self.candidates[i])

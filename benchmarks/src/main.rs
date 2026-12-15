@@ -218,6 +218,12 @@ fn main() -> Result<()> {
         environment(true)?;
         return real::profile_neighbors::run();
     }
+    if env::args().nth(1).as_deref() == Some("profile-stacking") {
+        return real::profile_stacking::run();
+    }
+    if env::args().nth(1).as_deref() == Some("__stacking") {
+        return real::profile_stacking::worker();
+    }
     if env::args().nth(1).as_deref() == Some("reference") {
         return reference_tests();
     }

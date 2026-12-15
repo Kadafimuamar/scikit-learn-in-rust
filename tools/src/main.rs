@@ -28,6 +28,7 @@ Usage: cargo xtask <command>
   dataset import NAME ARCHIVE       Verify and cache a local single-file dataset
   reference [TEST]                  Check Rust predictions against pinned scikit-learn
   profile-neighbors                 Time exact distance, selection and voting on digits and MNIST
+  profile-stacking [OPTIONS]         Measure native stacking on the cached YearPredictionMSD split
   streams bench                     Compare short offline sensor and drift trials
   streams --help                    Capture public feeds or inspect longer experiments
   benchmark [--rows N] [--repeats N]  Time native scaling, ridge and Gaussian KDE
@@ -121,9 +122,10 @@ fn main() -> Result<()> {
                 std::thread::park();
             }
         }
-        ["dataset" | "streams", ..] | ["reference"] | ["reference", _] | ["profile-neighbors"] => {
-            paired(&args)
-        }
+        ["dataset" | "streams" | "profile-stacking", ..]
+        | ["reference"]
+        | ["reference", _]
+        | ["profile-neighbors"] => paired(&args),
         ["benchmark", "all", flags @ ..] => paired(flags),
         ["benchmark", mode, ..] if !mode.starts_with('-') || matches!(*mode, "--help" | "-h") => {
             paired(&args[1..])

@@ -78,9 +78,23 @@ class _ChainBase(_Estimator):
     def _order(self, n_targets):
         if self.order is None:
             return np.arange(n_targets)
-        if self.order == "random":
-            return np.random.default_rng(_seed(self.random_state)).permutation(n_targets)
-        return np.asarray(self.order, dtype=np.intp)
+        if isinstance(self.order, str) and self.order == "random":
+            rng = self.random_state
+            if rng is None:
+                rng = np.random
+            elif not isinstance(rng, np.random.RandomState):
+                rng = np.random.RandomState(_seed(rng))
+            return rng.permutation(n_targets)
+
+        # Preserve mixed types (e.g. [False, 1]) until every index is checked.
+        order = np.asarray(self.order, dtype=object)
+        if (
+            order.shape != (n_targets,)
+            or any(isinstance(j, bool) or not isinstance(j, (int, np.integer)) for j in order)
+            or set(order) != set(range(n_targets))
+        ):
+            raise ValueError("invalid order: expected a permutation of output indices")
+        return order.astype(np.intp)
 
     def fit(self, X, Y):
         x = _array(X)

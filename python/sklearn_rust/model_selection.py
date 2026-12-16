@@ -152,9 +152,21 @@ class _BaseSearchCV(_Estimator):
             if mean_score > best_score:
                 best_score = mean_score
                 best_params = params
-        order = np.argsort(-np.asarray(results["mean_test_score"]))
+        scores = np.asarray(results["mean_test_score"])
+        order = np.argsort(-scores, kind="stable")
         ranks = np.empty(len(order), dtype=np.intp)
-        ranks[order] = np.arange(1, len(order) + 1)
+        if len(order):
+            # Tied scores share the best rank they span, like rankdata's
+            # "min" method: a rank is one plus the number of strictly
+            # better scores. The stable sort keeps tied candidates in
+            # their original order, so the first best set still wins.
+            # NaN scores sort last and tie with each other (NaN != NaN),
+            # so they share the worst rank instead of taking one each.
+            ranked = scores[order]
+            first = np.r_[True, (ranked[1:] != ranked[:-1])
+                          & ~(np.isnan(ranked[1:]) & np.isnan(ranked[:-1]))]
+            ranks[order] = np.maximum.accumulate(
+                np.where(first, np.arange(1, len(order) + 1), 0))
         results["rank_test_score"] = ranks
         # Publish results only once the requested full-data fit succeeds.
         # A search without refitting has scores, but no prediction model.

@@ -23,8 +23,19 @@ fn rest_binary_threshold_multiclass_tie_and_singleton() -> Result<()> {
     let multi = ovr.fit(&x, &array![7, 9, 1, 2])?;
     assert_eq!(multi.classes(), [1, 2, 7, 9]);
     assert_eq!(multi.predict_proba(&q)?, Matrix::from_elem((1, 4), 0.25));
-    assert_eq!(multi.predict(&q)?, array![9]);
+    assert_eq!(multi.predict(&q)?, array![1]);
     assert_eq!(multi.score(&x, &array![1, 2, 7, 9])?, 0.25);
+
+    // A partial tie that excludes the first class still goes to the
+    // first of the tied maxima (7, not 9), and a unique maximum wins.
+    let partial = ovr.fit(
+        &array![[0.], [1.], [2.], [3.], [4.]],
+        &array![1, 7, 7, 9, 9],
+    )?;
+    assert_eq!(partial.classes(), [1, 7, 9]);
+    assert_eq!(partial.predict(&q)?, array![7]);
+    let unique = ovr.fit(&x, &array![7, 9, 9, 1])?;
+    assert_eq!(unique.predict(&q)?, array![9]);
 
     // At the origin all four logits are zero, so independent .5
     // probabilities must be normalized to .25.

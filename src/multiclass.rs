@@ -113,13 +113,13 @@ impl<M: ClassifierModel> OneVsRestModel<M> {
         responses(&self.estimators, self.width, x, !M::HAS_DECISION_FUNCTION)
     }
     /// Binary ties go to the smaller class (strictly above 0 or 0.5).
-    /// Multiclass ties go to the last maximum, as in scikit-learn OvR.
+    /// Multiclass ties go to the first maximum, as in scikit-learn OvR.
     pub fn predict(&self, x: &Matrix) -> Result<Labels> {
         Ok(self.decision_function(x)?.map_axis(Axis(1), |row| {
             let j = if self.classes.len() == 2 {
                 usize::from(row[0] > threshold::<M>())
             } else {
-                (1..row.len()).fold(0, |best, j| if row[j] >= row[best] { j } else { best })
+                argmax(row)
             };
             self.classes[j]
         }))

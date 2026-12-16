@@ -43,6 +43,7 @@ mod metrics;
 mod mixture;
 mod mlp;
 mod modes;
+mod multiclass;
 mod naive_bayes;
 mod neighbors;
 #[cfg(feature = "full")]
@@ -296,6 +297,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<encoders::OneHotEnc>()?;
     m.add_class::<isotonic::Isotonic>()?;
     m.add_class::<calibration::CalibrationMap>()?;
+    m.add_function(wrap_pyfunction!(multiclass::pairwise_decisions, m)?)?;
     m.add_class::<target::TargetMeans>()?;
     m.add_class::<covariance::Moments>()?;
     m.add_class::<covariance::Covariance>()?;

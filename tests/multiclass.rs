@@ -3,7 +3,8 @@ use sklearn_rust::{
     dummy::DummyClassifier,
     linear_model::{LogisticRegression, RidgeClassifier},
     multiclass::{
-        BinaryModel, ClassifierModel, OneVsOneClassifier, OneVsRestClassifier, OutputCodeClassifier,
+        BinaryModel, ClassifierModel, OneVsOneClassifier, OneVsRestClassifier,
+        OutputCodeClassifier, PairwiseVotes,
     },
     neighbors::KNeighborsClassifier,
 };
@@ -89,6 +90,25 @@ fn pairwise_cycle_broken_by_signed_confidences() -> Result<()> {
         array![[1. + 2. / 9., 1. + 1. / 6., 0.75]]
     );
     assert_eq!(model.predict(&q)?, array![10]);
+    Ok(())
+}
+
+#[test]
+fn streamed_votes_validate_pairs_before_accepting_them() -> Result<()> {
+    assert!(PairwiseVotes::new(1, 1).is_err());
+    assert!(PairwiseVotes::new(usize::MAX, 2).is_err());
+    let mut votes = PairwiseVotes::new(1, 2)?;
+    assert!(votes.push(array![2].view(), array![1.].view()).is_err());
+    assert!(votes.push(array![1].view(), array![0., 1.].view()).is_err());
+    votes.push(array![0].view(), array![0.5].view())?;
+    assert!(votes.push(array![1].view(), array![1.].view()).is_err());
+    assert_eq!(votes.finish()?, array![[1. / 9.]]);
+    let mut missing = PairwiseVotes::new(1, 3)?;
+    missing.push(array![1].view(), array![1.].view())?;
+    assert!(missing.finish().is_err());
+    let mut invalid = PairwiseVotes::new(1, 2)?;
+    invalid.push(array![0].view(), array![f64::NAN].view())?;
+    assert!(invalid.finish().is_err());
     Ok(())
 }
 

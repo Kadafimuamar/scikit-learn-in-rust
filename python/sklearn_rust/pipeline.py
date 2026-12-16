@@ -2,7 +2,8 @@
 import copy
 import numpy as np
 
-from ._base import _Estimator, _estimator_type_of, _tags_of, _Transformer, _wrapped_is_fitted
+from ._base import (_Estimator, _estimator_type_of, _feature_block, _stack_blocks,
+                    _tags_of, _Transformer, _wrapped_is_fitted)
 
 
 def _clone(est):
@@ -121,7 +122,7 @@ class Pipeline(_Estimator):
 
 
 class FeatureUnion(_Transformer):
-    """Concatenates results of multiple transformer objects."""
+    """Concatenate weighted branches, using CSR when any branch is sparse."""
     _params = ("transformer_list", "transformer_weights")
 
     def __init__(self, transformer_list, *, transformer_weights=None):
@@ -139,24 +140,17 @@ class FeatureUnion(_Transformer):
                 trans.fit(X, y)
         return self
 
-    def transform(self, X):
+    def _combine(self, X, apply):
         blocks = []
         for name, trans in self.transformer_list:
             if trans in (None, "drop"):
                 continue
-            out = np.asarray(trans.transform(X))
-            if out.ndim == 1:
-                out = out[:, None]
-            blocks.append(self._weighted(name, out))
-        return np.hstack(blocks)
+            blocks.append(self._weighted(name, _feature_block(apply(trans))))
+        rows = X.shape[0] if hasattr(X, "shape") else len(X)
+        return _stack_blocks(blocks, rows)
+
+    def transform(self, X):
+        return self._combine(X, lambda trans: trans.transform(X))
 
     def fit_transform(self, X, y=None):
-        blocks = []
-        for name, trans in self.transformer_list:
-            if trans in (None, "drop"):
-                continue
-            out = np.asarray(trans.fit_transform(X, y))
-            if out.ndim == 1:
-                out = out[:, None]
-            blocks.append(self._weighted(name, out))
-        return np.hstack(blocks)
+        return self._combine(X, lambda trans: trans.fit_transform(X, y))

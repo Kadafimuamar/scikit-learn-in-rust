@@ -15,6 +15,15 @@ and the order of the columns in each branch determine the feature order.
 With `full`, earlier integrations are available via `compose::backend`,
 `pipeline::backend` and `model_selection::backend`.
 
+**Does a sparse branch make the whole result sparse?** In Python, four
+different IDs give four one-hot columns with four stored entries in 16
+cells. At the default `sparse_threshold=0.3`, `ColumnTransformer` chooses
+CSR because `4/16 < 0.3`. Pass through a dense column of zeros and all
+four of its cells count as stored: `8/20` now gives a dense result.
+The fitted `sparse_output_` decision applies to later queries, even if
+every ID is unknown. `FeatureUnion` returns CSR whenever any branch is
+sparse. [Try the weighted, mixed and wide examples](../tests/test_full_coverage.py).
+
 `sklearn_rust::model_selection` provides seeded stratified and grouped folds,
 expanding time splits, and `GridSearchCV`. See `examples/grid_search.rs`.
 Candidates are ordered configuration values; fit, predict and scoring closures

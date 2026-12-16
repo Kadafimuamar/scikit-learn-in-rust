@@ -108,6 +108,31 @@ def _unpack(result: Any) -> Any:
     return csr_matrix((data, indices.view(np.intp), offsets.view(np.intp)), shape=shape)
 
 
+def _feature_block(values: Any) -> Any:
+    """Keep sparse branch results out of NumPy's scalar object conversion."""
+    if not hasattr(values, "tocsr"):
+        values = np.asarray(values)
+    if values.ndim == 1:
+        return values.reshape(-1, 1)
+    if values.ndim != 2:
+        raise ValueError("Expected a vector or matrix from each transformer")
+    return values
+
+
+def _stack_blocks(blocks: list[Any], rows: int, *, sparse: bool | None = None) -> Any:
+    """A union follows any sparse branch; a column transformer supplies its fitted policy."""
+    if not blocks:
+        return np.empty((rows, 0))
+    if any(block.shape[0] != rows for block in blocks):
+        raise ValueError("Expected one output row per sample from each transformer")
+    if sparse is None:
+        sparse = any(hasattr(block, "tocsr") for block in blocks)
+    if sparse:
+        from scipy.sparse import csr_matrix, hstack  # type: ignore[import-untyped]
+        return hstack([csr_matrix(block) for block in blocks], format="csr")
+    return np.hstack([block.toarray() if hasattr(block, "tocsr") else block for block in blocks])
+
+
 def _features(x: Any, *, allow_nan: bool = False) -> Any:
     """Accept dense arrays or SciPy sparse objects without densifying them."""
     storage = _native.MissingInput if allow_nan else _native.Input
